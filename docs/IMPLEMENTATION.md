@@ -3656,6 +3656,11 @@ statically. System `wahlap`, payload `wal_wahlap.dll` installed as `usb_io.dll`.
 - **Laps.** The exe is older than the dump's race files: it reads `numLaps` (2 everywhere), the
   track menu shows `numLapsDef` (3 for Circuits of Rivers and the reverse tracks). `WAL_PATCHES`
   makes the race read `numLapsDef` / `numLapsShort` / `numLapsLong` by the operator's Game Time.
+- **Free race for the winner.** `WAL_WAHLAP_WIN_BONUS` (on; `0`: as the game). The exe has it, turned
+  off by its `noBonus` option (default 1, its operator item hidden) and for linked cabinets only:
+  `0x4077f0` gives the number of winners from the number of players (table `0x5d862c`: 2, 5, 8
+  players for 1, 2, 3 winners). On: `noBonus` 0, one winner from 1 player. After the results
+  "You Got A Bonus Game", then the track and car menus, without the title screen nor a coin.
 - **Inputs from the launcher only (`keys.rs`).** The game reads the PC keyboard from its
   window messages and pads through XInput: its `PeekMessageW` drops the real key messages and
   returns the key messages of the `key_*` natives (start = Enter), `XInputGetState` reports no

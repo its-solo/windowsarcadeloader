@@ -69,6 +69,21 @@ env:
     0x859ba:E8A1311100,0x843cc:FF,0x843e9:FF,0x8d02d:E9AEBB1000,\
     0x198b60:5650E800000000598DB1550000008B89E9C8A3100FB6490C80F901750383C60B80F902750383C6188BCF56E8C0F2F4FF84C05874028BC65EE9C3F6F4FF,\
     0x198bbc:6E756D4C617073446566006E756D4C61707353686F7274006E756D4C6170734C6F6E6700,0x198be0:50E800000000598B8C31BA5B0400583C017501493C027501418BC15EC3"
+  # The winner's free race, on (0: as the game, its hidden noBonus is 1): noBonus 0 (0x803e8:
+  # the operator menu's Winner Bonus too) and one winner from 1 player (0x1d862c, the players
+  # needed for 0 / 1 / 2 / 3 winners: 1, 2, 5, 8, linked cabinets only, made 0, 1, 5, 8).
+  WAL_WAHLAP_WIN_BONUS: "1"
+  WAL_WAHLAP_WIN_BONUS_PATCHES: "0x803e8:00,0x1d862c:00010508"
+
+options:
+  - title: Game
+    options:
+      - key: WAL_WAHLAP_WIN_BONUS
+        label: Free race for the winner
+        kind: bool
+        description: >-
+          Finishing 1st gives a free race, with a new track and car choice. Off: as on the
+          cabinet, no free race.
 
 controls:
   lx: Wheel
