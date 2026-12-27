@@ -3640,14 +3640,18 @@ Wahlap Technology's Windows PC cabinets (Storm Racer G, 2013, with Sega; Storm R
 statically. System `wahlap`, payload `wal_wahlap.dll` installed as `usb_io.dll`.
 
 - **Board (`usbio.rs`).** `UsbIO_InitSystem(0)` = 1 (board found; -3 would leave the game on
-  the keyboard and XInput). `UsbIO_GetInputdata` fills `{u32 a, u32 b, u8 analog[4]}`; the game
+  the keyboard and XInput). `UsbIO_GetInputdata` fills `{u32 b, u32 a, u8 analog[4]}`; the game
   (`0x49f790`) makes its button word `a | (b & 0x18) << 2 | (b & 4) << 6 | (b & 1) << 9` and the
-  analogs `value / 256` (wheel, gas, brake, the boost lever: bit 0x100 when under
-  `UsbIO_SetBoostThreshold`). Bits from its `CInput::AddButtonPad` tables: 0x04 the coin switch,
-  0x02 start (never set by the real board: start is the game's own Enter key, below), menus
-  up 0x20 / down 0x40 / back 0x100, operator menu 0x100 + 0x20 held then released. The board's
+  analogs `value / 256` (wheel, gas, brake, the boost lever). Bits from its
+  `CInput::AddButtonPad` tables: 0x04 the boost, 0x02 start (with the game's own Enter key,
+  below), menus up 0x20 / down 0x40 / back 0x100, on the title screen 0x100 the coin switch (a
+  credit) and 0x200 the operator menu (Start on its last entry, one Up from the first, saves
+  the settings in `assets/save/saveData.dat` and leaves). The board's
   coin counter (`UsbIO_ReadSysCoins` / `DecCoin` / `CleanCoin`) is emulated but not credited by
   this build. Its memory calls are stubs in the real driver too (the game keeps files).
+- **Laps.** The exe is older than the dump's race files: it reads `numLaps` (2 everywhere), the
+  track menu shows `numLapsDef` (3 for Circuits of Rivers and the reverse tracks). `WAL_PATCHES`
+  makes the race read `numLapsDef` / `numLapsShort` / `numLapsLong` by the operator's Game Time.
 - **Inputs from the launcher only (`keys.rs`).** The game reads the PC keyboard from its
   window messages and pads through XInput: its `PeekMessageW` drops the real key messages and
   returns the key messages of the `key_*` natives (start = Enter), `XInputGetState` reports no
