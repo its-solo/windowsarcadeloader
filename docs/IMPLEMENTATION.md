@@ -317,6 +317,23 @@ those profiles add `tricks: [d3dcompiler_47]`.
     unused axes jump once, 0 -> -32768, on Windows). A game's `input.devices` entry for the device wins (raw map, no calibration).
     The GUI reads them as gamepads in its Wheel tab captures (their own SDL gamepad events
     dropped); the Gamepad tab takes only the other gamepads.
+  * Gamepad mappings: SDL's own, then the community's SDL_GameControllerDB, built into the
+    launcher unmodified (`crates/launcher/gamecontrollerdb/`, `players::load_gamepad_db`; update:
+    replace the file). `SDL_GAMECONTROLLERCONFIG` (Batocera's) wins over both. An `input.devices`
+    map with raw sources (`button3`, `axis1`) is read raw even without `raw: true`.
+  * Virtual gamepads (`virtual_pad.rs`, `userprofiles/virtual-pads.yaml`, made in the GUI's
+    "Virtual gamepads" window, `gui/virtual_pads.rs`): a name, an id (kept when renamed) and, for
+    each gamepad input, a device's control (one way of an axis, a button, a hat direction; a stick
+    is its four directions). A device is named by its SDL joystick name, ` #2` for the second
+    identical one in connection order (`device_key`). `players::plan` chooses the controllers: the
+    entries of the game's list (`input.players`), then every game's (`players.yaml`), in order; a
+    `virtual:<id>` entry plays when all its devices are connected and in nothing before it; the
+    devices left play alone. In no list, a virtual gamepad does not play. Its devices are opened
+    raw (`Handle::Member`), their raw states turned into gamepad values at each event, driven by
+    `input.gamepad` with the button layout of its name; rumble and FFB go to all its devices. A
+    device unplugged is released and comes back in its virtual gamepad. A calibrated wheel, or a
+    device with an `input.devices` entry of the game, is in none. On Windows an axis reads 0 until
+    its first event: one resting elsewhere is released until then.
   * Initial joystick axes are read at open time (pedals rest at non-zero values).
   * `keyboard_ramp_ms` (default 0): a key driving an axis (sticks, pedals) reaches full
     deflection in that time, as an analog stick or pedal pushed progressively (`Hub::frame`:

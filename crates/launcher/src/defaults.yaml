@@ -479,6 +479,10 @@ input:
   # deflection is the position).
   pad_pointer: []
   pad_pointer_ms: 1500
+  # The game's own player order, P1 first, before every game's one (userprofiles/players.yaml and
+  # pointers.yaml); set in the GUI's Players tab: [{guid: ..., name: ...}].
+  players: []
+  pointers: []
   # Gun/mouse -> virtual stick of its player. Sources: x y (position, -32768 left/top ..
   # 32767), offscreen (gun pointing off the screen), evdev buttons (BTN_LEFT...).
   # Lightgun buttons as batocera-wine-guns: BTN_LEFT trigger, BTN_RIGHT action, BTN_MIDDLE

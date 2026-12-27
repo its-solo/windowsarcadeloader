@@ -6,7 +6,7 @@
 //! its raw axes and buttons become gamepad ones, the game's gamepad mapping drives it. Force feedback outputs of the game go back to the player's devices:
 //! wheels through evdev (`ffb.rs`), gamepads as SDL rumble.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -17,12 +17,13 @@ use sdl3::joystick::{HatState, Joystick, JoystickId};
 use sdl3::{GamepadSubsystem, JoystickSubsystem};
 use wal_protocol::{Axis, InputFrame, MAX_PLAYERS, Output, StickState, output};
 
-use crate::config::Profile;
+use crate::config::{DeviceConfig, Profile};
 use crate::ffb;
 use crate::guns::{self, PointerEvent};
 use crate::mapping::{self, DeviceState, Mapping, RawKey, Source, Target};
 use crate::pad_layout;
 use crate::players;
+use crate::virtual_pad::{self, RawState, VirtualPad};
 use crate::wheels::{self, Calibration, Wheels};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -30,6 +31,8 @@ enum DevKey {
     Sdl(u32),
     Keyboard(usize),
     Pointer(usize),
+    /// A virtual gamepad (`Hub::virtuals`).
+    Virtual(usize),
 }
 
 enum Handle {
@@ -37,6 +40,14 @@ enum Handle {
     Joy(#[allow(dead_code)] Joystick),
     /// A calibrated wheel: its raw events read as a gamepad's.
     Wheel(#[allow(dead_code)] Joystick, Calibration),
+    /// A device of a virtual gamepad (its index in `Hub::virtuals`), read raw.
+    Member(Joystick, usize),
+}
+
+/// A virtual gamepad playing, and the raw state of its devices.
+struct Virtual {
+    pad: VirtualPad,
+    raw: RawState,
 }
 
 /// A gamepad's force feedback state (constant force, vibration), played as rumble.
@@ -56,6 +67,13 @@ pub struct Hub<'a> {
     wheel_map: Mapping,
     /// Wheel calibrations (`userprofiles/wheels.yaml`).
     calibrations: Wheels,
+    /// The virtual gamepads made in the GUI, the players' lists (this game's, every game's).
+    virtual_pads: Vec<VirtualPad>,
+    lists: [players::Priority; 2],
+    /// The virtual gamepads playing.
+    virtuals: Vec<Virtual>,
+    /// The connected devices' names in the virtual gamepads, by SDL id.
+    keys_of: BTreeMap<u32, String>,
     exit_sources: Vec<Source>,
     /// evdev key codes quitting the game.
     exit_keys: Vec<u16>,
@@ -133,6 +151,15 @@ impl<'a> Hub<'a> {
             Wheels::new()
         });
 
+        let virtual_pads = virtual_pad::load(&config.root).unwrap_or_else(|e| {
+            eprintln!("input: {e:#}");
+            Vec::new()
+        });
+        let every_game = players::load(&config.root).unwrap_or_else(|e| {
+            eprintln!("input: {e:#}");
+            players::Priority::new()
+        });
+
         let mut devices = HashMap::new();
         // keyboards read for their mapping, and for the exit keys
         let keys = if config.input.keyboard_enabled || !exit_keys.is_empty() {
@@ -155,10 +182,12 @@ impl<'a> Hub<'a> {
         let pointers = if config.input.guns_enabled {
             let m = mapping::compile(&config.input.gun, mapping::parse_gun_source).context("input.gun")?;
             let (tx, rx) = channel();
-            let priority = players::load_pointers(&config.root).unwrap_or_else(|e| {
+            let every_game = players::load_pointers(&config.root).unwrap_or_else(|e| {
                 eprintln!("input: {e:#}");
                 players::Priority::new()
             });
+            // the game's own list, then every game's
+            let priority = [config.input.pointers.clone(), every_game].concat();
             let found = guns::start(
                 config.input.guns_mouse,
                 config.input.guns_mice,
@@ -190,6 +219,7 @@ impl<'a> Hub<'a> {
         sdl3::hint::set("SDL_JOYSTICK_HIDAPI_LG4FF", "0");
         let sdl = sdl3::init().map_err(|e| anyhow::anyhow!("SDL init: {e}"))?;
         let gamepads = sdl.gamepad().map_err(|e| anyhow::anyhow!("SDL gamepad: {e}"))?;
+        players::load_gamepad_db(&gamepads);
         let joysticks = sdl.joystick().map_err(|e| anyhow::anyhow!("SDL joystick: {e}"))?;
         let pump = sdl.event_pump().map_err(|e| anyhow::anyhow!("SDL events: {e}"))?;
 
@@ -212,6 +242,10 @@ impl<'a> Hub<'a> {
             layouts,
             wheel_map,
             calibrations,
+            virtual_pads,
+            lists: [config.input.players.clone(), every_game],
+            virtuals: Vec::new(),
+            keys_of: BTreeMap::new(),
             exit_sources,
             exit_keys,
             devices,
@@ -244,16 +278,124 @@ impl<'a> Hub<'a> {
             Ok(ids) => ids,
             Err(e) => return eprintln!("input: SDL joysticks: {e}"),
         };
-        let priority = players::load(&self.config.root).unwrap_or_else(|e| {
-            eprintln!("input: {e:#}");
-            players::Priority::new()
-        });
-        let devices: Vec<_> = ids
-            .iter()
-            .map(|id| players::Device { key: *id, guid: players::sdl_guid(id.raw()), path: players::sdl_path(id.raw()) })
-            .collect();
-        for id in players::order(&devices, &priority, &players::frontend_order()) {
-            self.add(id);
+        for id in &ids {
+            self.name_device(*id);
+        }
+        let present = self.present(|_| true);
+        let units = players::plan(&present, &self.virtual_pads, self.lists.each_ref().map(|l| l.as_slice()), &players::frontend_order());
+        for unit in units {
+            match unit {
+                players::Unit::Device(id) => self.add(id),
+                players::Unit::Virtual(i, members) => self.add_virtual(i, &members),
+            }
+        }
+    }
+
+    fn name_device(&mut self, id: JoystickId) {
+        let key = virtual_pad::device_key(&players::sdl_name(id.raw()), self.keys_of.values().map(String::as_str));
+        self.keys_of.insert(id.raw(), key);
+    }
+
+    /// The connected devices for `players::plan`.
+    fn present(&self, which: impl Fn(u32) -> bool) -> Vec<players::Present<JoystickId>> {
+        let ids = self.joysticks.joysticks().unwrap_or_default();
+        ids.into_iter()
+            .filter(|id| which(id.raw()))
+            .filter_map(|id| {
+                let name = self.keys_of.get(&id.raw())?.clone();
+                let sdl_name = players::sdl_name(id.raw());
+                let joins = self.device_config(&self.device_name(id)).is_none() && wheels::find(&self.calibrations, &sdl_name).is_none();
+                let device = players::Device { key: id, guid: players::sdl_guid(id.raw()), path: players::sdl_path(id.raw()) };
+                Some(players::Present { device, name, joins })
+            })
+            .collect()
+    }
+
+    /// The name `input.devices` matches: SDL's gamepad name, else the joystick's.
+    fn device_name(&self, id: JoystickId) -> String {
+        let pad = self.gamepads.is_gamepad(id).then(|| self.gamepads.name_for_id(id).ok()).flatten();
+        pad.unwrap_or_else(|| players::sdl_name(id.raw()))
+    }
+
+    /// The game's own entry of a device (`input.devices`).
+    fn device_config(&self, name: &str) -> Option<(&'a String, &'a DeviceConfig)> {
+        let lower = name.to_ascii_lowercase();
+        self.config.input.devices.iter().find(|(m, _)| lower.contains(&m.to_ascii_lowercase()))
+    }
+
+    /// A device plugged in during the game: back in its virtual gamepad, the last one a listed
+    /// virtual gamepad waited for, else a device of its own.
+    fn plugged(&mut self, id: JoystickId) {
+        if self.keys_of.contains_key(&id.raw()) {
+            return;
+        }
+        self.name_device(id);
+        let present = self.present(|d| !self.handles.contains_key(&d));
+        let Some(me) = present.iter().find(|p| p.device.key == id) else { return };
+        if me.joins {
+            if let Some(v) = self.virtuals.iter().position(|v| v.pad.devices().contains(me.name.as_str())) {
+                return self.add_member(id, v);
+            }
+        }
+        let units = players::plan(&present, &self.virtual_pads, self.lists.each_ref().map(|l| l.as_slice()), &[]);
+        let unit = units.into_iter().find(|u| matches!(u, players::Unit::Virtual(_, m) if m.contains(&id)));
+        match unit {
+            Some(players::Unit::Virtual(i, members)) => self.add_virtual(i, &members),
+            _ => self.add(id),
+        }
+    }
+
+    /// A virtual gamepad and its devices, the next player.
+    fn add_virtual(&mut self, index: usize, members: &[JoystickId]) {
+        let pad = self.virtual_pads[index].clone();
+        let mapping = self.pad_mapping(&pad.name);
+        let player = self.free_player(false);
+        eprintln!("input: virtual gamepad '{}' ({}) -> player {}", pad.name, pad.devices().into_iter().collect::<Vec<_>>().join(" + "), player + 1);
+        let v = self.virtuals.len();
+        self.virtuals.push(Virtual { pad, raw: RawState::new() });
+        self.devices.insert(DevKey::Virtual(v), DeviceState::new(player, mapping));
+        for id in members {
+            self.add_member(*id, v);
+        }
+    }
+
+    fn add_member(&mut self, id: JoystickId, v: usize) {
+        let raw_id = id.raw();
+        let Some(key) = self.keys_of.get(&raw_id).cloned() else { return };
+        let joy = match self.joysticks.open(id) {
+            Ok(j) => j,
+            Err(e) => return eprintln!("input: cannot open joystick {key}: {e}"),
+        };
+        let path = players::sdl_path(raw_id).unwrap_or_default();
+        eprintln!("input: joystick '{key}' ({path}, {}) in virtual gamepad '{}'", players::sdl_guid(raw_id), self.virtuals[v].pad.name);
+        let axes = (0..joy.num_axes()).map(|i| joy.axis(i).map_or(0, i32::from));
+        let raw = self.virtuals[v].pad.initial(&key, axes);
+        self.virtuals[v].raw.insert(key, raw);
+        self.open_ffb(raw_id, &path, 1000);
+        self.handles.insert(raw_id, Handle::Member(joy, v));
+        self.refresh_virtual(v);
+    }
+
+    /// A virtual gamepad's inputs from its devices' raw state.
+    fn refresh_virtual(&mut self, v: usize) {
+        let Virtual { pad, raw } = &self.virtuals[v];
+        let keys = pad.keys(raw);
+        if let Some(dev) = self.devices.get_mut(&DevKey::Virtual(v)) {
+            dev.raw.extend(keys);
+            if dev.all_pressed(&self.exit_sources) {
+                self.exit_requested = true;
+            }
+        }
+    }
+
+    /// The device's evdev node: a wheel when it supports a constant force.
+    fn open_ffb(&mut self, id: u32, path: &str, lock_keep: i64) {
+        if !self.config.input.ffb.enabled || path.is_empty() {
+            return;
+        }
+        if let Some(mut wheel) = ffb::Wheel::open(path, &self.config.input.ffb) {
+            wheel.set_travel(lock_keep);
+            self.wheels.insert(id, wheel);
         }
     }
 
@@ -387,13 +529,13 @@ impl<'a> Hub<'a> {
         {
             return;
         }
+        // the player's devices, a virtual gamepad's ones too
+        let key = |id: &u32, h: &Handle| if let Handle::Member(_, v) = h { DevKey::Virtual(*v) } else { DevKey::Sdl(*id) };
         let ids: Vec<u32> = self
-            .devices
+            .handles
             .iter()
-            .filter_map(|(k, d)| match k {
-                DevKey::Sdl(id) if d.player == o.player as usize => Some(*id),
-                _ => None,
-            })
+            .filter(|(id, h)| self.devices.get(&key(id, h)).is_some_and(|d| d.player == o.player as usize))
+            .map(|(id, _)| *id)
             .collect();
         let ffb = self.config.input.ffb;
         let gain = ffb.gain.min(100) as i64;
@@ -402,7 +544,7 @@ impl<'a> Hub<'a> {
                 wheel.set(o.id, o.value);
                 continue;
             }
-            let Some(Handle::Pad(pad)) = self.handles.get_mut(&id) else { continue };
+            let Some(handle @ (Handle::Pad(_) | Handle::Member(..))) = self.handles.get_mut(&id) else { continue };
             let r = self.rumbles.entry(id).or_default();
             let before = *r;
             match o.id {
@@ -413,7 +555,11 @@ impl<'a> Hub<'a> {
             let scale = |v: i32| (v.min(output::FFB_MAX) as i64 * 0xFFFF / output::FFB_MAX as i64 * gain / 100) as u16;
             // refreshed by the game every second: the rumble lasts a bit longer
             if *r != before || r.constant != 0 || r.vibration != 0 {
-                let _ = pad.set_rumble(scale(r.vibration), scale(r.constant), 1500);
+                match handle {
+                    Handle::Pad(pad) => _ = pad.set_rumble(scale(r.vibration), scale(r.constant), 1500),
+                    Handle::Member(joy, _) => _ = joy.set_rumble(scale(r.vibration), scale(r.constant), 1500),
+                    _ => {}
+                }
             }
         }
     }
@@ -425,6 +571,7 @@ impl<'a> Hub<'a> {
             .iter()
             .filter_map(|(k, d)| match k {
                 DevKey::Sdl(id) => Some((d.player, self.wheel_ids.contains(id))),
+                DevKey::Virtual(_) => Some((d.player, false)),
                 _ => None,
             })
             .collect();
@@ -436,6 +583,19 @@ impl<'a> Hub<'a> {
         players::next_player(wheel, &taken)
     }
 
+    /// The gamepad mapping of a controller, its button layout applied.
+    fn pad_mapping(&self, name: &str) -> Mapping {
+        let layout = self.layouts.for_device(name);
+        if layout.applies(&self.gamepad_table) {
+            let slots = layout.slots();
+            let whose = self.layouts.device_entry(name).map_or("every controller's".to_string(), |m| format!("'{m}'"));
+            eprintln!("input: {name}: {whose} button layout {:?}: top {} / bottom {}", layout.layout, slots[..4].join(" "), slots[4..].join(" "));
+            mapping::compile(&layout.apply(&self.gamepad_table), mapping::parse_pad_source).unwrap_or_else(|_| self.gamepad_map.clone())
+        } else {
+            mapping::compile(&self.gamepad_table, mapping::parse_pad_source).unwrap_or_else(|_| self.gamepad_map.clone())
+        }
+    }
+
     fn add(&mut self, id: JoystickId) {
         let raw_id = id.raw();
         if self.handles.contains_key(&raw_id) {
@@ -445,16 +605,14 @@ impl<'a> Hub<'a> {
         let pad_name = if is_pad { self.gamepads.name_for_id(id).ok() } else { None };
         let joy = if is_pad { None } else { self.joysticks.open(id).ok() };
         let name = pad_name.or_else(|| joy.as_ref().map(|j| j.name())).unwrap_or_default();
-        let lower = name.to_ascii_lowercase();
-        let dev_cfg = self.config.input.devices.iter().find(|(m, _)| lower.contains(&m.to_ascii_lowercase()));
+        let dev_cfg = self.device_config(&name);
         let dev_name = dev_cfg.map(|(m, _)| m.clone()).unwrap_or_default();
         let dev_cfg = dev_cfg.map(|(_, d)| d);
+        // raw sources in its map: read raw, even without `raw` (a device SDL may know since)
+        let raw_cfg = dev_cfg.is_some_and(|d| d.raw || d.map.keys().any(|s| mapping::parse_joy_source(s).is_some()));
         // a calibrated wheel (by its joystick name: SDL may know it as a gamepad under another),
         // unless the game maps the device itself
-        let joy_name = {
-            let n = unsafe { sdl3::sys::joystick::SDL_GetJoystickNameForID(sdl3::sys::joystick::SDL_JoystickID(raw_id)) };
-            if n.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(n) }.to_string_lossy().into_owned() }
-        };
+        let joy_name = players::sdl_name(raw_id);
         let calibration = dev_cfg.is_none().then(|| wheels::find(&self.calibrations, &joy_name).cloned()).flatten();
 
         // a calibrated wheel's part of its travel the game's lock keeps (per mille)
@@ -477,20 +635,12 @@ impl<'a> Hub<'a> {
                 None => eprintln!("input: wheel rotation unknown (calibrate it again): the whole turn steers"),
             }
             (Handle::Wheel(joy, cal.locked(lock, driver)), self.wheel_map.clone())
-        } else if is_pad && !dev_cfg.is_some_and(|d| d.raw) {
+        } else if is_pad && !raw_cfg {
             let pad = match self.gamepads.open(id) {
                 Ok(p) => p,
                 Err(e) => return eprintln!("input: cannot open gamepad {name}: {e}"),
             };
-            let layout = self.layouts.for_device(&name);
-            let mut mapping = if layout.applies(&self.gamepad_table) {
-                let slots = layout.slots();
-                let whose = self.layouts.device_entry(&name).map_or("every controller's".to_string(), |m| format!("'{m}'"));
-                eprintln!("input: {name}: {whose} button layout {:?}: top {} / bottom {}", layout.layout, slots[..4].join(" "), slots[4..].join(" "));
-                mapping::compile(&layout.apply(&self.gamepad_table), mapping::parse_pad_source).unwrap_or_else(|_| self.gamepad_map.clone())
-            } else {
-                mapping::compile(&self.gamepad_table, mapping::parse_pad_source).unwrap_or_else(|_| self.gamepad_map.clone())
-            };
+            let mut mapping = self.pad_mapping(&name);
             if let Some(d) = dev_cfg {
                 match mapping::compile(&d.map, mapping::parse_pad_source) {
                     Ok(extra) => mapping.extend(extra),
@@ -538,22 +688,17 @@ impl<'a> Hub<'a> {
                     }
                 }
             }
-            Handle::Pad(_) => {}
+            Handle::Pad(_) | Handle::Member(..) => {}
         }
         let kind = match handle {
             Handle::Pad(_) => "gamepad",
             Handle::Joy(_) => "joystick",
+            Handle::Member(..) => "virtual gamepad's joystick",
             Handle::Wheel(..) => "calibrated wheel (as a gamepad)",
         };
         let path = players::sdl_path(raw_id).unwrap_or_default();
         eprintln!("input: {kind} '{name}' ({path}, {}) -> player {}", players::sdl_guid(raw_id), player + 1);
-        if self.config.input.ffb.enabled {
-            // the device's evdev node: a wheel when it supports a constant force
-            if let Some(mut wheel) = (!path.is_empty()).then(|| ffb::Wheel::open(&path, &self.config.input.ffb)).flatten() {
-                wheel.set_travel(lock_keep);
-                self.wheels.insert(raw_id, wheel);
-            }
-        }
+        self.open_ffb(raw_id, &path, lock_keep);
         if wheel {
             self.wheel_ids.insert(raw_id);
         }
@@ -562,7 +707,13 @@ impl<'a> Hub<'a> {
     }
 
     fn remove(&mut self, id: JoystickId) {
-        if self.handles.remove(&id.raw()).is_some() {
+        let key = self.keys_of.remove(&id.raw());
+        if let Some(handle) = self.handles.remove(&id.raw()) {
+            // its controls released, its virtual gamepad kept for its return
+            if let (Handle::Member(_, v), Some(key)) = (&handle, key) {
+                self.virtuals[*v].raw.remove(&key);
+                self.refresh_virtual(*v);
+            }
             self.devices.remove(&DevKey::Sdl(id.raw()));
             self.wheels.remove(&id.raw());
             self.rumbles.remove(&id.raw());
@@ -572,6 +723,16 @@ impl<'a> Hub<'a> {
     }
 
     fn set(&mut self, id: JoystickId, key: RawKey, value: i32, from_pad: bool) {
+        if let Some(&Handle::Member(_, v)) = self.handles.get(&id.raw()) {
+            let Some(device) = self.keys_of.get(&id.raw()).filter(|_| !from_pad) else { return };
+            if self.verbose {
+                eprintln!("input: device {} {key:?} = {value}", id.raw());
+            }
+            if let Some(raw) = self.virtuals[v].raw.get_mut(device) {
+                raw.insert(key, value);
+            }
+            return self.refresh_virtual(v);
+        }
         // SDL reports gamepads both as gamepad and joystick events: keep the right one; a
         // calibrated wheel's joystick events become gamepad ones
         let values = match self.handles.get(&id.raw()) {
@@ -599,7 +760,7 @@ impl<'a> Hub<'a> {
 
     fn handle(&mut self, ev: Event) {
         match ev {
-            Event::JoyDeviceAdded { which, .. } => self.add(which),
+            Event::JoyDeviceAdded { which, .. } => self.plugged(which),
             Event::JoyDeviceRemoved { which, .. } => self.remove(which),
             Event::GamepadButtonDown { which, button, .. } => self.set(which, RawKey::PadButton(button as i32), 1, true),
             Event::GamepadButtonUp { which, button, .. } => self.set(which, RawKey::PadButton(button as i32), 0, true),
@@ -787,5 +948,114 @@ mod tests {
         assert!(x > -15000, "{x}");
         // the gun moved: back where it points
         assert_eq!(step(&mut p, &[(stick(5000, -5000), true), (stick(0, 0), false)], 10_000), (5000, -5000));
+    }
+
+    /// Two joysticks SDL does not know as gamepads (its virtual devices), set up as player 1's
+    /// virtual gamepads: one gamepad for the game, a third device the next player.
+    #[test]
+    fn virtual_gamepads_combined() {
+        use sdl3::sys::joystick as sys;
+        let _sdl = sdl3::init().unwrap();
+        let _joysticks = _sdl.joystick().unwrap();
+        let attach = |name: &std::ffi::CStr| unsafe {
+            let desc = sys::SDL_VirtualJoystickDesc {
+                version: size_of::<sys::SDL_VirtualJoystickDesc>() as u32,
+                r#type: sys::SDL_JOYSTICK_TYPE_FLIGHT_STICK.0 as u16,
+                naxes: 2,
+                nbuttons: 4,
+                nhats: 1,
+                name: name.as_ptr(),
+                ..std::mem::zeroed()
+            };
+            let id = sys::SDL_AttachVirtualJoystick(&desc);
+            assert!(id.0 != 0);
+            // the device's own handle, to move it
+            (id, sys::SDL_OpenJoystick(id))
+        };
+        let (_, _other) = attach(c"Test Other");
+        let (_, stick) = attach(c"Test Flight Stick");
+        let (panel_id, panel) = attach(c"Test Panel");
+
+        let root = std::env::temp_dir().join(format!("wal-virtual-pads-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("userprofiles")).unwrap();
+        std::fs::write(
+            root.join("userprofiles/virtual-pads.yaml"),
+            "- {id: 1, name: Test Flight, inputs: {\n\
+               +leftx: {device: Test Flight Stick, axis: 0, rest: 0, full: 32767}, -leftx: {device: Test Flight Stick, axis: 0, rest: 0, full: -32768},\n\
+               a: {device: Test Flight Stick, button: button0}, b: {device: Test Panel, button: button0},\n\
+               dpup: {device: Test Panel, button: hat0up}, r2: {device: Test Panel, button: button1}}}\n\
+             - {id: 2, name: Test Arcade, inputs: {a: {device: Test Panel, button: button0}, r2: {device: Test Panel, button: button1}}}\n",
+        )
+        .unwrap();
+        // both in every game's list; the second one has its own button layout: R2 is its top row 4
+        let entry = |id| players::Pad { guid: format!("virtual:{id}"), name: String::new() };
+        players::save(&root, &vec![entry(1), entry(2)]).unwrap();
+        std::fs::write(root.join("userprofiles/pad-layout.yaml"), "all: {layout: modern}\ndevices: {Test Arcade: {layout: classic}}\n").unwrap();
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut config = Profile::load("globalvr/sin", Some(&repo), &[]).unwrap();
+        config.root = root.clone();
+        let input = &mut config.input;
+        (input.keyboard_enabled, input.guns_enabled, input.ffb.enabled, input.stick_as_dpad) = (false, false, false, false);
+        input.exit_keys.clear();
+        input.devices.clear();
+        input.pad_pointer.clear();
+        // b is remapped by the game's own gamepad table
+        input.gamepad = [("leftx", "lx"), ("a", "b1"), ("b", "b5"), ("dpup", "up"), ("l1", "b4"), ("r2", "b7")].map(|(k, v)| (k.to_string(), v.to_string())).into();
+        let set = |j, axis: i16, button: bool, hat: u8| unsafe {
+            assert!(sys::SDL_SetJoystickVirtualAxis(j, 0, axis));
+            assert!(sys::SDL_SetJoystickVirtualButton(j, 0, button));
+            assert!(sys::SDL_SetJoystickVirtualHat(j, 0, hat));
+        };
+        let r2 = |j, down| assert!(unsafe { sys::SDL_SetJoystickVirtualButton(j, 1, down) });
+        let frame = |hub: &mut Hub| {
+            for _ in 0..5 {
+                hub.poll(Duration::from_millis(5));
+            }
+            hub.frame().players
+        };
+        let bit = |n: &str| wal_protocol::button::from_name(n).unwrap();
+        {
+            // the first one of the list: the two joysticks, one gamepad
+            let mut hub = Hub::new(&config).unwrap();
+            assert_eq!(hub.virtuals.len(), 1);
+            set(stick, -32768, false, 0);
+            set(panel, 0, true, 1);
+            let p = frame(&mut hub);
+            assert_eq!((p[0].axis(Axis::LeftX), p[0].buttons), (-32768, bit("b5") | bit("up")));
+            assert!(p[1..].iter().all(|p| p.buttons == 0));
+            set(stick, 0, true, 0);
+            set(panel, 0, false, 0);
+            r2(panel, true);
+            let p = frame(&mut hub);
+            assert_eq!((p[0].axis(Axis::LeftX), p[0].buttons), (0, bit("b1") | bit("b7")));
+            // the panel unplugged with R2 held: released; plugged again: back in it
+            assert!(unsafe { sys::SDL_DetachVirtualJoystick(panel_id) });
+            assert_eq!(frame(&mut hub)[0].buttons, bit("b1"));
+            let (_, panel) = attach(c"Test Panel");
+            frame(&mut hub);
+            r2(panel, true);
+            assert_eq!(frame(&mut hub)[0].buttons, bit("b1") | bit("b7"));
+            r2(panel, false);
+            set(stick, 0, false, 0);
+            frame(&mut hub);
+            // the community's mappings: controllers SDL's own list lacks (of this platform)
+            let known = if cfg!(windows) {
+                ("03000000380800001889000000000000", "AtGames Legends Gamer Pro")
+            } else {
+                ("03000000c82d00000631000000010000", "8BitDo Adapter 2")
+            };
+            let line = format!("{},{},", known.0, known.1);
+            assert!(hub.gamepads.mappings().unwrap().iter().any(|m| m.starts_with(&line)), "{line}");
+
+            drop(hub);
+            // the game's own list: the other one, made of the same panel
+            config.input.players = vec![entry(2)];
+            let mut hub = Hub::new(&config).unwrap();
+            assert_eq!(hub.virtuals[0].pad.name, "Test Arcade");
+            set(panel, 0, true, 0);
+            r2(panel, true);
+            assert_eq!(frame(&mut hub)[0].buttons, bit("b1") | bit("b4"));
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

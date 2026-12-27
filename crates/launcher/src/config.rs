@@ -261,6 +261,10 @@ pub struct InputConfig {
     /// push (`[]`: off), across the whole axis in `pad_pointer_ms` at full tilt.
     pub pad_pointer: Vec<String>,
     pub pad_pointer_ms: u32,
+    /// The game's own player order, before every game's (`players.rs`): gamepads and virtual
+    /// gamepads, then lightguns and mice.
+    pub players: crate::players::Priority,
+    pub pointers: crate::players::Priority,
     pub devices: BTreeMap<String, DeviceConfig>,
     pub ffb: FfbConfig,
 }

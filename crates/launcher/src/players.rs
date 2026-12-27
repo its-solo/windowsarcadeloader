@@ -9,6 +9,10 @@
 //! A wheel is always P1 (a second wheel takes the first free player), and the first gamepad
 //! joins it there: the wheel's player navigates the menus and presses the cabinet buttons with
 //! it. The other devices take the first free player.
+//!
+//! A game may have its own list (`input.players`, set in its Players tab): it goes before every
+//! game's. The virtual gamepads (`virtual_pad.rs`) play when they are in one of the lists, once
+//! each of their devices is connected and in nothing before them: a device plays once.
 
 use std::path::{Path, PathBuf};
 
@@ -18,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use wal_protocol::MAX_PLAYERS;
 
 use crate::config::USER_PROFILES;
+use crate::virtual_pad::VirtualPad;
 
 const FILE: &str = "players.yaml";
 const POINTERS_FILE: &str = "pointers.yaml";
@@ -29,7 +34,7 @@ pub const ORDER_ENV: &str = "WAL_PLAYER_PADS";
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pad {
-    /// SDL GUID: what the entry matches.
+    /// SDL GUID (`virtual:<id>`: a virtual gamepad): what the entry matches.
     pub guid: String,
     /// The device's name when added (shown in the GUI).
     pub name: String,
@@ -125,6 +130,66 @@ pub fn next_player(wheel: bool, taken: &[(usize, bool)]) -> usize {
     (0..MAX_PLAYERS).find(|p| !taken.iter().any(|(t, _)| t == p)).unwrap_or(MAX_PLAYERS)
 }
 
+/// A connected device, for `plan`.
+pub struct Present<T> {
+    pub device: Device<T>,
+    /// Its name in the virtual gamepads (`virtual_pad::device_key`).
+    pub name: String,
+    /// It may be a virtual gamepad's (not a calibrated wheel, nor mapped by the game itself).
+    pub joins: bool,
+}
+
+/// What plays as one controller.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unit<T> {
+    Device(T),
+    /// A virtual gamepad (its index) and its devices.
+    Virtual(usize, Vec<T>),
+}
+
+/// The controllers in player order: the lists' (the game's own first, then every game's), then
+/// the other devices in the frontend's order. Each device is in one of them.
+pub fn plan<T: Copy + PartialEq>(devices: &[Present<T>], pads: &[VirtualPad], lists: [&[Pad]; 2], frontend: &[String]) -> Vec<Unit<T>> {
+    let rank = |d: &Present<T>| d.device.path.as_ref().and_then(|p| frontend.iter().position(|f| f == p)).unwrap_or(usize::MAX);
+    let mut free: Vec<&Present<T>> = devices.iter().collect();
+    // stable: unlisted devices keep SDL's order
+    free.sort_by_key(|d| rank(d));
+    let mut out = Vec::new();
+    for entry in lists.into_iter().flatten() {
+        if let Some(i) = pads.iter().position(|p| p.entry() == entry.guid) {
+            let names = pads[i].devices();
+            let members: Vec<T> = free.iter().filter(|d| d.joins && names.contains(d.name.as_str())).map(|d| d.device.key).collect();
+            if !names.is_empty() && members.len() == names.len() {
+                free.retain(|d| !members.contains(&d.device.key));
+                out.push(Unit::Virtual(i, members));
+            }
+        } else if let Some(i) = free.iter().position(|d| d.device.guid.eq_ignore_ascii_case(&entry.guid)) {
+            out.push(Unit::Device(free.remove(i).device.key));
+        }
+    }
+    out.extend(free.iter().map(|d| Unit::Device(d.device.key)));
+    out
+}
+
+/// A device's SDL joystick name (SDL initialized).
+pub fn sdl_name(id: u32) -> String {
+    let n = unsafe { sdl3::sys::joystick::SDL_GetJoystickNameForID(sdl3::sys::joystick::SDL_JoystickID(id)) };
+    if n.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(n) }.to_string_lossy().into_owned() }
+}
+
+/// The community's gamepad mappings (github.com/mdqinc/SDL_GameControllerDB, zlib license):
+/// many more controllers than SDL's own list.
+const GAMEPAD_DB: &str = include_str!("../gamecontrollerdb/gamecontrollerdb.txt");
+
+/// Gives SDL the community's mappings, before the devices are opened. They replace SDL's own;
+/// `SDL_GAMECONTROLLERCONFIG` (the user's, Batocera's) still wins over them. The mappings added.
+pub fn load_gamepad_db(gamepads: &sdl3::GamepadSubsystem) -> i32 {
+    gamepads.load_mappings_from_read(&mut GAMEPAD_DB.as_bytes()).unwrap_or_else(|e| {
+        eprintln!("input: gamecontrollerdb: {e}");
+        0
+    })
+}
+
 /// Whether SDL knows a device as a wheel (SDL initialized).
 pub fn sdl_is_wheel(id: u32) -> bool {
     let t = unsafe { sdl3::sys::joystick::SDL_GetJoystickTypeForID(sdl3::sys::joystick::SDL_JoystickID(id)) };
@@ -171,6 +236,39 @@ mod tests {
         // the list first, then the frontend's order; entries not connected skipped
         assert_eq!(order(&devices, &[pad("bb"), pad("zz")], &frontend), [2, 3, 1]);
         assert_eq!(order(&devices, &[pad("BB"), pad("aa")], &frontend), [2, 1, 3]);
+    }
+
+    #[test]
+    fn virtual_gamepads_of_the_lists() {
+        use crate::virtual_pad::Control;
+        let vpad = |id: u64, devices: &[&str]| VirtualPad {
+            id,
+            name: String::new(),
+            inputs: devices.iter().enumerate().map(|(i, d)| (format!("{i}"), Control::Button { device: d.to_string(), button: "button0".into() })).collect(),
+        };
+        // the same joysticks in two of them
+        let pads = [vpad(1, &["Stick", "Panel"]), vpad(2, &["Panel"])];
+        let device = |key, name: &str| Present { device: dev(key, name, &format!("/e{key}")), name: name.into(), joins: true };
+        let all = || vec![device(1, "Pad"), device(2, "Stick"), device(3, "Panel")];
+        let (flight, arcade) = (pad("virtual:1"), pad("virtual:2"));
+        let both = [flight.clone(), arcade.clone()];
+        use Unit::*;
+        // in no list: the devices themselves
+        assert_eq!(plan(&all(), &pads, [&[], &[]], &[]), [Device(1), Device(2), Device(3)]);
+        // the first of the list has the panel, the second one does not play
+        assert_eq!(plan(&all(), &pads, [&[], &both], &[]), [Virtual(0, vec![2, 3]), Device(1)]);
+        // the game's own list first: the other one, the stick left alone
+        assert_eq!(plan(&all(), &pads, [&[arcade.clone()], &both], &[]), [Virtual(1, vec![3]), Device(1), Device(2)]);
+        // the stick unplugged: the next one of the list plays
+        assert_eq!(plan(&all()[..0], &pads, [&[], &both], &[]), []);
+        let mut no_stick = all();
+        no_stick.remove(1);
+        assert_eq!(plan(&no_stick, &pads, [&[], &both], &[]), [Virtual(1, vec![3]), Device(1)]);
+        // a device listed before it, or the game's own mapping of it
+        assert_eq!(plan(&all(), &pads, [&[pad("panel")], &[flight.clone()]], &[]), [Device(3), Device(1), Device(2)]);
+        let mut own = all();
+        own[1].joins = false;
+        assert_eq!(plan(&own, &pads, [&[], &[flight]], &[]), [Device(1), Device(2), Device(3)]);
     }
 
     #[test]

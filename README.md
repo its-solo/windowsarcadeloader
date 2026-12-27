@@ -60,8 +60,9 @@ Gaelco...) start from the same launcher, GUI and images, without Wine.
 
 * Frontend: `dist/arcade-loader` without a game opens the GUI: every game, its controls mapped
   per device (keyboard, gamepad, wheel) into `userprofiles/`, its dump folder, launch. Esc (any
-  keyboard) or Back+Start stops the game. "Wheel calibration" and "Players": see
-  [Wheel calibration](#wheel-calibration) and [Players and devices](#players-and-devices).
+  keyboard) or Back+Start stops the game. The "Input devices" menu has
+  [Wheel calibration](#wheel-calibration), [Virtual gamepads](#virtual-gamepads), "Button
+  layout" and "Players" ([Players and devices](#players-and-devices)). In the "Cards" menu,
   "NESiCA card" sets the player's card of every NESiCA game (`userprofiles/nesica-card.yaml`):
   card id ("New card": a fresh one) and player name (games whose card has one: Fighting EX
   Layer); each game keeps its own progress on it.
@@ -97,6 +98,8 @@ Every device is found at launch, and the players are given out with no setup; th
   (`userprofiles/players.yaml`, by SDL GUID) goes before both: its connected devices take P1,
   P2... in its order. Two identical pads share a GUID and take its entries in the frontend's
   order. A device plugged in during the game takes the first free player.
+* **A game's own order**: its "Players" tab (gamepads, virtual gamepads, lightguns and mice:
+  `input.players` and `input.pointers` of its user profile) goes before every game's list.
 * **A wheel is always P1**, and the first gamepad joins it there, so the driver also
   navigates the menus and presses the cabinet buttons; a second wheel takes the first free
   player.
@@ -139,6 +142,26 @@ is held at the end. A wheel its Linux driver already locks (Batocera sets the ra
 as it is. The H shifter drives the H shifter games (Daytona Championship USA, SEGA Racing
 Classic, Initial D Zero / THE ARCADE); no gear held is neutral. Force feedback goes to the
 wheel through evdev (constant force, spring, damper), rumble to gamepads through SDL.
+
+### Virtual gamepads
+
+The launcher knows the controllers of SDL and of the community's
+[SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) (built in).
+A virtual gamepad is a gamepad you make from the controls of one or several joysticks: "Input
+devices", "Virtual gamepads" in the GUI. Give it a name, then press the control for each gamepad
+input ("Set them one by one", or "Set..." for one input), on one device or on several: a flight
+stick (left stick, trigger) with an arcade panel (the other buttons, the throttle) is one gamepad
+for the games. Each game's Gamepad tab still changes what its buttons do, and the button layout
+applies to it as to any gamepad.
+
+The same joysticks can be in several virtual gamepads (`userprofiles/virtual-pads.yaml`). The
+"Players" list says which one plays: the first one whose joysticks are all connected. A new one
+goes in every game's list; one taken out of it plays only in the games whose own Players tab has
+it. A joystick used by a virtual gamepad does nothing else.
+
+A game with its own raw joystick mapping of the device (`input.devices` in its user profile, the
+former "Other joystick" tab) keeps using it: "Remove" in the game's Gamepad tab to use the
+virtual gamepad.
 
 ### Bezel folder
 

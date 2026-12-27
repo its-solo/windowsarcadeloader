@@ -100,6 +100,7 @@ fn read_sdl(tx: &Sender<InputEvent>, wake: &impl Fn()) -> Result<(), String> {
     sdl3::hint::set("SDL_JOYSTICK_HIDAPI_LG4FF", "0");
     let sdl = sdl3::init().map_err(|e| e.to_string())?;
     let gamepads = sdl.gamepad().map_err(|e| e.to_string())?;
+    players::load_gamepad_db(&gamepads);
     let joysticks = sdl.joystick().map_err(|e| e.to_string())?;
     let mut pump = sdl.event_pump().map_err(|e| e.to_string())?;
     let mut handles: HashMap<u32, Handle> = HashMap::new();

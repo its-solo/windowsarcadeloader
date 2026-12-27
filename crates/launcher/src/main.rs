@@ -59,6 +59,7 @@ mod squashfs;
 mod systems;
 #[cfg_attr(windows, path = "win/touch.rs")]
 mod touch;
+mod virtual_pad;
 mod wheels;
 #[cfg_attr(windows, path = "win/host.rs")]
 mod wine;

@@ -15,8 +15,6 @@ pub enum Device {
     Gamepad,
     /// Calibrated wheels (`input.wheel` over `input.gamepad`): gamepad source names.
     Wheel,
-    /// Raw joysticks (`input.devices`): wheels not calibrated, pedals, shifters.
-    Joystick,
     /// Lightguns and mice aiming like guns (`input.gun`).
     Gun,
 }
@@ -26,7 +24,6 @@ impl Device {
         match self {
             Device::Keyboard => mapping::parse_key_source(name),
             Device::Gamepad | Device::Wheel => mapping::parse_pad_source(name),
-            Device::Joystick => mapping::parse_joy_source(name),
             Device::Gun => mapping::parse_gun_source(name),
         }
     }
@@ -103,13 +100,12 @@ pub fn rows(profile: &Profile, device: Device) -> Vec<Row> {
     out
 }
 
-/// A whole analog axis (`leftx`, `axis2`), not half of one or a trigger.
+/// A whole analog axis (`leftx`), not half of one or a trigger.
 fn full_axis(device: Device, src: &str) -> bool {
     let s = src.to_ascii_lowercase();
     match device {
         Device::Keyboard => false,
         Device::Gamepad | Device::Wheel => ["leftx", "lefty", "rightx", "righty"].contains(&s.as_str()),
-        Device::Joystick => s.starts_with("axis"),
         Device::Gun => s == "x" || s == "y",
     }
 }
@@ -154,20 +150,10 @@ pub enum Captured {
     PadButton(&'static str),
     /// Gamepad axis name and value (sticks centered on 0, triggers 0..32767).
     PadAxis(&'static str, i32),
-    JoyButton(u8),
-    /// Hat index, direction bit (1 up, 2 right, 4 down, 8 left).
-    JoyHat(u8, u8),
-    /// Axis index, value, value at rest (a pedal rests at one end).
-    JoyAxis(u8, i32, i32),
     /// Gun / mouse position: 0 = x, 1 = y.
     GunAxis(u8),
     /// A gun pointing off the screen.
     GunOffscreen,
-}
-
-/// A raw axis resting at one end: a pedal.
-fn pedal_rest(rest: i32) -> bool {
-    rest.abs() > 16000
 }
 
 /// The entry binding `c` to `row`: (source, target). None when it cannot drive it (a key for
@@ -177,16 +163,6 @@ pub fn binding(c: Captured, row: &Row) -> Option<(String, String)> {
     let (src, invert) = match c {
         Captured::Key(code) => (crate::keys::name(code), false),
         Captured::PadButton(name) => (name.to_string(), false),
-        Captured::JoyButton(i) => (format!("button{i}"), false),
-        Captured::JoyHat(i, bit) => {
-            let dir = match bit {
-                1 => "up",
-                2 => "right",
-                4 => "down",
-                _ => "left",
-            };
-            (format!("hat{i}{dir}"), false)
-        }
         Captured::GunAxis(axis) if row.kind == RowKind::Analog => ((if axis == 0 { "x" } else { "y" }).to_string(), false),
         Captured::GunAxis(_) => return None,
         Captured::GunOffscreen => ("offscreen".to_string(), false),
@@ -196,24 +172,12 @@ pub fn binding(c: Captured, row: &Row) -> Option<(String, String)> {
             RowKind::Analog => (name.to_string(), v < 0),
             _ => (half(v > 0, name), false),
         },
-        Captured::JoyAxis(i, v, rest) => {
-            let name = format!("axis{i}");
-            let moved_up = v > rest;
-            match row.kind {
-                RowKind::Analog => (name, !moved_up),
-                // a pedal axis whole: from its rest end to the other
-                RowKind::Pedal if pedal_rest(rest) => (name, rest > 0),
-                _ => (half(moved_up, &name), false),
-            }
-        }
     };
     // a whole axis only from a stick or wheel axis (a trigger is half of one)
     let digital = matches!(
         c,
         Captured::Key(_)
             | Captured::PadButton(_)
-            | Captured::JoyButton(_)
-            | Captured::JoyHat(..)
             | Captured::PadAxis("l2" | "r2", _)
             | Captured::GunOffscreen
     );
@@ -308,7 +272,6 @@ pub fn source_label(device: Device, src: &str) -> String {
         Device::Keyboard => key_label(src),
         Device::Gamepad => pad_label(src),
         Device::Wheel => wheel_label(src),
-        Device::Joystick => joy_label(src),
         Device::Gun => gun_label(src),
     }
 }
@@ -456,7 +419,8 @@ fn gun_label(src: &str) -> String {
     }
 }
 
-fn joy_label(src: &str) -> String {
+/// A raw joystick input (`button3`, `-axis1`, `hat0up`).
+pub fn joy_label(src: &str) -> String {
     let lower = src.to_ascii_lowercase();
     let (sign, base) = match lower.chars().next() {
         Some(c @ ('+' | '-')) => (Some(c), &lower[1..]),
@@ -499,11 +463,6 @@ mod tests {
         assert_eq!(b(Captured::PadAxis("r2", 30000), &row("accel", RowKind::Pedal)).unwrap(), "r2:accel");
         assert_eq!(b(Captured::PadAxis("leftx", -30000), &row("lx", RowKind::Analog)).unwrap(), "leftx:-lx");
         assert_eq!(b(Captured::PadAxis("lefty", -30000), &row("b1", RowKind::Button)).unwrap(), "-lefty:b1");
-        // wheel turned right, pedal resting released at +32767 then pressed
-        assert_eq!(b(Captured::JoyAxis(0, 12000, 0), &row("lx", RowKind::Analog)).unwrap(), "axis0:lx");
-        assert_eq!(b(Captured::JoyAxis(2, -20000, 32767), &row("accel", RowKind::Pedal)).unwrap(), "axis2:-accel");
-        assert_eq!(b(Captured::JoyAxis(2, 20000, -32768), &row("brake", RowKind::Pedal)).unwrap(), "axis2:brake");
-        assert_eq!(b(Captured::JoyHat(0, 8), &row("b2", RowKind::Button)).unwrap(), "hat0left:b2");
         assert_eq!(b(Captured::GunAxis(1), &row("ly", RowKind::Analog)).unwrap(), "y:ly");
         assert_eq!(b(Captured::Key(0x110), &row("b1", RowKind::Button)).unwrap(), "BTN_LEFT:b1");
         assert_eq!(b(Captured::Key(0x101), &row("coin", RowKind::Button)).unwrap(), "BTN_1:coin");
@@ -517,7 +476,6 @@ mod tests {
         let d = Device::Gamepad;
         assert_eq!(row_of(d, "leftx", "lx"), Some(("lx".into(), RowKind::Analog, false)));
         assert_eq!(row_of(d, "dpleft", "-lx"), Some(("lx".into(), RowKind::Negative, false)));
-        assert_eq!(row_of(Device::Joystick, "axis2", "-accel"), Some(("accel".into(), RowKind::Pedal, true)));
         assert_eq!(row_of(d, "a", "B5"), Some(("b5".into(), RowKind::Button, false)));
         let t = table(&[("x", "b1"), ("r1", "b1"), ("a", "none"), ("leftx", "lx")]);
         assert_eq!(bound(&t, d, &row("b1", RowKind::Button)).len(), 2);
@@ -551,10 +509,10 @@ mod tests {
         assert_eq!(source_label(Device::Keyboard, "KEY_Z"), "Z");
         assert_eq!(source_label(Device::Gamepad, "-leftx"), "Left stick left");
         assert_eq!(source_label(Device::Gamepad, "back"), "View (Back)");
-        assert_eq!(source_label(Device::Joystick, "-axis1"), "Axis 1 -");
+        assert_eq!(joy_label("-axis1"), "Axis 1 -");
         assert_eq!(source_label(Device::Wheel, "r2"), "Gas pedal");
         assert_eq!(source_label(Device::Wheel, "r1"), "RB (R1)");
-        assert_eq!(source_label(Device::Joystick, "hat0up"), "Hat 0 up");
+        assert_eq!(joy_label("hat0up"), "Hat 0 up");
         assert_eq!(source_label(Device::Gun, "BTN_LEFT"), "Trigger (left button)");
         assert_eq!(source_label(Device::Gun, "BTN_5"), "Button 5");
         assert_eq!(source_label(Device::Gun, "x"), "Aim X");

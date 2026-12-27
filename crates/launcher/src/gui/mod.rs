@@ -8,6 +8,7 @@ mod capture;
 // Wine prefixes: Linux only (the Windows launcher runs the games without one)
 #[cfg(unix)]
 mod prefixes;
+mod virtual_pads;
 // the games' runtime DLLs: Windows only (Linux: the Wine prefixes' verbs)
 #[cfg(windows)]
 mod runtimes;
@@ -31,7 +32,8 @@ use crate::eamuse_card;
 use crate::exe_index;
 use crate::nesica_card::{self, Card};
 use crate::pad_layout::{self, Kind as LayoutKind, Layout, Settings as LayoutSettings};
-use crate::players::{self, Priority};
+use crate::players::{self, Priority, Unit};
+use crate::virtual_pad::{self, VirtualPads};
 use crate::wheels::{self, Calibration, Wheels};
 use bindings::{Captured, Device, Row, RowKind};
 use calibration::{Step, Wizard};
@@ -91,7 +93,7 @@ enum Tab {
     Gamepad,
     Wheel,
     Gun,
-    Joystick,
+    Players,
     Options,
 }
 
@@ -103,8 +105,7 @@ impl Tab {
             Tab::Gamepad => Some(Device::Gamepad),
             Tab::Wheel => Some(Device::Wheel),
             Tab::Gun => Some(Device::Gun),
-            Tab::Joystick => Some(Device::Joystick),
-            Tab::Options => None,
+            Tab::Players | Tab::Options => None,
         }
     }
 }
@@ -112,6 +113,8 @@ impl Tab {
 /// A connected SDL device.
 struct Connected {
     name: String,
+    /// Its name in the virtual gamepads (`virtual_pad::device_key`).
+    key: String,
     guid: String,
     /// evdev node (the frontend's player order).
     path: Option<String>,
@@ -128,8 +131,6 @@ struct Capture {
     /// The row's other inputs removed (set), else one more (add).
     replace: bool,
     started: Instant,
-    /// Raw joystick axes when the capture started: (device, axis) -> value.
-    rest: HashMap<(u32, u8), i32>,
     /// Gun / mouse positions when the capture started.
     gun_rest: Vec<[i32; 2]>,
 }
@@ -217,8 +218,6 @@ struct App {
     option_buffers: BTreeMap<String, String>,
     /// Keyboard tab: player 1-4.
     kb_player: usize,
-    /// Wheel tab: the `input.devices` name (substring of the device name).
-    joystick: Option<String>,
     capture: Option<Capture>,
     inputs: Receiver<InputEvent>,
     keyboards: Option<usize>,
@@ -238,6 +237,12 @@ struct App {
     wizard: Option<Wizard>,
     /// The last gamepad button a calibrated wheel pressed (the window's test).
     wheel_pressed: Option<&'static str>,
+    /// The virtual gamepads (`virtual_pad.rs`), their window, its editor and the devices'
+    /// raw inputs now.
+    virtual_pads: VirtualPads,
+    show_virtual: bool,
+    pad_editor: Option<virtual_pads::PadEditor>,
+    virtual_raw: HashMap<u64, virtual_pad::RawState>,
     /// The NESiCA card window (`nesica_card.rs`): the card edited, and as saved.
     show_card: bool,
     card: Card,
@@ -321,6 +326,10 @@ impl App {
             status = format!("{e:#}");
             Wheels::new()
         });
+        let virtual_pads = virtual_pad::load(&root).unwrap_or_else(|e| {
+            status = format!("{e:#}");
+            VirtualPads::new()
+        });
         let card_saved = nesica_card::load(&root).unwrap_or_else(|e| {
             status = format!("{e:#}");
             None
@@ -356,7 +365,6 @@ impl App {
             tab: Tab::Gamepad,
             option_buffers: BTreeMap::new(),
             kb_player: 1,
-            joystick: None,
             capture: None,
             inputs,
             keyboards: None,
@@ -372,6 +380,10 @@ impl App {
             show_wheels: false,
             wizard: None,
             wheel_pressed: None,
+            virtual_pads,
+            show_virtual: false,
+            pad_editor: None,
+            virtual_raw: HashMap::new(),
             show_card: false,
             card,
             card_saved,
@@ -404,14 +416,12 @@ impl App {
     fn select(&mut self, index: usize) {
         self.selected = Some(index);
         self.capture = None;
-        self.joystick = None;
         // the previous game's text drafts are its (the profile still loaded), then forgotten
         self.commit_option_buffers();
         self.option_buffers.clear();
         let id = &self.games[index].id;
         match Layers::load(id, &self.root).and_then(|layers| Ok(Selected { profile: layers.profile(&self.root)?, layers })) {
             Ok(sel) => {
-                self.joystick = sel.profile.input.devices.keys().next().cloned();
                 self.game = Some(sel);
             }
             Err(e) => {
@@ -429,7 +439,6 @@ impl App {
             Device::Keyboard => vec!["input".into(), "keyboard".into(), format!("p{}", self.kb_player)],
             Device::Gamepad => vec!["input".into(), "gamepad".into()],
             Device::Wheel => vec!["input".into(), "wheel".into()],
-            Device::Joystick => vec!["input".into(), "devices".into(), self.joystick.clone()?, "map".into()],
             Device::Gun => vec!["input".into(), "gun".into()],
         })
     }
@@ -442,8 +451,7 @@ impl App {
 
     /// The same for a gamepad's input (its own layout, if any).
     fn layout_view_for(&self, device: Device, pad: Option<u32>) -> Option<Layout> {
-        let name = pad.and_then(|id| self.devices.get(&id)).map(|d| d.name.as_str());
-        let layout = name.map_or(&self.pad_layout.all, |n| self.pad_layout.for_device(n));
+        let layout = pad.map_or(&self.pad_layout.all, |id| self.pad_layout.for_device(&self.controller_name(id)));
         let on = self.game.as_ref().is_some_and(|s| s.profile.input.pad_layout);
         (device == Device::Gamepad && on && layout.applies(&self.table(device))).then(|| layout.clone())
     }
@@ -456,7 +464,6 @@ impl App {
             Device::Keyboard => input.keyboard.get(&format!("p{}", self.kb_player)).cloned().unwrap_or_default(),
             Device::Gamepad => input.gamepad.clone(),
             Device::Wheel => crate::mapping::wheel_table(&input.gamepad, &input.wheel),
-            Device::Joystick => self.joystick.as_ref().and_then(|w| input.devices.get(w)).map(|d| d.map.clone()).unwrap_or_default(),
             Device::Gun => input.gun.clone(),
         }
     }
@@ -484,11 +491,6 @@ impl App {
         }
         let diff = bindings::diff(&base, &table);
         bindings::set_at(&mut sel.layers.user, &path, bindings::table_value(&diff));
-        if device == Device::Joystick {
-            // raw sources even for a device SDL knows as a gamepad
-            let raw = (!diff.is_empty()).then_some(Value::Bool(true));
-            bindings::set_at(&mut sel.layers.user, &[path[0], path[1], path[2], "raw"], raw);
-        }
         self.save_user();
     }
 
@@ -527,19 +529,9 @@ impl App {
 
     // ---- inputs ----
 
-    fn joystick_matches(&self, id: u32) -> bool {
-        let (Some(w), Some(d)) = (&self.joystick, self.devices.get(&id)) else { return false };
-        d.name.to_ascii_lowercase().contains(&w.to_ascii_lowercase())
-    }
-
     fn start_capture(&mut self, device: Device, row: Row, replace: bool) {
-        let rest = self
-            .devices
-            .iter()
-            .flat_map(|(id, d)| d.axes.iter().enumerate().map(move |(i, v)| ((*id, i as u8), *v)))
-            .collect();
         let gun_rest = self.pointers.iter().flatten().map(|p| p.pos).collect();
-        self.capture = Some(Capture { device, row, replace, started: Instant::now(), rest, gun_rest });
+        self.capture = Some(Capture { device, row, replace, started: Instant::now(), gun_rest });
     }
 
     /// The calibration of a connected device.
@@ -547,18 +539,21 @@ impl App {
         wheels::find(&self.calibrations, &self.devices.get(&id)?.name)
     }
 
-    /// A calibrated wheel's inputs as a gamepad's (its own SDL gamepad events dropped): None
+    /// A calibrated wheel's or a virtual gamepad's inputs as a gamepad's (its own SDL gamepad events dropped): None
     /// for the other devices' events.
     fn as_pad(&mut self, ev: &InputEvent) -> Option<Vec<InputEvent>> {
         let (id, raw, value) = match *ev {
             InputEvent::PadButton { id, .. } | InputEvent::PadAxis { id, .. } => {
-                return self.calibration(id).map(|_| Vec::new());
+                return (self.calibration(id).is_some() || self.virtual_of(id).is_some()).then(Vec::new);
             }
             InputEvent::JoyButton { id, index, down } => (id, RawKey::JoyButton(index), down as i32),
             InputEvent::JoyAxis { id, index, value } => (id, RawKey::JoyAxis(index), value),
             InputEvent::JoyHat { id, index, bits } => (id, RawKey::JoyHat(index), bits as i32),
             _ => return None,
         };
+        if let Some(pad) = self.virtual_of(id) {
+            return Some(self.virtual_events(pad, id, raw, value));
+        }
         let named = self.calibration(id)?.named(raw, value);
         let mut out = Vec::new();
         for (name, value) in named {
@@ -590,29 +585,41 @@ impl App {
 
     fn poll_inputs(&mut self) {
         while let Ok(ev) = self.inputs.try_recv() {
-            let taken = self.wizard_input(&ev);
+            let taken = self.wizard_input(&ev) || self.pad_editor_input(&ev);
+            let pad = if taken { None } else { self.as_pad(&ev) };
             let mut caught = None;
             if !taken {
                 caught = self.capture.as_ref().and_then(|c| self.captured(c, &ev));
-                if let Some(pad) = self.as_pad(&ev) {
+                // a device read as a gamepad: not its own SDL gamepad events
+                if let Some(pad) = &pad {
+                    if matches!(ev, InputEvent::PadButton { .. } | InputEvent::PadAxis { .. }) {
+                        caught = None;
+                    }
                     caught = caught.or_else(|| pad.iter().find_map(|p| self.capture.as_ref().and_then(|c| self.captured(c, p))));
                 }
             }
             if caught.is_some() {
-                if let InputEvent::PadButton { id, .. } | InputEvent::PadAxis { id, .. } = &ev {
+                let from = pad.as_ref().and_then(|p| p.first()).unwrap_or(&ev);
+                if let InputEvent::PadButton { id, .. } | InputEvent::PadAxis { id, .. } = from {
                     self.last_pad = Some(*id);
                 }
             }
             if !taken && self.show_layout && self.capture.is_none() {
-                self.layout_input(&ev);
+                match &pad {
+                    Some(events) => events.iter().for_each(|e| self.layout_input(e)),
+                    None => self.layout_input(&ev),
+                }
             }
             match ev {
                 InputEvent::Keyboards(n) => self.keyboards = Some(n),
                 InputEvent::Added { id, name, guid, path, is_pad, is_wheel, axes } => {
-                    self.devices.insert(id, Connected { name, guid, path, is_pad, is_wheel, axes });
+                    let key = virtual_pad::device_key(&name, self.devices.values().map(|d| d.key.as_str()));
+                    self.virtual_raw.clear();
+                    self.devices.insert(id, Connected { name, key, guid, path, is_pad, is_wheel, axes });
                 }
                 InputEvent::Removed(id) => {
                     self.devices.remove(&id);
+                    self.virtual_raw.clear();
                 }
                 InputEvent::Pointers(ref found) => {
                     self.pointers = Some(
@@ -674,16 +681,6 @@ impl App {
                 if value.abs() > threshold && (c.device == Device::Wheel) == self.calibration(*id).is_some() =>
             {
                 Some(Captured::PadAxis(name, *value))
-            }
-            (Device::Joystick, InputEvent::JoyButton { id, index, down: true }) if self.joystick_matches(*id) => {
-                Some(Captured::JoyButton(*index))
-            }
-            (Device::Joystick, InputEvent::JoyHat { id, index, bits }) if *bits != 0 && self.joystick_matches(*id) => {
-                Some(Captured::JoyHat(*index, 1 << bits.trailing_zeros()))
-            }
-            (Device::Joystick, InputEvent::JoyAxis { id, index, value }) if self.joystick_matches(*id) => {
-                let rest = c.rest.get(&(*id, *index)).copied().unwrap_or(0);
-                ((value - rest).abs() > threshold).then_some(Captured::JoyAxis(*index, *value, rest))
             }
             (Device::Gun, InputEvent::GunKey { code, down: true }) => Some(Captured::Key(*code)),
             (Device::Gun, InputEvent::GunOffscreen { offscreen: true, .. }) if c.row.kind != RowKind::Analog => {
@@ -1302,7 +1299,7 @@ impl App {
                 (Tab::Gamepad, "🎮 Gamepad"),
                 (Tab::Wheel, "🚗 Wheel"),
                 (Tab::Gun, "🔫 Lightgun"),
-                (Tab::Joystick, "🕹 Other joystick"),
+                (Tab::Players, "👥 Players"),
             ];
             for (t, label) in tabs {
                 if ui.selectable_label(self.tab == t, egui::RichText::new(label).size(16.0)).clicked() {
@@ -1342,16 +1339,17 @@ impl App {
                 });
             }
             Tab::Gamepad => {
-                let pads: Vec<&str> = self
-                    .devices
-                    .values()
-                    .filter(|d| d.is_pad && wheels::find(&self.calibrations, &d.name).is_none())
-                    .map(|d| d.name.as_str())
+                // the controllers in player order, as this game reads them
+                let pads: Vec<String> = self
+                    .units(true)
+                    .iter()
+                    .filter(|(_, u)| self.unit_is_pad(u))
+                    .map(|(p, u)| format!("P{} {}", p + 1, self.unit_name(u)))
                     .collect();
                 ui.label(if pads.is_empty() {
-                    "No gamepad connected. This mapping applies to every gamepad (players in connection order).".into()
+                    "No gamepad connected. This mapping applies to every gamepad (👥 Players: their order).".into()
                 } else {
-                    format!("Every gamepad (players in connection order): {}", pads.join(", "))
+                    format!("Every gamepad (👥 Players: their order): {}", pads.join(", "))
                 });
                 let note = if self.layout_view(Device::Gamepad).is_some() {
                     let own = if self.pad_layout.devices.is_empty() { "" } else { " (controllers with their own layout differ)" };
@@ -1366,6 +1364,8 @@ impl App {
                 if !note.is_empty() {
                     ui.weak(note);
                 }
+                self.raw_devices(ui);
+                self.virtual_hint(ui);
             }
             Tab::Wheel => {
                 let wheels: Vec<&str> = self
@@ -1384,18 +1384,18 @@ impl App {
                     ui.label(format!("Connected: {}", wheels.join(", ")));
                 }
             }
-            Tab::Joystick => self.joystick_header(ui),
             Tab::Gun => self.gun_header(ui),
-            Tab::Options => {}
+            Tab::Players | Tab::Options => {}
         }
         if self.tab == Tab::Options {
             self.options_page(ui);
             return;
         }
-        ui.add_space(4.0);
-        if self.tab == Tab::Joystick && self.joystick.is_none() {
+        if self.tab == Tab::Players {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.players_ui(ui, true));
             return;
         }
+        ui.add_space(4.0);
         self.mapping_table(ui);
     }
 
@@ -1615,7 +1615,7 @@ impl App {
                 ui.weak("No lightgun or mouse readable in /dev/input (add your user to the input group).");
             }
             Some(pointers) => {
-                for (i, p) in self.pointer_order().into_iter().map(|i| &pointers[i]).enumerate() {
+                for (i, p) in self.pointer_order(true).into_iter().map(|i| &pointers[i]).enumerate() {
                     ui.horizontal(|ui| {
                         ui.label(format!("P{} {} {}", i + 1, if p.is_gun { "🔫" } else { "🖱" }, p.name));
                         for (axis, v) in ["x", "y"].iter().zip(p.pos) {
@@ -1630,75 +1630,23 @@ impl App {
         }
     }
 
-    fn joystick_header(&mut self, ui: &mut egui::Ui) {
+    /// The game's own raw joystick mappings (`input.devices` of its user profile: written by
+    /// hand, or by the GUI before the virtual gamepads): they go before a virtual gamepad.
+    fn raw_devices(&mut self, ui: &mut egui::Ui) {
         let Some(sel) = &self.game else { return };
-        let mut names: Vec<String> = sel.profile.input.devices.keys().cloned().collect();
-        for d in self.devices.values() {
-            if !names.iter().any(|n| d.name.to_ascii_lowercase().contains(&n.to_ascii_lowercase())) {
-                names.push(d.name.clone());
-            }
-        }
-        let player = self.joystick.as_ref().and_then(|w| sel.profile.input.devices.get(w)).and_then(|d| d.player);
-        ui.label(
-            "Wheels, pedals or other joysticks not calibrated (🚗 Wheel calibration), mapped here by device name \
-             with raw inputs, for this game only (a calibrated wheel mapped here loses its calibration in this game).",
-        );
-        let mut chosen = None;
-        let mut new_player = None;
-        ui.horizontal(|ui| {
-            ui.label("Device");
-            egui::ComboBox::from_id_salt("wheel-device")
-                .width(320.0)
-                .selected_text(self.joystick.clone().unwrap_or_else(|| "choose a device".into()))
-                .show_ui(ui, |ui| {
-                    for n in &names {
-                        let connected = self.devices.values().any(|d| d.name.to_ascii_lowercase().contains(&n.to_ascii_lowercase()));
-                        let text = if connected { format!("🔌 {n}") } else { n.clone() };
-                        if ui.selectable_label(self.joystick.as_ref() == Some(n), text).clicked() {
-                            chosen = Some(n.clone());
-                        }
-                    }
-                });
-            if self.joystick.is_some() {
-                ui.label("Player");
-                egui::ComboBox::from_id_salt("wheel-player")
-                    .selected_text(player.map_or("auto".to_string(), |p| p.to_string()))
-                    .show_ui(ui, |ui| {
-                        if ui.selectable_label(player.is_none(), "auto").clicked() {
-                            new_player = Some(None);
-                        }
-                        for p in 1..=wal_protocol::MAX_PLAYERS {
-                            if ui.selectable_label(player == Some(p), p.to_string()).clicked() {
-                                new_player = Some(Some(p));
-                            }
-                        }
-                    });
-            }
-        });
-        if let Some(n) = chosen {
-            self.joystick = Some(n);
-            self.capture = None;
-        }
-        if let (Some(p), Some(w)) = (new_player, self.joystick.clone()) {
-            self.set_user(&["input", "devices", &w, "player"], p.map(|p| Value::Number((p as u64).into())));
-        }
-        // live axes of the device, to see which one moves
-        let live: Vec<(String, Vec<i32>)> = self
-            .devices
-            .iter()
-            .filter(|(id, _)| self.joystick_matches(**id))
-            .map(|(_, d)| (d.name.clone(), d.axes.clone()))
-            .collect();
-        for (_, axes) in live {
-            ui.horizontal_wrapped(|ui| {
-                for (i, v) in axes.iter().enumerate() {
-                    ui.label(format!("Axis {i}"));
-                    ui.add(egui::ProgressBar::new((*v as f32 + 32768.0) / 65535.0).desired_width(70.0));
+        let devices = sel.layers.user.get("input").and_then(|i| i.get("devices")).and_then(Value::as_mapping);
+        let names: Vec<String> = devices.into_iter().flat_map(|m| m.keys()).filter_map(|k| k.as_str().map(String::from)).collect();
+        for name in names {
+            ui.horizontal(|ui| {
+                ui.colored_label(ui.visuals().warn_fg_color, format!("{name} has its own joystick mapping in this game."));
+                if ui
+                    .button("Remove")
+                    .on_hover_text("then read as in the other games: a gamepad, a virtual gamepad or a calibrated wheel")
+                    .clicked()
+                {
+                    self.set_user(&["input", "devices", &name], None);
                 }
             });
-        }
-        if self.joystick.is_some() && live_is_empty(&self.devices, self.joystick.as_deref()) {
-            ui.weak("(not connected)");
         }
     }
 
@@ -1796,9 +1744,6 @@ impl App {
                 if ui.button("Reset to the game's defaults").clicked() {
                     action = Some(Action::Reset);
                 }
-                if device == Device::Joystick && ui.button("Forget this device").clicked() {
-                    action = Some(Action::Forget);
-                }
             });
         });
         match action {
@@ -1811,12 +1756,6 @@ impl App {
                 if let Some(path) = self.table_path(device) {
                     let path: Vec<&str> = path.iter().map(String::as_str).collect();
                     self.set_user(&path, None);
-                }
-            }
-            Some(Action::Forget) => {
-                if let Some(w) = self.joystick.take() {
-                    self.set_user(&["input", "devices", &w], None);
-                    self.joystick = self.game.as_ref().and_then(|s| s.profile.input.devices.keys().next().cloned());
                 }
             }
             None => {}
@@ -1896,7 +1835,7 @@ impl App {
             return;
         }
         if let Some(target) = &self.layout_target {
-            let pad = self.devices.get(&id).map(|d| d.name.to_ascii_lowercase()).unwrap_or_default();
+            let pad = self.controller_name(id).to_ascii_lowercase();
             if !pad.contains(&target.to_ascii_lowercase()) {
                 return;
             }
@@ -1925,13 +1864,14 @@ impl App {
         ui.add_space(6.0);
 
         // the controller: every one, or one with its own layout
-        let connected: Vec<String> = self
-            .devices
-            .values()
-            .filter(|d| d.is_pad && !d.is_wheel && wheels::find(&self.calibrations, &d.name).is_none())
-            .filter(|d| self.pad_layout.device_entry(&d.name).is_none())
-            .map(|d| d.name.clone())
+        let mut connected: Vec<String> = self
+            .units(true)
+            .iter()
+            .filter(|(_, u)| self.unit_is_pad(u))
+            .map(|(_, u)| self.unit_name(u))
+            .filter(|n| self.pad_layout.device_entry(n).is_none())
             .collect();
+        connected.dedup();
         let shown = self.layout_target.clone().unwrap_or_else(|| "All controllers".into());
         let before_target = self.layout_target.clone();
         ui.horizontal(|ui| {
@@ -2088,7 +2028,7 @@ impl App {
             return;
         }
         let mut open = true;
-        egui::Window::new("🎮 Players").open(&mut open).default_width(560.0).show(ctx, |ui| self.players_ui(ui));
+        egui::Window::new("🎮 Players").open(&mut open).default_width(560.0).vscroll(true).show(ctx, |ui| self.players_ui(ui, false));
         if !open {
             self.show_players = false;
         }
@@ -2101,74 +2041,201 @@ impl App {
         };
     }
 
-    fn players_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label(
+    /// The controllers in player order (0 first), as the launcher gives them: in the selected
+    /// game (`game`: its own Players list first, its own joystick mappings), else in every game.
+    fn units(&self, game: bool) -> Vec<(usize, Unit<u32>)> {
+        let input = self.game.as_ref().filter(|_| game).map(|s| &s.profile.input);
+        let config = |d: &Connected| {
+            let name = d.name.to_ascii_lowercase();
+            input.and_then(|i| i.devices.iter().find(|(m, _)| name.contains(&m.to_ascii_lowercase())).map(|(_, c)| c))
+        };
+        let present: Vec<_> = self
+            .devices
+            .iter()
+            .map(|(id, d)| players::Present {
+                device: players::Device { key: *id, guid: d.guid.clone(), path: d.path.clone() },
+                name: d.key.clone(),
+                joins: config(d).is_none() && self.calibration(*id).is_none(),
+            })
+            .collect();
+        let own = input.map_or(&[][..], |i| &i.players);
+        let mut taken: Vec<(usize, bool)> = Vec::new();
+        let mut out = Vec::new();
+        for unit in players::plan(&present, &self.virtual_pads, [own, &self.priority], &players::frontend_order()) {
+            let (wheel, player) = match &unit {
+                Unit::Virtual(..) => (false, None),
+                Unit::Device(id) => {
+                    let d = &self.devices[id];
+                    let c = config(d);
+                    // a joystick nothing makes a controller of is not read
+                    if !d.is_pad && c.is_none() && self.calibration(*id).is_none() {
+                        continue;
+                    }
+                    let wheel = d.is_wheel || !self.unit_is_pad(&unit);
+                    (wheel, c.and_then(|c| c.player).map(|p| p.saturating_sub(1)))
+                }
+            };
+            let player = player.unwrap_or_else(|| players::next_player(wheel, &taken));
+            taken.push((player, wheel));
+            out.push((player, unit));
+        }
+        out
+    }
+
+    /// Whether the Gamepad tab's mapping drives a controller.
+    fn unit_is_pad(&self, unit: &Unit<u32>) -> bool {
+        match unit {
+            Unit::Virtual(..) => true,
+            Unit::Device(id) => self.devices.get(id).is_some_and(|d| d.is_pad) && self.calibration(*id).is_none(),
+        }
+    }
+
+    fn unit_name(&self, unit: &Unit<u32>) -> String {
+        match unit {
+            Unit::Virtual(i, _) => self.virtual_pads[*i].name.clone(),
+            Unit::Device(id) => self.devices.get(id).map(|d| d.name.clone()).unwrap_or_default(),
+        }
+    }
+
+    /// The virtual gamepad using a device now (in the selected game).
+    fn virtual_of(&self, id: u32) -> Option<usize> {
+        self.units(true).into_iter().find_map(|(_, u)| match u {
+            Unit::Virtual(i, members) if members.contains(&id) => Some(i),
+            _ => None,
+        })
+    }
+
+    /// The name a device plays under: its virtual gamepad's, else its own.
+    fn controller_name(&self, id: u32) -> String {
+        self.virtual_of(id).map_or_else(|| self.unit_name(&Unit::Device(id)), |i| self.virtual_pads[i].name.clone())
+    }
+
+    /// A Players list: the selected game's own (`own`) or every game's; the gamepads' or the
+    /// lightguns' and mice's (`guns`).
+    fn player_list(&self, own: bool, guns: bool) -> Priority {
+        let game = self.game.as_ref().map(|s| &s.profile.input);
+        match (own, guns) {
+            (true, false) => game.map(|i| i.players.clone()).unwrap_or_default(),
+            (true, true) => game.map(|i| i.pointers.clone()).unwrap_or_default(),
+            (false, false) => self.priority.clone(),
+            (false, true) => self.pointer_priority.clone(),
+        }
+    }
+
+    fn set_player_list(&mut self, own: bool, guns: bool, list: Priority) {
+        self.virtual_raw.clear();
+        if own {
+            let value = (!list.is_empty()).then(|| serde_yaml_ng::to_value(&list).expect("list"));
+            self.set_user(&["input", if guns { "pointers" } else { "players" }], value);
+        } else if guns {
+            self.pointer_priority = list;
+            self.status = save_pointer_priority(&self.root, &self.pointer_priority);
+        } else {
+            self.priority = list;
+            self.save_priority();
+        }
+    }
+
+    /// A Players list and what can be added to it: (id, name, detail).
+    fn player_list_ui(&mut self, ui: &mut egui::Ui, own: bool, guns: bool, connected: &[(String, String, String)]) {
+        let mut list = self.player_list(own, guns);
+        let mut changed = false;
+        let count = |guid: &str| connected.iter().filter(|(g, _, d)| g.eq_ignore_ascii_case(guid) && !d.contains("not connected")).count();
+        let empty = match (own, guns) {
+            (true, _) => "Empty: the order of every game.",
+            (false, false) => "Empty: the frontend's order.",
+            (false, true) => "Empty: guns, then mice, in device order.",
+        };
+        let selected = if guns { &mut self.pointer_selected } else { &mut self.priority_selected };
+        ui.push_id((own, guns), |ui| {
+            if let Some((i, to)) = priority_list(ui, &list, selected, count, empty) {
+                let entry = list.remove(i);
+                if let Some(to) = to {
+                    list.insert(to, entry);
+                }
+                *selected = to;
+                changed = true;
+            }
+            if own && !list.is_empty() && ui.button("Use the order of every game").on_hover_text("empties this game's list").clicked() {
+                list.clear();
+                *selected = None;
+                changed = true;
+            }
+            ui.add_space(8.0);
+            ui.strong("Available");
+            if connected.is_empty() {
+                ui.weak(if guns { "No lightgun or mouse found." } else { "No gamepad connected." });
+            }
+            let mut seen: HashMap<String, usize> = HashMap::new();
+            for (guid, name, detail) in connected {
+                // the n-th device of its id is listed when its id has more than n entries
+                let nth = *seen.entry(guid.to_ascii_lowercase()).and_modify(|n| *n += 1).or_insert(0);
+                let listed = list.iter().filter(|p| p.guid.eq_ignore_ascii_case(guid)).count() > nth;
+                ui.horizontal(|ui| {
+                    ui.label(name).on_hover_text(guid);
+                    if !detail.is_empty() {
+                        ui.weak(detail);
+                    }
+                    if listed {
+                        ui.weak("in the list");
+                    } else if ui.button("➕ Add").clicked() {
+                        list.push(players::Pad { guid: guid.clone(), name: name.trim_start_matches(['🔫', '🖱', ' ']).to_string() });
+                        changed = true;
+                    }
+                });
+            }
+        });
+        if changed {
+            self.set_player_list(own, guns, list);
+        }
+    }
+
+    /// The pointers' indices in player order: the selected game's list (`own`), every game's,
+    /// then the launcher's order.
+    fn pointer_order(&self, own: bool) -> Vec<usize> {
+        let devices: Vec<_> =
+            self.pointers.iter().flatten().enumerate().map(|(i, p)| players::Device { key: i, guid: p.id.clone(), path: None }).collect();
+        let lists = [if own { self.player_list(true, true) } else { Priority::new() }, self.pointer_priority.clone()].concat();
+        players::order(&devices, &lists, &[])
+    }
+
+    /// The Players window (every game's lists), or a game's Players tab (`own`).
+    fn players_ui(&mut self, ui: &mut egui::Ui, own: bool) {
+        ui.strong(if own { "Gamepads and virtual gamepads, in this game" } else { "Gamepads and virtual gamepads" });
+        ui.label(if own {
+            "This game's own order: the connected ones of this list go first, P1, P2... then those of every \
+             game's list (🎮 Input devices, Players). A virtual gamepad listed here plays in this game, even when it is \
+             not in every game's list."
+        } else {
             "By default the players follow the frontend's order (Batocera's controller settings). \
              The connected devices of this list go first, in its order: P1, P2... the others follow. \
              Two identical gamepads (same id) take their entries in the frontend's order. \
-             A wheel is always P1, the first gamepad with it.",
-        );
+             A wheel is always P1, the first gamepad with it. A game may have its own order: its Players tab."
+        });
         ui.add_space(6.0);
-        ui.strong("Priority");
-        let connected = |guid: &str| self.devices.values().filter(|d| d.guid.eq_ignore_ascii_case(guid)).count();
-        if let Some((i, to)) = priority_list(ui, &self.priority, &mut self.priority_selected, connected, "Empty: the frontend's order.") {
-            let pad = self.priority.remove(i);
-            if let Some(to) = to {
-                self.priority.insert(to, pad);
+        let mut available: Vec<(String, String, String)> = Vec::new();
+        for pad in &self.virtual_pads {
+            let devices = pad.devices();
+            let there = devices.iter().all(|k| self.devices.values().any(|d| d.key == *k));
+            let list = devices.into_iter().collect::<Vec<_>>().join(" + ");
+            available.push((pad.entry(), pad.name.clone(), format!("({list}{})", if there { "" } else { ": not connected" })));
+        }
+        // a joystick no game reads alone is only a virtual gamepad's: listed, it would keep it from it
+        for (id, d) in &self.devices {
+            if d.is_pad || self.calibration(*id).is_some() {
+                available.push((d.guid.clone(), d.name.clone(), String::new()));
             }
-            self.priority_selected = to;
-            self.save_priority();
         }
+        self.player_list_ui(ui, own, false, &available);
 
         ui.add_space(8.0);
-        ui.strong("Connected");
-        if self.devices.is_empty() {
-            ui.weak("No gamepad connected.");
-        }
-        let mut add = None;
-        let mut seen: HashMap<String, usize> = HashMap::new();
-        for d in self.devices.values() {
-            let guid = d.guid.to_ascii_lowercase();
-            // the n-th device of its id is listed when its id has more than n entries
-            let nth = *seen.entry(guid.clone()).and_modify(|n| *n += 1).or_insert(0);
-            let listed = self.priority.iter().filter(|p| p.guid.eq_ignore_ascii_case(&guid)).count() > nth;
-            ui.horizontal(|ui| {
-                ui.label(&d.name).on_hover_text(&d.guid);
-                if !d.is_pad {
-                    ui.weak("(joystick)");
-                }
-                if listed {
-                    ui.weak("in the list");
-                } else if ui.button("➕ Add").clicked() {
-                    add = Some(players::Pad { guid: d.guid.clone(), name: d.name.clone() });
-                }
-            });
-        }
-        if let Some(pad) = add {
-            self.priority.push(pad);
-            self.save_priority();
-        }
-
-        ui.add_space(8.0);
-        ui.strong("Players in a game now");
-        let frontend = players::frontend_order();
-        let devices: Vec<_> = self
-            .devices
-            .iter()
-            .map(|(id, d)| players::Device { key: *id, guid: d.guid.clone(), path: d.path.clone() })
-            .collect();
-        if frontend.is_empty() {
+        ui.strong(if own { "Players in this game now" } else { "Players in a game now" });
+        if players::frontend_order().is_empty() {
             ui.weak("(the frontend's order is unknown here: the others in their connection order)");
         }
-        // as the launcher reads them: calibrated wheels, joysticks and SDL's wheels are wheels
-        let mut taken: Vec<(usize, bool)> = Vec::new();
-        let mut by_player: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
-        for id in players::order(&devices, &self.priority, &frontend) {
-            let d = &self.devices[&id];
-            let wheel = d.is_wheel || !d.is_pad || self.calibration(id).is_some();
-            let p = players::next_player(wheel, &taken);
-            taken.push((p, wheel));
-            by_player.entry(p).or_default().push(&d.name);
+        let mut by_player: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+        for (p, unit) in self.units(own) {
+            by_player.entry(p).or_default().push(self.unit_name(&unit));
         }
         for (p, names) in by_player {
             ui.label(format!("P{}: {}", p + 1, names.join(" + ")));
@@ -2176,69 +2243,24 @@ impl App {
 
         ui.add_space(12.0);
         ui.separator();
-        self.pointers_ui(ui);
-    }
-
-    /// The pointers' indices in player order: the priority list's, then the launcher's.
-    fn pointer_order(&self) -> Vec<usize> {
-        let Some(pointers) = &self.pointers else { return Vec::new() };
-        let devices: Vec<_> =
-            pointers.iter().enumerate().map(|(i, p)| players::Device { key: i, guid: p.id.clone(), path: None }).collect();
-        players::order(&devices, &self.pointer_priority, &[])
-    }
-
-    /// The lightguns' and mice's priority list.
-    fn pointers_ui(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Lightguns and mice");
-        ui.label(
+        ui.strong(if own { "Lightguns and mice, in this game" } else { "Lightguns and mice" });
+        ui.label(if own {
+            "This game's own order, before every game's."
+        } else {
             "By default the lightguns first, then the mice, in device order (a keyboard's mouse part is left out). \
              The connected devices of this list go first, in its order: P1, P2... the others follow. \
-             Two identical devices (same USB id) take their entries in device order.",
-        );
+             Two identical devices (same USB id) take their entries in device order."
+        });
         ui.add_space(6.0);
-        let pointers: &[Pointer] = self.pointers.as_deref().unwrap_or_default();
-        let connected = |id: &str| pointers.iter().filter(|p| p.id.eq_ignore_ascii_case(id)).count();
-        if let Some((i, to)) =
-            priority_list(ui, &self.pointer_priority, &mut self.pointer_selected, connected, "Empty: guns, then mice, in device order.")
-        {
-            let entry = self.pointer_priority.remove(i);
-            if let Some(to) = to {
-                self.pointer_priority.insert(to, entry);
-            }
-            self.pointer_selected = to;
-            self.status = save_pointer_priority(&self.root, &self.pointer_priority);
-        }
-
+        let icon = |p: &Pointer| if p.is_gun { "🔫" } else { "🖱" };
+        let guns: Vec<_> =
+            self.pointers.iter().flatten().map(|p| (p.id.clone(), format!("{} {}", icon(p), p.name), String::new())).collect();
+        self.player_list_ui(ui, own, true, &guns);
         ui.add_space(8.0);
-        ui.strong("Connected");
-        if pointers.is_empty() {
-            ui.weak("No lightgun or mouse found.");
-        }
-        let mut add = None;
-        let mut seen: HashMap<String, usize> = HashMap::new();
-        for p in pointers {
-            let id = p.id.to_ascii_lowercase();
-            let nth = *seen.entry(id.clone()).and_modify(|n| *n += 1).or_insert(0);
-            let listed = self.pointer_priority.iter().filter(|e| e.guid.eq_ignore_ascii_case(&id)).count() > nth;
-            ui.horizontal(|ui| {
-                ui.label(format!("{} {}", if p.is_gun { "🔫" } else { "🖱" }, p.name)).on_hover_text(&p.id);
-                if listed {
-                    ui.weak("in the list");
-                } else if ui.button("➕ Add").clicked() {
-                    add = Some(players::Pad { guid: p.id.clone(), name: p.name.clone() });
-                }
-            });
-        }
-        if let Some(entry) = add {
-            self.pointer_priority.push(entry);
-            self.status = save_pointer_priority(&self.root, &self.pointer_priority);
-        }
-
-        ui.add_space(8.0);
-        ui.strong("Players in a game now");
-        for (player, i) in self.pointer_order().into_iter().take(wal_protocol::MAX_PLAYERS).enumerate() {
-            let p = &pointers[i];
-            ui.label(format!("P{}: {} {}", player + 1, if p.is_gun { "🔫" } else { "🖱" }, p.name));
+        ui.strong(if own { "Players in this game now" } else { "Players in a game now" });
+        let pointers = self.pointers.as_deref().unwrap_or_default();
+        for (player, i) in self.pointer_order(own).into_iter().take(wal_protocol::MAX_PLAYERS).enumerate() {
+            ui.label(format!("P{}: {} {}", player + 1, icon(&pointers[i]), pointers[i].name));
         }
     }
 
@@ -2504,7 +2526,7 @@ impl App {
             ui.add_space(4.0);
             calibration_test(ui, &w.cal, &axes, None);
             if !w.cal.buttons.is_empty() {
-                let list: Vec<String> = w.cal.buttons.iter().map(|(p, s)| format!("{} = {}", p, bindings::source_label(Device::Joystick, s))).collect();
+                let list: Vec<String> = w.cal.buttons.iter().map(|(p, s)| format!("{} = {}", p, bindings::joy_label(s))).collect();
                 ui.weak(list.join(", "));
             }
         }
@@ -2604,7 +2626,6 @@ enum Action {
     Capture(Row, bool),
     Cancel,
     Reset,
-    Forget,
 }
 
 /// An option's hover text: its environment variable, and its description when it has one.
@@ -2613,11 +2634,6 @@ fn option_hover(opt: &GameOption) -> String {
         Some(d) => format!("{}\n\n{d}", opt.key),
         None => opt.key.clone(),
     }
-}
-
-fn live_is_empty(devices: &BTreeMap<u32, Connected>, wheel: Option<&str>) -> bool {
-    let Some(w) = wheel.map(str::to_ascii_lowercase) else { return true };
-    !devices.values().any(|d| d.name.to_ascii_lowercase().contains(&w))
 }
 
 impl eframe::App for App {
@@ -2637,7 +2653,7 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::Panel::top("toolbar").show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.strong("Windows Arcade Loader");
                 ui.separator();
                 let scan = ui
@@ -2663,16 +2679,22 @@ impl eframe::App for App {
                 #[cfg(windows)]
                 ui.toggle_value(&mut self.runtimes.open, "📦 Runtimes")
                     .on_hover_text("the DLLs the games use that Windows lacks, downloaded into the loader's runtimes folder");
-                ui.toggle_value(&mut self.show_wheels, "🚗 Wheel calibration")
-                    .on_hover_text("calibrate a wheel and its pedals: then read as a gamepad in every game");
-                ui.toggle_value(&mut self.show_layout, "🎮 Button layout")
-                    .on_hover_text("the gamepad's 8 arcade buttons: modern, classic or your own layout, in every game");
-                ui.toggle_value(&mut self.show_players, "🎮 Players")
-                    .on_hover_text("which gamepad is player 1, 2...: a priority list over the frontend's order");
-                ui.toggle_value(&mut self.show_card, "🎫 NESiCA card")
-                    .on_hover_text("your player card in every NESiCA game: player name and card id");
-                ui.toggle_value(&mut self.show_eamuse, "🎫 e-Amusement card")
-                    .on_hover_text("your player card in every Konami game: card id and PIN");
+                ui.menu_button("🎮 Input devices", |ui| {
+                    ui.toggle_value(&mut self.show_wheels, "🚗 Wheel calibration")
+                        .on_hover_text("calibrate a wheel and its pedals: then read as a gamepad in every game");
+                    ui.toggle_value(&mut self.show_virtual, "🕹 Virtual gamepads")
+                        .on_hover_text("gamepads made of the controls of one or several joysticks");
+                    ui.toggle_value(&mut self.show_layout, "🎮 Button layout")
+                        .on_hover_text("the gamepad's 8 arcade buttons: modern, classic or your own layout, in every game");
+                    ui.toggle_value(&mut self.show_players, "🎮 Players")
+                        .on_hover_text("which gamepad is player 1, 2...: a priority list over the frontend's order");
+                });
+                ui.menu_button("🎫 Cards", |ui| {
+                    ui.toggle_value(&mut self.show_card, "🎫 NESiCA card")
+                        .on_hover_text("your player card in every NESiCA game: player name and card id");
+                    ui.toggle_value(&mut self.show_eamuse, "🎫 e-Amusement card")
+                        .on_hover_text("your player card in every Konami game: card id and PIN");
+                });
             });
         });
         // Esc (window focused, no game running, no input awaited) quits, as Exit
@@ -2707,6 +2729,7 @@ impl eframe::App for App {
         self.variants_window(ui.ctx());
         self.exe_warning_window(ui.ctx());
         self.wheels_window(ui.ctx());
+        self.virtual_window(ui.ctx());
         self.players_window(ui.ctx());
         self.layout_window(ui.ctx());
         self.card_window(ui.ctx());
@@ -2864,6 +2887,14 @@ fn save_pointer_priority(root: &std::path::Path, list: &Priority) -> String {
     match players::save_pointers(root, list) {
         Ok(()) => "saved the lightgun and mouse priority".into(),
         Err(e) => format!("{e:#}"),
+    }
+}
+
+/// The devices of a controller.
+fn unit_devices(unit: &Unit<u32>) -> &[u32] {
+    match unit {
+        Unit::Device(id) => std::slice::from_ref(id),
+        Unit::Virtual(_, members) => members,
     }
 }
 
