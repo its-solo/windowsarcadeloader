@@ -2737,12 +2737,16 @@ menu) starts `LLA\Binaries\Win64\DomeShooterGame-Win64-Shipping.exe`; they share
   ends (0x62fd0). The overlay took the game's focus and GNOME pinged it ("not responding");
   over the game as a popup it took the game out of full screen. The payload creates it as a
   popup and, while small, moves it off the screen without activation; when the launcher puts
-  a window full screen on top (the menu, then the game back), it is activated. The window
-  manager still keeps the full-screen game above the menu (a black screen on Batocera): alt-tab
-  to see the test menu. Its first show must stay
+  a window full screen on top (the menu), it is activated. The shrunk game window stayed the
+  active one: gamescope showed it alone, scaled to the whole screen (black with a bright edge),
+  window managers kept it above the menu. The payload hides it instead (its size kept: the
+  engine shows its window again when it is resized) and shows it when the launcher's window is
+  small again. Star Wars Battle Pod's launcher is the same (0x68420 / 0x68510, issue #64), with
+  the same hooks. Its first show must stay
   (hidden, or shown without activation: the test menu pages were never built, a crash at
   0x48210 on the test switch). The test switch counts only with the operator panel bit
-  (byte 0, 0x01) on. Inside gamescope (headless test runs) the menu is not seen.
+  (byte 0, 0x01) on: that bit stays on 1 s after the switch goes off, else the launcher never
+  saw it off and stayed in the menu.
 - **Not done.** Gun outputs (recoil), Banapass cards.
 
 #### Time Crisis 5
@@ -12758,7 +12762,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `mario-kart-arcade-gp-dx` | Mario Kart Arcade GP DX (Namco ES3) | namcoes3 | works (user: 100%); NamCam through the payload's Media Foundation camera (webcam / placeholder); cabinet link across PCs | cabinet link across PCs (§6.8, 1.18.16; 1.10: PCB-ID in the test menu); version-aware dongle skip (v1.10.22 and v1.18.16), offline router/network bypass, 61-slot IPC compatibility object, Namco ES3 JVS steering and pedals, test-menu settings saved on F:/G: game drives, fullscreen DXVK; force feedback from the game's steering-force float (1.18 offsets implemented; physical wheel output unverified) |
 | `point-blank-x` | Point Blank X | namcoes3 | works (headless tests: coins, start, aim and shots, operator menu), 2 guns | `PBX100-2-NA-MPR0-A63.exe` (Unity 5.1, Mono, §6.3c): `Plugins/bnusio.dll` replaced (USIO switches and coins, gun board), loaded by wal-loader at the entry point; profile `Setting.ini` (`CONTROLLER 0`); real keyboard/mouse filtered; cabinet serial in the registry; the game's own crosshairs shown; BepInEx (`winhttp.dll`) hidden |
 | `mach-storm` | Mach Storm | namcoes3 | works (user: 100%) | `ACE7_WIN_10.exe` (Direct3D 9, 32-bit): `bngrw.dll` payload loaded by wal-loader at the entry point, selected by the build; JVS on COM3 (flight layout: control lever, throttle lever, machine gun, missile, third button), device errors and extra serial device checks patched, dome lookup texture replaced by a flat screen map, saves next to the executable, borderless window fitted on the screen, XInput and real keyboard/mouse filtered |
-| `lost-land-adventure` | Lost Land Adventure | namcoes3 | works (user: 100%), 2 guns; test menu behind the game: alt-tab | `RSLauncher.exe` + UE3 game (64-bit, §6.3c): the payload replaces both `hasp_windows_x64_106993.dll` (dongle serial for both checks), JVS on COM3, Banapass reader on COM4 (no card), NEC projector on COM1, the gun camera on COM2 with the crosshair mapping inverted, the dumps' flat screen patch, English patch through JPN, F:/G: save drives |
+| `lost-land-adventure` | Lost Land Adventure | namcoes3 | works (user: 100%), 2 guns; test menu | `RSLauncher.exe` + UE3 game (64-bit, §6.3c): the payload replaces both `hasp_windows_x64_106993.dll` (dongle serial for both checks), JVS on COM3, Banapass reader on COM4 (no card), NEC projector on COM1, the gun camera on COM2 with the crosshair mapping inverted, the dumps' flat screen patch, English patch through JPN, F:/G: save drives |
 | `time-crisis-5` | Time Crisis 5 | namcoes3 | works (user: 100%; headless tests: coins, pedals, aim and shots, tutorial, operator menu), 1 gun | `RSLauncher.exe` + UE3 game (64-bit, §6.3c): the payload replaces both `hasp_windows_x64_105293.dll` (HASP and USB key serials), Banapass reader on COM4 (no card), NEC projector on COM1, the USIO board on USB (WinUSB), the gun board on COM1 with the calibration inverted, borderless full-screen game window, F:/G: save drives |
 | `tekken-7` | Tekken 7 | namcoes3 | works (user: 100%, online with Banapass cards), 1 player per cabinet | UE4 v1.12 (64-bit, §6.3c): the payload as the game's `xinput1_3.dll`, boot patches, the Namco JVS board on COM3, in-process AMCUS, Banapass reader on COM4, built-in graphene game server, saves in the dump's `Saved`, 1920x1080; no cabinet link |
 | `tekken-7-fated-retribution` | Tekken 7 Fated Retribution | namcoes3 | works (user: 100%, online with Banapass cards), 1 player per cabinet | as `tekken-7` (§6.3c): `xinput1_3.dll` payload, the Fated Retribution boot patches, Namco JVS on COM3, newer IAuth, Banapass, graphene server, saves in the dump's `Saved` |
