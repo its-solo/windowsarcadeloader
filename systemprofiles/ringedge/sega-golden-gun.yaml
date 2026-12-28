@@ -46,6 +46,10 @@ env:
   # player select on some PCs (issue #82). The row length halved too (mov edi,edi -> shr edi,1)
   WAL_PATCHES: "0x19d5ee:D1EF"
   WAL_PATCHES_EXE: RingGunR_RingWide.exe
+  # no DirectInput device (the guns, coins and start are on the I/O board): the game asks for the
+  # controllers' default action maps (EnumDevicesBySemantics), where Windows' own dinput8.dll
+  # sometimes overruns its stack (CHid_BuildDefaultActionMap): closed at launch, 0xc0000409
+  WAL_DINPUT_DISABLE: "1"
 
 options:
   - title: Game
