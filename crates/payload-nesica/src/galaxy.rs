@@ -154,9 +154,14 @@ pub(crate) fn init() {
     windows::slate_moves(exe);
     hover_on_press(exe);
     all_day(exe);
+    dedicated(exe);
     // the game server (card play: the profile's `WAL_NESICA_NESYS_HOST` names it)
     if !std::env::var("WAL_GALAXY_SERVER").is_ok_and(|v| v.trim() == "0") {
+        // the linked cabinets found (the game's own sockets need nothing: the match gives it the
+        // battle host's address)
+        wal_payload_common::link::serve();
         crate::galaxy_server::start();
+        crate::galaxy_lan::start();
     }
     cabinet(exe);
     preload(exe);
@@ -595,6 +600,36 @@ fn cabinet(exe: usize) {
     }
     // mov byte [rcx+0x4b3], 1 / xor eax, eax; ret
     wal_payload_common::patches::apply_list(&format!("{FLAG:x}:C681B304000001,{SEAT:x}:31C0C3"));
+}
+
+/// `WAL_GALAXY_DEDICATED` (the address of its game server, `galaxy_lan.rs`): this game is a battle
+/// host, Unreal's dedicated server. The build keeps the server's code, but `FEngineLoop::PreInit`
+/// always makes it a client: it stores false in `GIsServer` (+0x1D65E8C) and true in `GIsClient`
+/// (+0x1D65E93); the two registers exchanged.
+fn dedicated(exe: usize) {
+    const AT: usize = 0x1d65e8c;
+    let Some(server) = std::env::var("WAL_GALAXY_DEDICATED").ok().filter(|v| !v.trim().is_empty()) else {
+        return;
+    };
+    // mov byte [GIsServer], sil; mov byte [GIsClient], r12b
+    let code = unsafe { ((exe + AT) as *const [u8; 14]).read_unaligned() };
+    if code[..3] != [0x40, 0x88, 0x35] || code[7..10] != [0x44, 0x88, 0x25] {
+        log!("galaxy: unknown executable at +{AT:#x}: no battle host");
+        return;
+    }
+    wal_payload_common::patches::apply_list(&format!("{AT:x}:448825,{:x}:408835", AT + 7));
+    // a server never asks NESYS for the game server's address: it uses the developers' one
+    // (`UCPP_HttpRequester::GetHostAddress`), whose compiled length is kept
+    const ADDRESS: usize = 0x797da38;
+    let wide = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+    let (developers, ours) = (wide("dev.starwing.jp/mock"), wide(&format!("{}:{}/host", server.trim(), crate::galaxy_server::PORT)));
+    let there = unsafe { std::slice::from_raw_parts((exe + ADDRESS) as *const u8, developers.len()) };
+    if there != developers || ours.len() != developers.len() {
+        log!("galaxy: unknown executable at +{ADDRESS:#x}: the battle host has no game server");
+    } else {
+        wal_payload_common::patches::apply_list(&format!("{ADDRESS:x}:{}", ours.iter().map(|b| format!("{b:02X}")).collect::<String>()));
+    }
+    log!("galaxy: battle host (dedicated server)");
 }
 
 /// The boot's preloading: the game asks its list of assets (`UCPP_CommonResourcePreloadHelper`,

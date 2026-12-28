@@ -1838,6 +1838,31 @@ payload's pipe. Profile `nesica2/hoshi-to-tsubasa-no-paradox`, the D: drive the 
     when it is the connection's match; `NotifyMatchFailure` (204) forgets it;
     `RequestCancelMatching` answered; the store burst group requests (208-216) answered at once
     (short timeout, refused); others `Response` Ok.
+  * Battles between linked cabinets (`galaxy_lan.rs`; `WAL_LINK`, off by default): cabinet 1 runs
+    the arcade's battle host, Unreal's dedicated server, beside its game: a second copy of the
+    executable started through `wal-loader` (`-server -nullrhi -nosound`, about 700 MB), ended
+    with the game (a job object), battles on UDP 17777. The build keeps the server's code, but
+    `FEngineLoop::PreInit` always makes it a client (`GIsServer` false at +0x1D65E8C, `GIsClient`
+    true at +0x1D65E93: the two registers exchanged, `WAL_GALAXY_DEDICATED`); its game server is
+    the developers' compiled address (+0x797DA38), replaced by the payload's `/host` one. Its
+    settings (`HostEngine.ini`: the start map `TransitionStage`) and its log
+    (`WAL_GALAXY_SERVER_LOG=1`) are in `galaxy_host` of the D: data folder.
+    It registers with the matching server (500, answered 501) and reports its state (600: 1 idle,
+    2 reserving, 4 battle, 5 closing). The entries of one mode gather, also while it ends the last
+    battle (40 s): all the linked cabinets, or those there after 30 s; a player alone gets the
+    usual match against the computer. The match goes to the host (`RequestAssignMatch` 700, 701),
+    its players are told (302, the host's address); the host opens it (601) once the stage is
+    loaded (45 to 120 s without reading its socket, closed by it after 60 s without a message: a
+    `Pong` every 15 s meanwhile), then `NotifyMatchBegin` (304) and each join (206) asked of the
+    host (704, 705) and answered (207); closed (602) after the battle. A match given up: 303
+    before the players know of it, 305 after. Empty places are the computer's.
+    The other cabinets keep their own game server and cards: their matching server passes the
+    entry to cabinet 1's (TCP 37707) with the player's name, partner and ranks and passes the
+    messages back; without cabinet 1, the usual match. Player ids are unique in the link (cabinet
+    number - 1, times 200,000,000, added in the profile, removed when the card is looked up). Teams:
+    `WAL_GALAXY_LINK_TEAM` (option) `opposite` or `together` (national battle, 2 on 2); a boss is
+    fought together. Events, tournaments and store groups stay against the computer.
+    Firewall of cabinet 1's PC: UDP 17777 and TCP 37707 in, beside the link's own UDP ports.
   * The card screen allows card play only with a network interface (`CheckInfoNESYS`: the shop
     table and the LAN interface's MAC address): NESYS request 0x28 (`CLibMain::RequestNwifInfo`)
     answered as 0x17 (adapter info, reply 0x11F: status, DHCP, gateway, IP, mask, DHCP server,

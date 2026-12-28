@@ -38,6 +38,12 @@ env:
   WAL_GALAXY_BOSS_DIFFICULTY: normal
   # "1": the menus' countdowns stopped.
   WAL_GALAXY_PAUSE_TIMER: "0"
+  # Battles with cabinets on other PCs (the GUI's Common options): off, alone. Cabinet 1 also runs
+  # the battle host.
+  WAL_LINK: "0"
+  WAL_LINK_CABINETS: "2"
+  # The linked players in the national battle and the 2 on 2: opposite teams or the same one.
+  WAL_GALAXY_LINK_TEAM: opposite
 
 options:
   - title: Game
@@ -66,6 +72,13 @@ options:
         description: >-
           The menus wait for the player (partner, robot, mode, continue) instead of choosing when
           the time is up. The battles keep their time.
+      - key: WAL_GALAXY_LINK_TEAM
+        label: Linked players' teams
+        kind: choice
+        choices: [opposite, together]
+        description: >-
+          With "Cabinet link": the players of the linked PCs on opposite teams, or together
+          against the computer (national battle, 2 on 2). Boss battles are always fought together.
   - title: Graphics
     options:
       - key: WAL_GALAXY_QUALITY

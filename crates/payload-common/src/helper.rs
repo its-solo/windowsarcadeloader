@@ -73,7 +73,7 @@ pub fn game_exe() -> Option<PathBuf> {
 }
 
 /// This payload's DLL (payload-common is linked into it).
-fn payload_path() -> Option<PathBuf> {
+pub fn payload_path() -> Option<PathBuf> {
     use windows_sys::Win32::System::LibraryLoader::{
         GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleFileNameW, GetModuleHandleExW,
     };
@@ -85,6 +85,23 @@ fn payload_path() -> Option<PathBuf> {
     let mut buf = [0u16; 1024];
     let n = unsafe { GetModuleFileNameW(module, buf.as_mut_ptr(), buf.len() as u32) } as usize;
     (n > 0 && n < buf.len()).then(|| PathBuf::from(String::from_utf16_lossy(&buf[..n])))
+}
+
+/// `child` (and what it starts) ended with this process, however it ends.
+pub fn end_with_us(child: &std::process::Child) {
+    use std::os::windows::io::AsRawHandle;
+    unsafe { kill_with_us(child.as_raw_handle() as HANDLE) };
+}
+
+/// The job stays open until the game exits: `process` dies with it.
+unsafe fn kill_with_us(process: HANDLE) {
+    unsafe {
+        let job: HANDLE = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(), std::mem::size_of_val(&limits) as u32);
+        AssignProcessToJobObject(job, process);
+    }
 }
 
 /// The variables of an environment block (`base`: the caller's, ANSI unless `unicode`; null:
@@ -463,12 +480,7 @@ pub fn spawn(dir: &Path, program: &str, args: &str) -> bool {
             log!("helper: cannot start {program} (error {})", GetLastError());
             return false;
         }
-        // the job handle stays open until the game exits: the helper dies with it
-        let job: HANDLE = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-        let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(), std::mem::size_of_val(&limits) as u32);
-        AssignProcessToJobObject(job, pi.hProcess);
+        kill_with_us(pi.hProcess);
         match payload {
             Some(payload) => inject_and_resume(&pi, &path, &payload, true),
             None => {

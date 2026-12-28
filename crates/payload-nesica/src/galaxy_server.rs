@@ -113,10 +113,11 @@ pub(crate) fn verbose() -> bool {
 /// Starts the server (once).
 pub(crate) fn start() {
     static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| match TcpListener::bind(("127.0.0.1", PORT)) {
+    let address = std::net::Ipv4Addr::from(wal_payload_common::link::local_server(PORT));
+    ONCE.call_once(|| match TcpListener::bind((address, PORT)) {
         Ok(listener) => {
-            log!("galaxy: game server on 127.0.0.1:{PORT}");
-            let _ = crate::nesys::GAME_SERVER.set(format!("httphost=127.0.0.1:{PORT},tcphost=127.0.0.1:{},env=production", crate::galaxy_match::PORT));
+            log!("galaxy: game server on {address}:{PORT}");
+            let _ = crate::nesys::GAME_SERVER.set(format!("httphost={address}:{PORT},tcphost={address}:{},env=production", crate::galaxy_match::PORT));
             std::thread::spawn(move || {
                 for stream in listener.incoming().flatten() {
                     std::thread::spawn(move || {
@@ -127,7 +128,7 @@ pub(crate) fn start() {
                 }
             });
         }
-        Err(e) => log!("galaxy: game server: 127.0.0.1:{PORT}: {e}"),
+        Err(e) => log!("galaxy: game server: {address}:{PORT}: {e}"),
     });
     static MATCHING: std::sync::Once = std::sync::Once::new();
     MATCHING.call_once(crate::galaxy_match::start);
@@ -160,7 +161,9 @@ fn serve(stream: TcpStream) -> std::io::Result<()> {
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
-    let path = target.split('?').next().unwrap_or("").trim_matches('/').to_string();
+    // (the battle host's requests come under /host: `galaxy::dedicated`)
+    let path = target.split('?').next().unwrap_or("").trim_matches('/');
+    let path = path.strip_prefix("host/").unwrap_or(path).to_string();
     let form = form(&String::from_utf8_lossy(&body));
     let (kind, reply) = if method == "GET" && path.starts_with("sw-data/") {
         ("text/csv", data_table(&path["sw-data/".len()..]))
@@ -237,7 +240,7 @@ fn resource() -> Json {
         .map(|d| d.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.to_ascii_lowercase().ends_with(".csv")).collect())
         .unwrap_or_default();
     names.sort();
-    let urls = names.iter().map(|n| Json::str(format!("http://127.0.0.1:{PORT}/sw-data/{n}"))).collect::<Vec<_>>();
+    let urls = names.iter().map(|n| Json::str(format!("http://{}:{PORT}/sw-data/{n}", crate::galaxy_lan::local()))).collect::<Vec<_>>();
     Json::obj().with("version", VERSION).with("data", urls)
 }
 
@@ -385,7 +388,7 @@ pub(crate) fn api(path: &str, f: &Json) -> Json {
         "gacha/draw" => with_player_reply(f, items::gacha),
         "shop/buy" => with_player_reply(f, items::shop_buy),
         "shop/mecha_parts/change_color" => with_player_reply(f, items::change_color),
-        "matching/server" => Json::obj().with("ip_addr", format!("127.0.0.1:{}", crate::galaxy_match::PORT)),
+        "matching/server" => Json::obj().with("ip_addr", format!("{}:{}", crate::galaxy_lan::local(), crate::galaxy_match::PORT)),
         "matching/match_id/generate" => {
             // the battles the game sets up without the matching server (the computer's): the
             // stage it asks for, a rotation's when it is one
@@ -436,6 +439,9 @@ fn profile(record: &Json) -> Json {
     let mut p = record.get("player").cloned().unwrap_or_else(Json::obj);
     let logins = record.get("logins").cloned().unwrap_or_else(Json::obj);
     let same_day = if logins.s("day") == today() { logins.u("same_day") } else { 0 };
+    // (a match has the linked cabinets' players)
+    let id = crate::galaxy_lan::linked_id(number(&p, "player_id"));
+    p.set("player_id", Json::num(id));
     p.set("same_day_login_count", Json::num(same_day));
     p.set("total_login_days", Json::num(logins.u("days")));
     p.set("consecutive_login_days", Json::num(logins.u("consecutive").max(u64::from(same_day > 0))));
@@ -608,6 +614,7 @@ fn with_record(card: &str, f: impl FnOnce(&mut Json)) -> Json {
 
 /// The card of a player id (the cards' records searched for it).
 fn card_of(id: u64) -> Option<String> {
+    let id = crate::galaxy_lan::own_id(id);
     let known = CARDS.lock().unwrap().iter().find(|(i, _)| *i == id).map(|(_, c)| c.clone());
     known.or_else(|| find_card(id))
 }

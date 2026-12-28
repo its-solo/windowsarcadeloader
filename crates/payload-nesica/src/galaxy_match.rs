@@ -20,19 +20,19 @@
 //!   request answered at once (a short timeout, the group refused) so that its menus do not wait.
 //! * Anything else: `Response` (100) Ok.
 
-use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use wal_payload_common::json::Json;
 use wal_payload_common::log;
 
+use crate::galaxy_lan::{self, Conn};
 use crate::galaxy_server::{now, player_record, verbose};
 use crate::galaxy_tables::table;
 
 pub(crate) const PORT: u16 = 37706;
 
-mod pb {
+pub(crate) mod pb {
     pub const RESPONSE: u64 = 100;
     pub const PING: u64 = 102;
     pub const PONG: u64 = 103;
@@ -49,34 +49,38 @@ mod pb {
     pub const REQUEST_UPDATE_BURST_GROUP: u64 = 214;
     pub const REQUEST_BURST_GROUP_SELECT: u64 = 216;
     pub const NOTIFY_MATCH_MADE: u64 = 302;
+    pub const NOTIFY_MATCH_BREAK: u64 = 303;
     pub const NOTIFY_MATCH_BEGIN: u64 = 304;
+    pub const NOTIFY_MATCH_DISCONTINUE: u64 = 305;
+    pub const REQUEST_REGISTER_DEDICATED_SERVER: u64 = 500;
+    pub const NOTIFY_UPDATE_DEDICATED_SERVER_STATE: u64 = 600;
+    pub const NOTIFY_MATCH_OPEN: u64 = 601;
+    pub const NOTIFY_MATCH_CLOSED: u64 = 602;
+    pub const REQUEST_ASSIGN_MATCH: u64 = 700;
+    pub const RESPONSE_ASSIGN_MATCH: u64 = 701;
+    pub const REQUEST_ENTER_MATCH: u64 = 704;
+    pub const RESPONSE_ENTER_MATCH: u64 = 705;
 }
 
 /// The game's play modes (`EMatchPlayMode`): 100 `NationalMatch`, 101 `CooperationMatch`, the
 /// boss battle (Kizana), the only one `ACPP_MatchingMain::StartMatchingSetup` sends as 101.
-const PLAY_MODE_BOSS: u64 = 101;
+pub(crate) const PLAY_MODE_BOSS: u64 = 101;
 /// The game mode of the 2 on 2.
 const GAME_MODE_DUO: u64 = 1;
 
 /// Starts the server (once).
 pub(crate) fn start() {
-    match TcpListener::bind(("127.0.0.1", PORT)) {
+    let address = std::net::Ipv4Addr::from(wal_payload_common::link::local_server(PORT));
+    match TcpListener::bind((address, PORT)) {
         Ok(listener) => {
-            log!("galaxy: matching server on 127.0.0.1:{PORT}");
+            log!("galaxy: matching server on {address}:{PORT}");
             std::thread::spawn(move || {
                 for stream in listener.incoming().flatten() {
-                    std::thread::spawn(move || {
-                        // (the game closing its connection: the end of a session)
-                        if let Err(e) = matching(stream)
-                            && e.kind() != std::io::ErrorKind::UnexpectedEof
-                        {
-                            log!("galaxy: matching server: {e}");
-                        }
-                    });
+                    connection(stream, false);
                 }
             });
         }
-        Err(e) => log!("galaxy: matching server: 127.0.0.1:{PORT}: {e}"),
+        Err(e) => log!("galaxy: matching server: {address}:{PORT}: {e}"),
     }
 }
 
@@ -84,7 +88,7 @@ pub(crate) fn start() {
 
 /// A protobuf message being written.
 #[derive(Default)]
-struct Out(Vec<u8>);
+pub(crate) struct Out(pub(crate) Vec<u8>);
 
 impl Out {
     fn varint(&mut self, mut v: u64) {
@@ -99,41 +103,41 @@ impl Out {
         }
     }
     /// A varint field (zero: omitted, as proto3 does for a field without presence).
-    fn u(self, field: u64, v: u64) -> Out {
+    pub(crate) fn u(self, field: u64, v: u64) -> Out {
         if v == 0 {
             return self;
         }
         self.opt(field, v)
     }
     /// An optional varint field: written, zero too.
-    fn opt(mut self, field: u64, v: u64) -> Out {
+    pub(crate) fn opt(mut self, field: u64, v: u64) -> Out {
         self.varint(field << 3);
         self.varint(v);
         self
     }
     /// An optional varint field copied when the request had it.
-    fn some(self, field: u64, v: Option<u64>) -> Out {
+    pub(crate) fn some(self, field: u64, v: Option<u64>) -> Out {
         match v {
             Some(v) => self.opt(field, v),
             None => self,
         }
     }
-    fn bytes(mut self, field: u64, b: &[u8]) -> Out {
+    pub(crate) fn bytes(mut self, field: u64, b: &[u8]) -> Out {
         self.varint(field << 3 | 2);
         self.varint(b.len() as u64);
         self.0.extend_from_slice(b);
         self
     }
-    fn msg(self, field: u64, m: Out) -> Out {
+    pub(crate) fn msg(self, field: u64, m: Out) -> Out {
         self.bytes(field, &m.0)
     }
 }
 
 /// A message's fields: varints and the bytes of length delimited ones, in order.
-struct Fields<'a>(Vec<(u64, u64, &'a [u8])>);
+pub(crate) struct Fields<'a>(Vec<(u64, u64, &'a [u8])>);
 
 impl<'a> Fields<'a> {
-    fn parse(mut d: &'a [u8]) -> Fields<'a> {
+    pub(crate) fn parse(mut d: &'a [u8]) -> Fields<'a> {
         fn varint(d: &mut &[u8]) -> Option<u64> {
             let mut v = 0u64;
             for shift in (0..64).step_by(7) {
@@ -168,13 +172,13 @@ impl<'a> Fields<'a> {
         Fields(out)
     }
     /// A varint field (none: absent).
-    fn v(&self, n: u64) -> Option<u64> {
+    pub(crate) fn v(&self, n: u64) -> Option<u64> {
         self.0.iter().find(|(k, _, _)| *k == n).map(|x| x.1)
     }
-    fn n(&self, n: u64) -> u64 {
+    pub(crate) fn n(&self, n: u64) -> u64 {
         self.v(n).unwrap_or(0)
     }
-    fn b(&self, n: u64) -> &'a [u8] {
+    pub(crate) fn b(&self, n: u64) -> &'a [u8] {
         self.0.iter().find(|(k, _, _)| *k == n).map_or(&[][..], |x| x.2)
     }
 }
@@ -364,37 +368,56 @@ pub(crate) fn boss_matches() -> (Json, Json) {
 
 // ---- the connection ----
 
-/// One cabinet's connection: requests answered until it closes.
-fn matching(mut stream: TcpStream) -> std::io::Result<()> {
-    // the connection's match: its id and players
-    let mut joined: Option<(u64, Vec<u64>)> = None;
-    loop {
-        let mut len = [0u8; 4];
-        stream.read_exact(&mut len)?;
-        let n = u32::from_le_bytes(len) as usize;
-        if n == 0 || n > 4 << 20 {
-            return Err(std::io::Error::other(format!("message length {n}")));
+/// A connection answered on a thread of its own until it closes; `guest`: another cabinet's.
+pub(crate) fn connection(stream: TcpStream, guest: bool) {
+    std::thread::spawn(move || {
+        let Ok(conn) = Conn::new(&stream, guest) else { return };
+        // (the game closing its connection: the end of a session)
+        if let Err(e) = matching(stream, &conn)
+            && e.kind() != std::io::ErrorKind::UnexpectedEof
+        {
+            log!("galaxy: matching server: {e}");
         }
-        let mut message = vec![0u8; n];
-        stream.read_exact(&mut message)?;
+        galaxy_lan::closed(&conn);
+    });
+}
+
+/// `Pong` of the ping `id`: the time.
+pub(crate) fn pong(id: u64) -> Out {
+    Out::default().u(1, id).u(2, now() * 1000)
+}
+
+/// The match against the computer of an entry (packet `id`).
+pub(crate) fn against_computer(conn: &Conn, id: u64, entry: &Fields) {
+    let (match_id, player, made) = match_made(entry);
+    *conn.joined.lock().unwrap() = Some((match_id, player));
+    log!("galaxy: matching {} -> {}, {}", pb::REQUEST_ENTRY_MATCHING, pb::NOTIFY_MATCH_MADE, pb::NOTIFY_MATCH_BEGIN);
+    let _ = conn.send(id + 1, pb::NOTIFY_MATCH_MADE, made, None);
+    let _ = conn.send(id, pb::NOTIFY_MATCH_BEGIN, Out::default().u(1, match_id), None);
+}
+
+/// One cabinet's connection: requests answered until it closes.
+fn matching(mut stream: TcpStream, conn: &Arc<Conn>) -> std::io::Result<()> {
+    loop {
+        let message = galaxy_lan::read_frame(&mut stream)?;
         let f = Fields::parse(&message);
         let (id, typ, session) = (f.n(1), f.n(2), f.v(3));
+        if galaxy_lan::handle(conn, typ, id, session, f.b(typ), &message) {
+            continue;
+        }
         let body = Fields::parse(f.b(typ));
         let mut replies: Vec<(u64, u64, Out)> = Vec::new();
         match typ {
-            pb::PING => replies.push((id, pb::PONG, Out::default().u(1, id).u(2, now() * 1000))),
+            pb::PING => replies.push((id, pb::PONG, pong(id))),
             pb::REQUEST_ENTRY_MATCHING => {
-                replies.push((id, pb::RESPONSE_ENTRY_MATCHING, Out::default().u(1, 1).u(2, 45)));
-                let (match_id, player, made) = match_made(&body);
-                joined = Some((match_id, vec![player]));
-                replies.push((id + 1, pb::NOTIFY_MATCH_MADE, made));
-                replies.push((id, pb::NOTIFY_MATCH_BEGIN, Out::default().u(1, match_id)));
+                conn.send(id, pb::RESPONSE_ENTRY_MATCHING, Out::default().u(1, 1).u(2, 45), None)?;
+                against_computer(conn, id, &body);
             }
             pb::REQUEST_JOIN_MATCHING => {
                 let (player, match_id) = (body.n(1), body.n(2));
-                let result = match &joined {
-                    Some((m, players)) if *m == match_id => {
-                        if players.contains(&player) {
+                let result = match &*conn.joined.lock().unwrap() {
+                    Some((m, p)) if *m == match_id => {
+                        if *p == player {
                             0
                         } else {
                             2
@@ -408,8 +431,9 @@ fn matching(mut stream: TcpStream) -> std::io::Result<()> {
             pb::NOTIFY_MATCH_FAILURE => {
                 let failed = body.n(1);
                 log!("galaxy: matching failure: match {failed} player {}", body.n(2));
-                if joined.as_ref().is_some_and(|(m, _)| *m == failed) {
-                    joined = None;
+                let mut joined = conn.joined.lock().unwrap();
+                if joined.is_some_and(|(m, _)| m == failed) {
+                    *joined = None;
                 }
             }
             pb::REQUEST_CANCEL_MATCHING => replies.push((id, pb::RESPONSE_CANCEL_MATCHING, Out::default().u(1, id))),
@@ -427,100 +451,179 @@ fn matching(mut stream: TcpStream) -> std::io::Result<()> {
             if typ != pb::PING || verbose() {
                 log!("galaxy: matching {typ} -> {reply_type}");
             }
-            let mut out = Out::default().u(1, packet).u(2, reply_type);
-            if typ == pb::REQUEST_JOIN_MATCHING {
-                out = out.some(3, session);
-            }
-            let out = out.msg(reply_type, reply);
-            let mut frame = (out.0.len() as u32).to_le_bytes().to_vec();
-            frame.extend_from_slice(&out.0);
-            stream.write_all(&frame)?;
+            conn.send(packet, reply_type, reply, session.filter(|_| typ == pb::REQUEST_JOIN_MATCHING))?;
         }
     }
 }
 
-/// The match made for an entry (`RequestEntryMatching`): its id, the player, `NotifyMatchMade`.
-fn match_made(r: &Fields) -> (u64, u64, Out) {
+/// A new match's id.
+pub(crate) fn new_match_id() -> u64 {
     static SERIAL: Mutex<u64> = Mutex::new(0);
-    let match_id = {
-        let mut serial = SERIAL.lock().unwrap();
-        if *serial == 0 {
-            *serial = 100_000 + now() % 900_000_000;
-        }
-        *serial += 1;
-        *serial
-    };
-    let (player, game_mode, play_mode) = (r.n(1), r.n(25), r.n(7));
-    let special = r.n(13) != 0 || r.n(14) != 0 || r.n(22) != 0;
-    // the rotation: the 2 on 2, the boss battle or the national one (events, tournaments and
-    // other modes: the stage they ask for)
-    let rotation = match game_mode {
-        GAME_MODE_DUO => Some(Rotation::Duo),
-        0 if !special && play_mode == PLAY_MODE_BOSS => Some(Rotation::Boss),
-        0 if !special => Some(Rotation::Normal),
-        _ => None,
-    };
-    if verbose() {
-        // not the names (4, 6)
-        let fields = (7..=25).filter_map(|k| r.v(k).map(|v| format!("{k}={v}"))).collect::<Vec<_>>().join(" ");
-        log!("galaxy: matching entry fields: {fields}");
+    let mut serial = SERIAL.lock().unwrap();
+    if *serial == 0 {
+        *serial = 100_000 + now() % 900_000_000;
     }
-    let stage = rotation.and_then(current).or_else(|| {
-        let asked = r.n(18);
-        let all = stages(|_, _| true);
-        all.into_iter().find(|s| s.id == asked).or_else(|| current(Rotation::Normal))
-    });
-    let (stage_id, url, index) = stage.as_ref().map_or((r.n(18), String::new(), 0), |s| (s.id, s.url.clone(), s.index));
-    if let Some(rotation) = rotation {
+    *serial += 1;
+    *serial
+}
+
+/// An event, a tournament or a store group's entry (`RequestEntryMatching`).
+fn special(r: &Fields) -> bool {
+    r.n(13) != 0 || r.n(14) != 0 || r.n(22) != 0
+}
+
+/// An entry the battle host takes: the national battle, the boss battle, the 2 on 2.
+pub(crate) fn hostable(r: &Fields) -> bool {
+    !special(r) && r.n(25) <= GAME_MODE_DUO
+}
+
+/// An entry's game mode and play mode.
+pub(crate) fn mode(r: &Fields) -> (u64, u64) {
+    (r.n(25), r.n(7))
+}
+
+/// The players a mode's match has places for.
+pub(crate) fn seats(mode: (u64, u64)) -> usize {
+    match mode {
+        (GAME_MODE_DUO, _) => 4,
+        (_, PLAY_MODE_BOSS) => 8,
+        _ => 16,
+    }
+}
+
+/// The mode's rotation: the 2 on 2, the boss battle or the national one.
+fn rotation_of((game_mode, play_mode): (u64, u64)) -> Option<Rotation> {
+    match game_mode {
+        GAME_MODE_DUO => Some(Rotation::Duo),
+        0 if play_mode == PLAY_MODE_BOSS => Some(Rotation::Boss),
+        0 => Some(Rotation::Normal),
+        _ => None,
+    }
+}
+
+/// A match made on `stage` for a player of this cabinet: its battle's record moves the rotation.
+pub(crate) fn pending(player: u64, mode: (u64, u64), stage: u64, match_id: u64) {
+    if let Some(rotation) = rotation_of(mode) {
         let mut pending = PENDING.lock().unwrap();
         pending.retain(|p| p.0 != player);
-        pending.push((player, rotation, stage_id, match_id));
+        pending.push((player, rotation, stage, match_id));
     }
-    let record = player_record(player);
-    let p = |k: &str| record.as_ref().and_then(|r| r.get("player")).map_or(0, |p| crate::galaxy_server::number(p, k));
-    let name = record.as_ref().and_then(|r| r.get("player")).map(|p| p.s("player_name").to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Pilot".into());
-    let version = Some(String::from_utf8_lossy(r.b(4)).into_owned()).filter(|v| !v.is_empty()).unwrap_or_else(|| crate::galaxy_server::VERSION.into());
-    log!(
-        "galaxy: matching entry: player {player} play mode {play_mode} game mode {game_mode}: match {match_id} against the computer, stage {stage_id} ({url})"
-    );
-    let member = Out::default()
-        .opt(1, player)
+}
+
+/// What a match shows of a player: its record's.
+#[derive(Clone)]
+pub(crate) struct Pilot {
+    name: String,
+    rank: u64,
+    buddy: u64,
+    rank_2on2: u64,
+}
+
+impl Pilot {
+    pub(crate) fn of(player: u64) -> Pilot {
+        let record = player_record(player);
+        let p = record.as_ref().and_then(|r| r.get("player"));
+        let n = |k: &str| p.map_or(0, |p| crate::galaxy_server::number(p, k)).max(1);
+        let name = p.map(|p| p.s("player_name").to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Pilot".into());
+        Pilot { name, rank: n("rank_id"), buddy: n("buddy_id"), rank_2on2: n("rank_id_2on2") }
+    }
+    /// Between cabinets.
+    pub(crate) fn write(&self) -> Out {
+        Out::default().bytes(1, self.name.as_bytes()).u(2, self.rank).u(3, self.buddy).u(4, self.rank_2on2)
+    }
+    pub(crate) fn read(f: &Fields) -> Pilot {
+        let name = String::from_utf8_lossy(f.b(1)).chars().filter(|c| !c.is_control()).take(32).collect();
+        Pilot { name, rank: f.n(2).max(1), buddy: f.n(3).max(1), rank_2on2: f.n(4).max(1) }
+    }
+}
+
+/// An entry's player in a match (`Player`); `pilot`: another cabinet's.
+pub(crate) fn member(r: &Fields, pilot: Option<&Pilot>) -> Out {
+    let pilot = pilot.cloned().unwrap_or_else(|| Pilot::of(r.n(1)));
+    Out::default()
+        .opt(1, r.n(1))
         .some(2, r.v(2))
         .some(3, r.v(3))
-        .bytes(4, name.as_bytes())
-        .opt(5, p("rank_id").max(1))
-        .opt(6, p("buddy_id").max(1))
+        .bytes(4, pilot.name.as_bytes())
+        .opt(5, pilot.rank)
+        .opt(6, pilot.buddy)
         .some(7, r.v(5))
         .bytes(8, r.b(6))
         .opt(9, 0)
         .some(10, r.v(10))
         .some(11, r.v(21))
         .some(12, r.v(22))
-        .opt(13, p("rank_id_2on2").max(1));
-    let team = Out::default().opt(1, 1).msg(2, member);
+        .opt(13, pilot.rank_2on2)
+}
+
+/// The stage of an entry's match: its rotation's current one (events, tournaments and other
+/// modes: the stage they ask for).
+fn stage_of(r: &Fields) -> (Option<Rotation>, Option<Stage>) {
+    let rotation = rotation_of(mode(r)).filter(|r2| *r2 == Rotation::Duo || !special(r));
+    let stage = rotation.and_then(current).or_else(|| {
+        let asked = r.n(18);
+        stages(|_, _| true).into_iter().find(|s| s.id == asked).or_else(|| current(Rotation::Normal))
+    });
+    (rotation, stage)
+}
+
+fn game_version(r: &Fields) -> String {
+    Some(String::from_utf8_lossy(r.b(4)).into_owned()).filter(|v| !v.is_empty()).unwrap_or_else(|| crate::galaxy_server::VERSION.into())
+}
+
+/// The `Match` of an entry `r`, its teams' members given.
+fn match_of(r: &Fields, match_id: u64, rotation: Option<Rotation>, stage_id: u64, index: u64, teams: Vec<Vec<Out>>) -> Out {
     let (mut difficulty, mut coop, mut rule) = (r.v(8), r.v(9), r.v(24));
     match rotation {
         Some(Rotation::Boss) => (difficulty, coop, rule) = (Some(boss_difficulty()), Some(index), Some(24)),
         Some(Rotation::Normal) if r.n(9) != 0 => (difficulty, coop, rule) = (Some(0), Some(0), Some(0)),
         _ => {}
     }
-    let m = Out::default()
-        .opt(1, match_id)
-        .opt(2, 1)
-        .some(3, r.v(7))
-        .some(4, difficulty)
-        .some(5, coop)
-        .opt(6, 0)
-        .msg(7, team)
-        .opt(8, stage_id)
-        .bytes(9, version.as_bytes())
+    // (one team alone: the other one is the computer's)
+    let computer = u64::from(teams.len() == 1);
+    let mut m = Out::default().opt(1, match_id).opt(2, 1).some(3, r.v(7)).some(4, difficulty).some(5, coop).opt(6, 0);
+    for team in teams {
+        let count = team.len() as u64;
+        m = m.msg(7, team.into_iter().fold(Out::default().opt(1, count), |t, p| t.msg(2, p)));
+    }
+    m.opt(8, stage_id)
+        .bytes(9, game_version(r).as_bytes())
         .some(10, r.v(11))
         .some(11, r.v(13))
         .some(12, r.v(14))
-        .opt(13, 1)
+        .opt(13, computer)
         .some(15, r.v(23))
         .some(17, rule)
-        .opt(18, game_mode);
+        .opt(18, r.n(25))
+}
+
+/// A match for the battle host, asked for by the entry `r`: its stage, the `Match`.
+pub(crate) fn hosted_match(r: &Fields, match_id: u64, teams: Vec<Vec<Out>>) -> (u64, Vec<u8>) {
+    let (rotation, stage) = stage_of(r);
+    let (id, index) = stage.map_or((r.n(18), 0), |s| (s.id, s.index));
+    (id, match_of(r, match_id, rotation, id, index, teams).0)
+}
+
+/// The match against the computer made for an entry (`RequestEntryMatching`): its id, the
+/// player, `NotifyMatchMade`.
+fn match_made(r: &Fields) -> (u64, u64, Out) {
+    let match_id = new_match_id();
+    let (player, game_mode, play_mode) = (r.n(1), r.n(25), r.n(7));
+    if verbose() {
+        // not the names (4, 6)
+        let fields = (7..=25).filter_map(|k| r.v(k).map(|v| format!("{k}={v}"))).collect::<Vec<_>>().join(" ");
+        log!("galaxy: matching entry fields: {fields}");
+    }
+    let (rotation, stage) = stage_of(r);
+    let (stage_id, url, index) = stage.map_or((r.n(18), String::new(), 0), |s| (s.id, s.url, s.index));
+    if rotation.is_some() {
+        pending(player, mode(r), stage_id, match_id);
+    }
+    log!(
+        "galaxy: matching entry: player {player} play mode {play_mode} game mode {game_mode}: match {match_id} against the computer, stage {stage_id} ({url})"
+    );
+    let version = game_version(r);
+    let m = match_of(r, match_id, rotation, stage_id, index, vec![vec![member(r, None)]]);
     let ds = Out::default().opt(1, 6789).opt(2, 1).bytes(3, url.as_bytes()).bytes(4, version.as_bytes()).bytes(6, b"0");
     (match_id, player, Out::default().msg(1, m).msg(2, ds).opt(3, 0).opt(4, game_mode).opt(5, stage_id))
 }
