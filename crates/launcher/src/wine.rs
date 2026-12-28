@@ -342,9 +342,16 @@ impl Wine {
             if !target.exists() && directory != Path::new(".") {
                 let dump = game_root.join(directory);
                 fs::create_dir_all(&dump).with_context(|| format!("creating C:\\{name} directory {}", dump.display()))?;
-                // the run directory's links are made: this new folder's too
-                if !target.is_symlink() {
-                    std::os::unix::fs::symlink(&dump, &target).with_context(|| format!("linking {}", target.display()))?;
+                // the run directory's links are made: this new folder's too, at its first folder the
+                // run directory does not have (a linked parent shows it already)
+                let mut part = PathBuf::new();
+                for folder in directory.components() {
+                    part.push(folder);
+                    let link = run_dir.join(&part);
+                    if !link.exists() {
+                        std::os::unix::fs::symlink(game_root.join(&part), &link).with_context(|| format!("linking {}", link.display()))?;
+                        break;
+                    }
                 }
             }
             // a nested folder: its parents, existing ones in any case (C:\Program Files)
@@ -965,6 +972,25 @@ mod tests {
         }
         assert!(wine.map_game_drives(&[("f".into(), PathBuf::from("../outside"))].into(), &game).is_err());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn c_folder_in_a_folder_the_dump_lacks() {
+        let root = std::env::temp_dir().join(format!("wal-c-missing-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (game, run) = (root.join("game"), root.join("run"));
+        for d in [game.join("Bin"), run.join("Bin"), root.join("prefix/drive_c")] {
+            fs::create_dir_all(d).unwrap();
+        }
+        let wine = Wine { runner: PathBuf::new(), dxvk_runner: None, prefix: root.join("prefix"), archive: root.join("prefix"), dry_run: false, env: vec![], overrides: vec![], progress: None };
+        // the loader's folder missing: linked whole, its other files the dump's too
+        wine.map_c_folders(&[("A".into(), PathBuf::from("Bin/WindowsLoader/A"))].into(), &run, &game).unwrap();
+        assert!(run.join("Bin/WindowsLoader").is_symlink());
+        // then there: the new folder seen through its link
+        wine.map_c_folders(&[("B".into(), PathBuf::from("Bin/WindowsLoader/B"))].into(), &run, &game).unwrap();
+        fs::write(root.join("prefix/drive_c/B/save"), "x").unwrap();
+        assert!(game.join("Bin/WindowsLoader/B/save").is_file());
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
