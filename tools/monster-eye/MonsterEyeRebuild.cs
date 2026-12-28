@@ -3614,7 +3614,8 @@ public static partial class MonsterEyeRebuild
                 }
             }
             int total = file.Objects.Count;
-            file.Objects.RemoveAll(o => !known(starts[o.PathId], o.Data.Length) || leftOut.Contains(o.ClassId));
+            var filled = FilledObjects(file, name, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(table)), "filled-blocks.tsv"));
+            file.Objects.RemoveAll(o => (!known(starts[o.PathId], o.Data.Length) && !filled.Contains(o.PathId)) || leftOut.Contains(o.ClassId));
             int partialPrefabs = WholePrefabs(file);
             var kept = new HashSet<long>(file.Objects.Select(o => o.PathId));
             SerializedFile old = null;
@@ -3634,6 +3635,25 @@ public static partial class MonsterEyeRebuild
             Replace(path, p => File.WriteAllBytes(p, file.Write()));
             Console.WriteLine("{0}: {1} of {2} objects recovered ({3} partly known prefabs left out), {4} stand-ins", name, kept.Count, total, partialPrefabs, standIns);
         }
+    }
+
+    /// filled-blocks.tsv: the few unknown bytes of a partly decoded object, worked out from its
+    /// known neighbours and the same component of twin prefabs (file, path id, offset, bytes, why).
+    /// Every unknown block of a listed object has its row. Returns the objects now whole.
+    static HashSet<long> FilledObjects(SerializedFile file, string name, string table)
+    {
+        var ids = new HashSet<long>();
+        if (!File.Exists(table))
+            return ids;
+        foreach (var c in File.ReadAllLines(table).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t')).Where(c => c[0] == name))
+        {
+            long id = long.Parse(c[1]);
+            var data = file.Objects.Single(o => o.PathId == id).Data;
+            for (int i = 0, at = int.Parse(c[2]); i < c[3].Length / 2; i++)
+                data[at + i] = Convert.ToByte(c[3].Substring(i * 2, 2), 16);
+            ids.Add(id);
+        }
+        return ids;
     }
 
     /// Drops the prefabs (game object hierarchies) of which an object is not in the file: a

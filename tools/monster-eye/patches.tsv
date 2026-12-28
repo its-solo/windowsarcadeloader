@@ -165,3 +165,14 @@ level99	7992	504	0000c040	00002041	the flower boss's hall: its teal smoke (Ef_Sm
 level99	7992	816	21beb800	30ccd800	the flower boss's hall: its teal smoke (Ef_SmokeScene03green) as thick as on the cabinet
 level99	7992	820	22c4bdac	30ccd8e8	the flower boss's hall: its teal smoke (Ef_SmokeScene03green) as thick as on the cabinet
 level99	7992	824	000000b4	000000e8	the flower boss's hall: its teal smoke (Ef_SmokeScene03green) as thick as on the cabinet
+sharedassets14.assets	15	16	02000000b3000000	02000000a9000000	the wasps' wings: see-through (blended by sharedassets2:169; the stand-in of their lost hair shader cuts at _Cutoff 1, all of them)
+sharedassets57.assets	5	28	02000000b3000000	02000000a9000000	the unicorn beetle's wings: see-through (blended by sharedassets2:169; the stand-in of their lost hair shader cuts at _Cutoff 1, all of them)
+sharedassets64.assets	3	20	02000000b3000000	02000000a9000000	the stag beetles' wings: see-through (blended by sharedassets2:169; the stand-in of their lost hair shader cuts at _Cutoff 1, all of them)
+sharedassets84.assets	5	16	02000000b3000000	02000000a9000000	the small flies' wings: see-through (blended by sharedassets2:169; the stand-in of their lost hair shader cuts at _Cutoff 1, all of them)
+sharedassets86.assets	3	16	02000000b3000000	02000000a9000000	the large flies' wings: see-through (blended by sharedassets2:169; the stand-in of their lost hair shader cuts at _Cutoff 1, all of them)
+sharedassets57.assets	5	364	0b0000005f53706563436f6c6f7278000000803f0000803f0000803f0000803f	0a0000005f54696e74436f6c6f7200000000803f48e17a3f6666663f0000003f	the unicorn beetle's wings: lighter, golden veins as on the cabinet (its unused _SpecColorx made the blending shader's _TintColor)
+sharedassets64.assets	3	448	0b0000005f53706563436f6c6f7278000000803f0000803f0000803f0000803f	0a0000005f54696e74436f6c6f720000cdcc4c3fcdcc4c3f0000403f0000003f	the stag beetles' wings: lighter, golden veins as on the cabinet (its unused _SpecColorx made the blending shader's _TintColor)
+sharedassets84.assets	5	352	0b0000005f53706563436f6c6f7278006fe1573f6fe1573f6fe1573f0000803f	0a0000005f54696e74436f6c6f7200000000803f0000803f9a99593f0000003f	the small flies' wings: lighter, golden veins as on the cabinet (its unused _SpecColorx made the blending shader's _TintColor)
+sharedassets86.assets	3	352	0b0000005f53706563436f6c6f7278006fe1573f6fe1573f6fe1573f0000803f	0a0000005f54696e74436f6c6f7200000000803f0000803f6666263f0000003f	the large flies' wings: lighter, golden veins as on the cabinet (its unused _SpecColorx made the blending shader's _TintColor)
+sharedassets37.assets	3	496	0000803f0000803f0000803f	9a99b93f5c8fc23f3333d33f	Stage 1-2's flying fish: silver blue as on the cabinet, not black
+sharedassets37.assets	103	32	020000000a000000	0400000016000000	the flying fish's death sparks: their material sharedassets2:10 is lost, Ef_trail_04_add

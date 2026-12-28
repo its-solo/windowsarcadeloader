@@ -1,0 +1,10 @@
+# Monster Eye 5D: the unknown bytes of objects a partial decode knows but for a block or two
+# (MonsterEyeRebuild FilledObjects(), before RecoveredObjects() leaves the partly known ones out).
+# file	path id	offset	bytes	why
+sharedassets37.assets	99	96	0000803f000000000000000000000000	water03's renderer: normal direction, sort mode, no mesh, as in its twins (sharedassets84, 86)
+sharedassets37.assets	101	0	000000003e000000010000ff0000803f	fly_b_P's renderer: its game object 62, on, no lightmap
+sharedassets37.assets	102	24	0000000001000000040000001b000000	Ef_Poison_01a's renderer: one material, which one unknown; Ef_water_03_re (24:27) for the twins' water splash
+sharedassets37.assets	103	0	0000000042000000010000ff0000803f	spark06's renderer: its game object 66, on, no lightmap
+sharedassets37.assets	103	80	00000000cdcccc3d0000000000000000	spark06's renderer: velocity scale 0.1, as in its twins (sharedassets32, 33, 80)
+sharedassets37.assets	106	0	0000000044000000	RealTimeEffect of Ef_Die_FlyFish_L: its game object 68
+sharedassets37.assets	107	16	0202000000000000	RealTimeEffect (sharedassets0:514) of offset_anim, the one 24-byte script beside an Animation in every other broken model
