@@ -1776,8 +1776,10 @@ payload's pipe. Profile `nesica2/hoshi-to-tsubasa-no-paradox`, the D: drive the 
     dedicated server whose address is the stage's map, `/Game/Stage/<folder>/<map>` of
     `StageTable`, the cabinet travelling to it) and `NotifyMatchBegin` (304). The stage follows a
     rotation (`galaxy_rotation.json` in the D: data folder; a battle recorded to its end moves it
-    on): national (stages 1xxxx), boss (play mode 102, Kizana: the scheduled bosses 30000x of
-    `StageRotation` map type 256 rule 24, difficulty 10, rule 24, the boss as coop mode index),
+    on): national (stages 1xxxx), boss (play mode 101, Kizana: the scheduled bosses 30000x of
+    `StageRotation` map type 256 rule 24, rule 24, the boss as coop mode index, the difficulty
+    `WAL_GALAXY_BOSS_DIFFICULTY` (option): `normal` 10, the only one the arcade scheduled, `hard`
+    11, sent in the login's boss matches and in the match; hard has no `BossRankPoint`),
     2 on 2 (game mode 1: `StageTable` mode 1). `RequestJoinMatching` (206) answered (207) joined
     when it is the connection's match; `NotifyMatchFailure` (204) forgets it;
     `RequestCancelMatching` answered; the store burst group requests (208-216) answered at once
@@ -1789,6 +1791,14 @@ payload's pipe. Profile `nesica2/hoshi-to-tsubasa-no-paradox`, the D: drive the 
   * The card: the GALAXYIO reader (`WAL_NESICA_CARD_AUTO`, default on: touched when the game
     reads); then "このカードでよろしいですか？" (yes), the mode, a new player's warning, how to play,
     player data, introduction and the first tutorial battle.
+* The boot's preloading (`ACPP_BootPreload::BeginPlay` +0x2A2EFD0, replaced): the game begins one
+  asset at a time (`UPreloaderPrivate::DischargePending` +0x27ED6D0, called again by each one
+  done); `WAL_GALAXY_PRELOAD` (default 8, 1 the cabinet's) begins that many at first. On a dump on
+  a network share: 25-52 s instead of 140.
+* The menus' countdowns: `WAL_GALAXY_PAUSE_TIMER` (option, default off) sets the game's own debug
+  switch (`ACPP_DebugActor` +0x3AA, its constructor's value at +0x1DE5345), read by the timer
+  widgets (`UCPP_NewSystemTimerWidget`, `UCPP_SystemTimerWidget`) when they are made. The safety
+  pages then wait for their skip button, and an abandoned game never returns to the attract.
 * Window buttons (`UCPP_WindowButtonWidget`: the card screen's yes / no, the mode select...): a
   type 1 button decides on a release only while hovered (+0x41B, `OnHoveredFunction`) and the
   game listens on its click (+0x3B0, `OnClickedFunction`); Slate never hovers nor clicks it from

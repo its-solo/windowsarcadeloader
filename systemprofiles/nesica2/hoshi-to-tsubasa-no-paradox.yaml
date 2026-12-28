@@ -34,6 +34,10 @@ env:
   WAL_NESICA_CARD_AUTO: "1"
   # "0": no game server (the game plays offline: guest play only, computer players)
   WAL_GALAXY_SERVER: "1"
+  # The Kizana boss battle's difficulty: normal (the arcade's) or hard.
+  WAL_GALAXY_BOSS_DIFFICULTY: normal
+  # "1": the menus' countdowns stopped.
+  WAL_GALAXY_PAUSE_TIMER: "0"
 
 options:
   - title: Game
@@ -50,6 +54,18 @@ options:
         max: 100
         description: >-
           The attract's sound volume (the test menu's demo sound). 0: silent attract.
+      - key: WAL_GALAXY_BOSS_DIFFICULTY
+        label: Boss difficulty
+        kind: choice
+        choices: [normal, hard]
+        description: >-
+          The difficulty of the boss battles (Kizana mode). normal: the arcade's.
+      - key: WAL_GALAXY_PAUSE_TIMER
+        label: Stop the menu countdowns
+        kind: bool
+        description: >-
+          The menus wait for the player (partner, robot, mode, continue) instead of choosing when
+          the time is up. The battles keep their time.
   - title: Graphics
     options:
       - key: WAL_GALAXY_QUALITY

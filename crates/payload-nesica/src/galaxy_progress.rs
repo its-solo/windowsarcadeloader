@@ -111,7 +111,7 @@ fn rank_points(b: &Json, duo: bool, boss: bool, rank: u64) -> (i64, i64) {
     if boss {
         let t = table("BossRankPoint");
         let difficulty = match number(b, "boss_difficulty_id") {
-            0 => 10,
+            0 => crate::galaxy_match::boss_difficulty() as i64,
             n => n as i64,
         };
         let grade = match number(b, "boss_score_rank_id") {

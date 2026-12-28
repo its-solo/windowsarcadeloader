@@ -10,8 +10,8 @@
 //!   travels to, `/Game/Stage/<folder>/<map>` of `StageTable`) and `NotifyMatchBegin` (304). The
 //!   stage follows a rotation saved in `galaxy_rotation.json` (a stage played to its end moves it
 //!   to the next one): the national battle's (the `StageTable` stages 1xxxx), the boss battle's
-//!   (Kizana, play mode 102: the scheduled bosses 30000x of `StageRotation` map type 256 rule 24,
-//!   difficulty 10, the boss as the coop mode index) and the 2 on 2's (game mode 1: the
+//!   (Kizana, play mode 101: the scheduled bosses 30000x of `StageRotation` map type 256 rule 24,
+//!   `boss_difficulty`, the boss as the coop mode index) and the 2 on 2's (game mode 1: the
 //!   `StageTable` stages of mode 1).
 //! * `RequestJoinMatching` (206): `ResponseJoinMatching` (207), joined when the match is the
 //!   connection's last one and the player in it. `NotifyMatchFailure` (204) forgets the match.
@@ -52,8 +52,9 @@ mod pb {
     pub const NOTIFY_MATCH_BEGIN: u64 = 304;
 }
 
-/// The game's play modes (`EMatchPlayMode`): the boss battle (Kizana).
-const PLAY_MODE_BOSS: u64 = 102;
+/// The game's play modes (`EMatchPlayMode`): 100 `NationalMatch`, 101 `CooperationMatch`, the
+/// boss battle (Kizana), the only one `ACPP_MatchingMain::StartMatchingSetup` sends as 101.
+const PLAY_MODE_BOSS: u64 = 101;
 /// The game mode of the 2 on 2.
 const GAME_MODE_DUO: u64 = 1;
 
@@ -219,6 +220,12 @@ fn boss_stages() -> Vec<Stage> {
     })
 }
 
+/// The boss battle's difficulty (`BossDifficulty`), `WAL_GALAXY_BOSS_DIFFICULTY`: `normal` (10,
+/// the one the arcade scheduled) or `hard` (11).
+pub(crate) fn boss_difficulty() -> u64 {
+    if std::env::var("WAL_GALAXY_BOSS_DIFFICULTY").is_ok_and(|v| v.trim().eq_ignore_ascii_case("hard")) { 11 } else { 10 }
+}
+
 /// The 2 on 2's stages (mode 1).
 fn duo_stages() -> Vec<Stage> {
     stages(|id, mode| mode == 1 && (20_000..30_000).contains(&id))
@@ -347,7 +354,7 @@ pub(crate) fn boss_matches() -> (Json, Json) {
     // `LoginBossRotation` reads the times as text, `YYYY-MM-DD HH:MM:SS`.
     let row = |index: u64, begin: u64, end: u64| {
         Json::obj()
-            .with("difficulty_id", Json::num(10))
+            .with("difficulty_id", Json::num(boss_difficulty()))
             .with("mode_index", Json::num(index))
             .with("begin", crate::galaxy_server::datetime(begin))
             .with("end", crate::galaxy_server::datetime(end))
@@ -453,6 +460,11 @@ fn match_made(r: &Fields) -> (u64, u64, Out) {
         0 if !special => Some(Rotation::Normal),
         _ => None,
     };
+    if verbose() {
+        // not the names (4, 6)
+        let fields = (7..=25).filter_map(|k| r.v(k).map(|v| format!("{k}={v}"))).collect::<Vec<_>>().join(" ");
+        log!("galaxy: matching entry fields: {fields}");
+    }
     let stage = rotation.and_then(current).or_else(|| {
         let asked = r.n(18);
         let all = stages(|_, _| true);
@@ -488,7 +500,7 @@ fn match_made(r: &Fields) -> (u64, u64, Out) {
     let team = Out::default().opt(1, 1).msg(2, member);
     let (mut difficulty, mut coop, mut rule) = (r.v(8), r.v(9), r.v(24));
     match rotation {
-        Some(Rotation::Boss) => (difficulty, coop, rule) = (Some(10), Some(index), Some(24)),
+        Some(Rotation::Boss) => (difficulty, coop, rule) = (Some(boss_difficulty()), Some(index), Some(24)),
         Some(Rotation::Normal) if r.n(9) != 0 => (difficulty, coop, rule) = (Some(0), Some(0), Some(0)),
         _ => {}
     }
@@ -561,7 +573,7 @@ mod tests {
         assert!(start >= 5000);
 
         let before = current(Rotation::Normal).unwrap().id;
-        let (match_id, stage, url) = entry(id, 101, 0);
+        let (match_id, stage, url) = entry(id, 100, 0);
         assert_eq!(stage, before);
         assert!(url.starts_with("/Game/Stage/"), "{url}");
         let battle = format!("{p}&match_id={match_id}&stage_id={stage}&battle_result=win&mode_id=1&score=%7B%22total%22%3A2500%7D");
@@ -574,6 +586,11 @@ mod tests {
         let draw = call("gacha/draw", &format!("{p}&gacha_id=100&count=1"));
         assert_eq!(draw.u("result"), 1);
         assert_eq!(call("gacha/draw", &format!("{p}&gacha_id=100&count=1")).get("get_reward_ids"), draw.get("get_reward_ids"), "a retry draws the same");
+        // the draws the game asks for after a battle: the usual one and the beginners'
+        for gacha in [212, 401] {
+            let draw = call("gacha/draw", &format!("{p}&gacha_id={gacha}&count=1"));
+            assert_eq!((draw.u("result"), draw.a("get_reward_ids").len()), (1, 1), "gacha {gacha}");
+        }
 
         let shop = call("shop/buy", &format!("{p}&shop_id=1&reward_id=3000004&game_moneys=%5B%7B%22game_money_id%22%3A1%2C%22count%22%3A2000%7D%5D"));
         assert_eq!(shop.u("result"), 1);
@@ -630,10 +647,18 @@ mod tests {
             }
         }
         let boss = current(Rotation::Boss).unwrap();
-        let (_, stage, url) = entry(id, PLAY_MODE_BOSS, 0);
+        // the difficulty asked by the test's caller (10 normal, 11 hard)
+        let difficulty = if std::env::var("WAL_GALAXY_BOSS_DIFFICULTY").is_ok_and(|v| v == "hard") { 11 } else { 10 };
+        let (open, next) = boss_matches();
+        for matches in [open, next] {
+            let Json::Arr(rows) = &matches else { panic!("{matches}") };
+            assert_eq!(crate::galaxy_server::number(&rows[0], "difficulty_id"), difficulty);
+        }
+        // Kizana as the game asks for it (7: 101, 8: 10, 17: 1)
+        let (_, stage, url) = entry(id, 101, 0);
         assert_eq!(stage, boss.id);
         assert!(url.contains("boss"), "{url}");
-        let (_, stage, _) = entry(id, 101, GAME_MODE_DUO);
+        let (_, stage, _) = entry(id, 100, GAME_MODE_DUO);
         assert!((20_000..30_000).contains(&stage));
         assert!(stage_ids().len() > 10);
     }

@@ -801,10 +801,12 @@ pub(crate) fn gacha(r: &mut Json, f: &Json) -> Json {
             .with("update_items", Json::obj())
     };
     let t = table("GachaReward");
-    // the pool: rewards of CP, weapons, mech parts and emblem parts, by rate
+    // the pool: rewards of CP, weapons, mech parts and emblem parts, by rate (percents with
+    // decimals, most under 1)
+    let rate = |row: &[String]| (t.cell(row, "Rate").trim().parse::<f64>().unwrap_or(0.0) * 1e6) as i64;
     let pool: Vec<(u64, i64, u64)> = t
         .find("GachaId", gid as i64)
-        .map(|row| (t.num(row, "RewardId") as u64, t.num(row, "Rate"), t.num(row, "ExchangeRewardId1").max(0) as u64))
+        .map(|row| (t.num(row, "RewardId") as u64, rate(row), t.num(row, "ExchangeRewardId1").max(0) as u64))
         .filter(|(id, rate, _)| *rate > 0 && reward(*id).is_some_and(|(k, _, _)| [1, 3, 4, 6].contains(&k)))
         .collect();
     if !(1..=10).contains(&n) || pool.is_empty() {

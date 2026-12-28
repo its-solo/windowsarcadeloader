@@ -159,6 +159,8 @@ pub(crate) fn init() {
         crate::galaxy_server::start();
     }
     cabinet(exe);
+    preload(exe);
+    menu_timer(exe);
     free_play();
     demo_sound();
     graphics();
@@ -593,6 +595,90 @@ fn cabinet(exe: usize) {
     }
     // mov byte [rcx+0x4b3], 1 / xor eax, eax; ret
     wal_payload_common::patches::apply_list(&format!("{FLAG:x}:C681B304000001,{SEAT:x}:31C0C3"));
+}
+
+/// The boot's preloading: the game asks its list of assets (`UCPP_CommonResourcePreloadHelper`,
+/// from `ACPP_BootPreload::BeginPlay`, +0x2A2EFD0) at once, but loads them one after the other: a
+/// request done begins the next one (`UPreloaderPrivate::DischargePending`, +0x27ED6D0, one item).
+/// More of them are begun at first, so as many stay under way: Unreal's asynchronous loading
+/// reads them together. `WAL_GALAXY_PRELOAD`: how many (default 8, 1 the cabinet's).
+fn preload(exe: usize) {
+    const AT: usize = 0x2a2efd0;
+    const DISCHARGE: usize = 0x27ed6d0;
+    const GET: usize = 0x27f04d0;
+    let count = std::env::var("WAL_GALAXY_PRELOAD").ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(8).clamp(1, 64);
+    if count == 1 {
+        return;
+    }
+    // push rbx; sub rsp, 0x20; mov rbx, rcx; call / mov [rsp+8], rcx; push rbp; push rbx; push rdi /
+    // push rsi; sub rsp, 0x20; mov rsi, rcx
+    let known = unsafe { ((exe + AT) as *const [u8; 10]).read_unaligned() } == [0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xd9, 0xe8]
+        && unsafe { ((exe + DISCHARGE) as *const [u8; 8]).read_unaligned() } == [0x48, 0x89, 0x4c, 0x24, 0x08, 0x55, 0x53, 0x57]
+        && unsafe { ((exe + GET) as *const [u8; 9]).read_unaligned() } == [0x40, 0x56, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xf1];
+    if !known {
+        log!("galaxy: unknown executable at +{AT:#x}: boot preloading left as it is");
+        return;
+    }
+    PRELOAD_COUNT.store(count, Ordering::Relaxed);
+    // mov rax, hook; jmp rax (the whole function: `boot_preload` does what it did)
+    let hook = (boot_preload as *const () as u64).to_le_bytes().iter().map(|b| format!("{b:02X}")).collect::<String>();
+    wal_payload_common::patches::apply_list(&format!("{AT:x}:48B8{hook}FFE0"));
+}
+
+static PRELOAD_COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+
+/// `ACPP_BootPreload::BeginPlay`, then the other requests begun.
+unsafe extern "C" fn boot_preload(this: usize) {
+    /// `AActor::BeginPlay`, `UCPP_CharacterMotionFileManager::CheckAllMotion`,
+    /// `UCPP_CommonResourcePreloadHelper::Preload`.
+    const CALLS: [usize; 3] = [0x4012ae0, 0x21257c0, 0x1dcf6e0];
+    /// `UPreloaderWork::Get`, its `UPreloaderPrivate`, whose state (2: loading).
+    const GET: usize = 0x27f04d0;
+    const PRIVATE: usize = 0x30;
+    const STATE: usize = 0xf0;
+    const DISCHARGE: usize = 0x27ed6d0;
+    let exe = unsafe { GetModuleHandleW(std::ptr::null()) } as usize;
+    let call = |at: usize, arg: usize| -> usize {
+        let f: unsafe extern "C" fn(usize) -> usize = unsafe { std::mem::transmute(exe + at) };
+        unsafe { f(arg) }
+    };
+    for at in CALLS {
+        call(at, this);
+    }
+    let work = call(GET, this);
+    if work == 0 {
+        return;
+    }
+    let private = unsafe { *((work + PRIVATE) as *const usize) };
+    if private == 0 {
+        return;
+    }
+    let count = PRELOAD_COUNT.load(Ordering::Relaxed);
+    for _ in 1..count {
+        if unsafe { *((private + STATE) as *const u8) } != 2 {
+            break;
+        }
+        call(DISCHARGE, private);
+    }
+    log!("galaxy: boot preloading, {count} assets at a time");
+}
+
+/// `WAL_GALAXY_PAUSE_TIMER`: the menus' countdowns (partner, mech, mode, continue...) stopped, by
+/// the game's own debug switch (`ACPP_DebugActor`'s T key, +0x3AA): each timer
+/// (`UCPP_NewSystemTimerWidget`, `UCPP_SystemTimerWidget`) copies it when it is made and does not
+/// count while it is set. Set from the actor's constructor (+0x1DE533F).
+fn menu_timer(exe: usize) {
+    const AT: usize = 0x1de533f;
+    if !std::env::var("WAL_GALAXY_PAUSE_TIMER").is_ok_and(|v| v.trim() == "1") {
+        return;
+    }
+    // mov byte [rax+0x3aa], 0
+    if unsafe { ((exe + AT) as *const [u8; 7]).read_unaligned() } != [0xc6, 0x80, 0xaa, 0x03, 0x00, 0x00, 0x00] {
+        log!("galaxy: unknown executable at +{AT:#x}: menu countdowns left as they are");
+        return;
+    }
+    wal_payload_common::patches::apply_list(&format!("{:x}:01", AT + 6));
+    log!("galaxy: menu countdowns stopped");
 }
 
 /// The cabinet's NESiCA reception hours (the test menu's, the dump's 8:00 to 20:45): the shop
