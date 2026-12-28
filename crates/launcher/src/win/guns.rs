@@ -8,7 +8,8 @@
 //!   (a Razer Viper V4 Pro has two, the second never moves; a Razer BlackWidow keyboard has a
 //!   macro one): the collections of one USB device (its parent device node) are read as one.
 //! * Guns: Windows has no udev tags: the known lightguns' USB ids (Sinden, Gun4IR, Ultimarc
-//!   AimTrak), else a product name naming a gun. Players 1, 2... in Windows' device order.
+//!   AimTrak), else a product name naming a gun (Retro Shooter: its 0483:575x is
+//!   STMicroelectronics' generic id, other devices have it). Players 1, 2... in Windows' device order.
 //! * Mice fill the remaining players. A keyboard's mouse collection (the device's first
 //!   interface is a keyboard: a Razer BlackWidow's macro one) is no player's pointer (only
 //!   `input.mouse_wrap` reads it with the other mice). The GUI's priority list
@@ -127,7 +128,7 @@ fn usb_ids(path: &str) -> Option<(u16, u16)> {
 fn is_gun(path: &str, name: &str) -> bool {
     let known = usb_ids(path).is_some_and(|(v, p)| GUN_IDS.iter().any(|&(gv, gp)| gv == v && (gp == 0 || gp == p)));
     let lower = name.to_ascii_lowercase();
-    known || ["gun", "sinden", "aimtrak", "gun4ir", "blamcon"].iter().any(|w| lower.contains(w))
+    known || ["gun", "sinden", "aimtrak", "gun4ir", "blamcon", "retro shooter"].iter().any(|w| lower.contains(w))
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -506,6 +507,9 @@ mod tests {
         assert_eq!(usb_ids(r"\\?\HID#VID_16C0&PID_0F38&MI_00#7&1&0&0000#{378de44c}"), Some((0x16C0, 0x0F38)));
         assert!(is_gun(r"\\?\HID#VID_16C0&PID_0F38#x", "mouse"));
         assert!(is_gun(r"\\?\HID#VID_1234&PID_0001#x", "GUN4IR Pro"));
+        assert!(is_gun(r"\\?\HID#VID_0483&PID_5750&MI_00&Col01#x", "3A-3H Retro Shooter 1"));
+        assert!(!is_gun(r"\\?\HID#VID_0483&PID_5750#x", "STM32 Mouse"));
+        assert!(!is_gun(r"\\?\HID#VID_D209&PID_15A1#x", "U-Trak"));
         assert!(!is_gun(r"\\?\HID#VID_046D&PID_C077#x", "USB Optical Mouse"));
     }
 

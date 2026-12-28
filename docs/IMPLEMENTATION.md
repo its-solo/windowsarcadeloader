@@ -702,7 +702,7 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   front when the foreground is another program's.
 * `win/guns.rs`: Raw Input mice, one by one (`RIDEV_INPUTSINK`). Guns: known USB ids (Sinden
   16C0:0F01/0F02/0F38/0F39, Gun4IR 2341:8042-8045, AimTrak D209:1601-1608) or a product name
-  naming a gun; mice fill the other players. Absolute reports (0..65535) aim directly, with
+  naming a gun (Retro Shooter: 0483:575x is a generic id); mice fill the other players. Absolute reports (0..65535) aim directly, with
   the off-screen debounce; relative ones move over `mouse_screen`; `mouse_wrap` trackball.
   `guns_grab` has no Windows equivalent.
 * `fsutil.rs`: run directory links: folders are junctions, files symlinks (Developer Mode or
