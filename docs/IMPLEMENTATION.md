@@ -1722,16 +1722,19 @@ payload's pipe. Profile `nesica2/hoshi-to-tsubasa-no-paradox`, the D: drive the 
     items: the first mech's five parts and five presets, twelve weapons and the three roles' five
     presets of four, 5000 CP), `player/login` (login days, consecutive ones, the boss battle
     open: `open_boss_matches` / `next_boss_matches`, `YYYY-MM-DD HH:MM:SS` text), `player/login_bonus`
-    (the wallet), `game_data/load`, `game_data/load/mission`, `game_data/save` (each list merged
-    by its keys: missions by `mission_id` (one whose rewards were taken, status 400, kept), mecha
+    (the wallet), `game_data/load`, `game_data/load/mission`, `game_data/save`,
+    `customize/save`, `shop/save` and `mecha/register` (each list merged by its keys: missions by
+    `mission_id` (one whose rewards were taken, status 401, kept), mecha
     set parts by `mecha_set_id` + `part_id`...; a progress never lowered; a part painted by the
-    shop keeps its colour when the game saves none), `battle/record*`, `battle/skip_rank`,
-    `matching/server`, `matching/match_id/generate`, `ranking/*` (empty); others `{"result": 1}`.
+    shop keeps its colour when the game saves none), `battle/record*`, `boss/record`,
+    `battle/skip_rank`, `quest/reward/get`, `quests/load`, `matching/server`,
+    `matching/match_id/generate`, `ranking/*` (empty); others `{"result": 1}`.
     Records `galaxy\<card id>.json` in the D: data folder. The data tables are read by their
     columns' names (`galaxy_tables.rs`).
   * Progress: the menus the arcade opened with time (shops, customizations, missions, the boss
     battle: 30 `progress_key`s) open once the tutorial is done with a partner; the store "burst"
-    battles (`coop`, `coop_2on2`, several cabinets of one shop) are shown closed.
+    battles (`coop`, `coop_2on2`, several cabinets of one shop) are shown closed. A player's
+    record also gets all the partners (`BuddyBasic`), their 2 on 2 poses and the options it lacks.
   * Earnings (`galaxy_items.rs`): a battle's record pays CP once a match (national 1500 won /
     1000 lost, 2 on 2 900 / 600, boss 2500 / 1500, + score / 25 up to 500; mode 2 500, training
     modes 3, 4, 10, 11 nothing), counts the winning streaks and the normal missions' figures
@@ -1745,8 +1748,26 @@ payload's pipe. Profile `nesica2/hoshi-to-tsubasa-no-paradox`, the D: drive the 
     price (refused without enough); `shop/mecha_parts/change_color` a part's paint (the colour
     owned, the part and the current set's one painted). Rewards by `Reward` item type: 1 CP, 3
     weapon, 4 mech part (`RobotPartDesign`), 5 colour, 6 emblem part, 7 title, 11 line colour,
-    12 win pose. The battle's answer: streaks, the saved rank points (not updated), the stage's
+    8 partner skill (`BuddySkillDataEquip`), 12 win pose. The battle's answer: streaks, the rank
+    points, the rewards of the rank, the points and the affinity reached, the stage's
     `AvgMinuteScore`. The player's emblem is the equipped one (`emblem_id` of its emblems).
+  * Ranks (`galaxy_progress.rs`): a battle's points by the arcade's tables
+    (`BattleResultRankPoint` + `BattleBonusRankPoint` by the score a minute over the average,
+    not under `BattleOrderRankPoint`, a tenth for an intrusion; a boss `BossRankPoint`; the 2 on 2
+    `RankPoint2on2`, its evaluation 0-11 approximated by the result and the place); none for a
+    draw, a training battle or one left. The rank as `URankPointWork::GetRankByPoint` computes it
+    (the first one whose `RequiredPoint` is above the points; a new one starts at its
+    `InitialPoint`; the lowest one is G1, 3), its rewards once (`RankReward`,
+    `RankPointReward`). A good score at G1 gives `SkipRank`'s points; the game also asks for the
+    next rank itself (`battle/skip_rank`, answered with the rewards). Its saves carry the rank it read at login: ignored.
+  * Partners: 20 affinity a battle, up to 6 more for bonus points (a win, the first two places,
+    30 nice plays) and 2 for the high five, times 5 for every battle (home play; the game
+    downloads `BattleIntimacyBattleCountMag` with the same rate, `home_table`). A level gives its reward (`BuddyIntimacyReward`).
+  * Quests: the game orders and counts them and marks them cleared (`EQuestStatus`: 201 ordered,
+    400 cleared, 401 reward taken), saved by `game_data/save`; `quest/reward/get` pays
+    (`QuestReward`, the first clear's or the repeat one's). The game is told the quests open to
+    the player (`QuestRelease`: a quest cleared, an affinity level, a rank; the event quests,
+    over since 2020, stay open).
   * The matching server (TCP 127.0.0.1:37706, `galaxy_match.rs`, `PbMessage` framing of the
     game's `message.proto`, its descriptor in the executable): `Ping` answered `Pong`
     (`UOnlineObserverWork`'s WebServer bit: offline without it); `RequestEntryMatching` (200)

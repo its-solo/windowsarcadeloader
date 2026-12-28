@@ -21,12 +21,13 @@
 //!   paint, bought: the colour owned, the part and the current mech set's one painted).
 //!
 //! Rewards (`Reward`): 1 CP, 3 weapon, 4 mech part design (`RobotPartDesign`), 5 paint colour, 6
-//! emblem part, 7 title, 11 line colour, 12 partner win pose, 99 a reward set
+//! emblem part, 7 title, 8 partner skill, 11 line colour, 12 partner win pose, 99 a reward set
 //! (`RewardSetDetail`).
 
 use wal_payload_common::json::Json;
 use wal_payload_common::log;
 
+use crate::galaxy_progress as earned;
 use crate::galaxy_server::{number, value};
 use crate::galaxy_tables::table;
 
@@ -60,7 +61,7 @@ pub(crate) fn parsed(v: Option<&Json>) -> Json {
 }
 
 /// A number (text or not), as a float (0 when none).
-fn float(v: Option<&Json>) -> f64 {
+pub(crate) fn float(v: Option<&Json>) -> f64 {
     match v {
         Some(Json::Num(n)) | Some(Json::Str(n)) => n.trim().parse().unwrap_or(0.0),
         Some(Json::Bool(b)) => f64::from(u8::from(*b)),
@@ -79,7 +80,7 @@ fn count(v: Option<&Json>) -> i64 {
 }
 
 /// An object's `total` (or the value itself), as a count.
-fn total(v: Option<&Json>) -> i64 {
+pub(crate) fn total(v: Option<&Json>) -> i64 {
     match v {
         Some(j @ Json::Obj(_)) => count(j.get("total")),
         v => count(v),
@@ -87,12 +88,12 @@ fn total(v: Option<&Json>) -> i64 {
 }
 
 /// The entry of a list whose fields `keys` have these values.
-fn find<'a>(items: &'a mut [Json], keys: &[(&str, u64)]) -> Option<&'a mut Json> {
+pub(crate) fn find<'a>(items: &'a mut [Json], keys: &[(&str, u64)]) -> Option<&'a mut Json> {
     items.iter_mut().find(|e| keys.iter().all(|(k, v)| number(e, k) == *v))
 }
 
 /// An entry added to a list unless one with the same keys is there; true when added.
-fn add(record: &mut Json, name: &str, keys: &[(&str, u64)], rest: &[(&str, Json)]) -> bool {
+pub(crate) fn add(record: &mut Json, name: &str, keys: &[(&str, u64)], rest: &[(&str, Json)]) -> bool {
     let items = list_mut(record, name);
     if find(items, keys).is_some() {
         return false;
@@ -183,6 +184,10 @@ pub(crate) fn open_menus(r: &mut Json) {
     for key in MENUS {
         raise_progress(r, key, 2);
     }
+    earned::valid_ranks(r);
+    earned::starting_partners(r);
+    earned::default_skills(r);
+    earned::claimed_missions(r);
 }
 
 /// The progresses as the game is told them: the store burst battles closed.
@@ -246,10 +251,10 @@ fn payout(b: &Json, duo: bool) -> i64 {
     let win = outcome == "win" || outcome == "won";
     let (mode, stage) = (number(b, "mode_id"), number(b, "stage_id"));
     let boss = mode == 20 || (300_001..=300_008).contains(&stage);
-    if !boss && mode == 2 {
+    if !boss && [2, 32].contains(&mode) {
         return 500;
     }
-    if !boss && [3, 4, 10, 11].contains(&mode) {
+    if !boss && [3, 4, 10, 11, 33].contains(&mode) {
         return 0;
     }
     let score = parsed(b.get("score"));
@@ -275,7 +280,7 @@ fn reward(id: u64) -> Option<(i64, u64, i64)> {
 }
 
 /// A reward's rewards (a set's expanded).
-fn expand(id: u64, depth: u32) -> Vec<u64> {
+pub(crate) fn expand(id: u64, depth: u32) -> Vec<u64> {
     match reward(id) {
         Some((99, set, _)) if depth < 5 => {
             let t = table("RewardSetDetail");
@@ -301,6 +306,11 @@ fn item_keys(kind: i64, item: u64) -> Option<(&'static str, Vec<(&'static str, u
         5 => ("mecha_colors", vec![("mecha_color_id", item)]),
         6 => ("emblem_parts", vec![("part_id", item)]),
         7 => ("titles", vec![("title_id", item)]),
+        8 => {
+            let t = table("BuddySkillDataEquip");
+            let row = t.find("Id", item as i64).next()?;
+            ("buddy_skills", vec![("buddy_id", t.num(row, "BuddyId") as u64), ("skill_id", t.num(row, "SkillId") as u64)])
+        }
         11 => ("line_colors", vec![("line_color_id", item)]),
         12 => ("buddy_win_poses", vec![("buddy_id", item / 1000), ("win_pose_id", item % 1000)]),
         _ => return None,
@@ -315,7 +325,7 @@ fn owned(r: &Json, id: u64) -> bool {
 }
 
 /// A reward given (`update_items` gets the items changed); false when it is not one kept.
-fn grant(r: &mut Json, id: u64, update: &mut Json) -> bool {
+pub(crate) fn grant(r: &mut Json, id: u64, update: &mut Json) -> bool {
     let Some((kind, item, n)) = reward(id) else { return false };
     if kind == 1 {
         add_money(r, item, n);
@@ -354,6 +364,7 @@ fn grant(r: &mut Json, id: u64, update: &mut Json) -> bool {
                     ("favorite", false.into()),
                     status(),
                 ],
+                8 => vec![("use_count", zero()), status()],
                 _ => vec![status()],
             };
             for (k, v) in rest {
@@ -374,7 +385,7 @@ fn mech_design(item: u64) -> Option<u64> {
 }
 
 /// An item put in `update_items` (replacing the one with the same keys).
-fn set_item(update: &mut Json, name: &str, keys: &[&str], row: Option<Json>) {
+pub(crate) fn set_item(update: &mut Json, name: &str, keys: &[&str], row: Option<Json>) {
     let Some(row) = row else { return };
     let mut items = update.get(name).map(|l| l.items().to_vec()).unwrap_or_default();
     items.retain(|e| !keys.iter().all(|k| number(e, k) == number(&row, k)));
@@ -489,7 +500,7 @@ pub(crate) fn keep_paint(r: &Json, name: &str, entry: &mut Json) {
 
 // ---- the server's state of a player ----
 
-fn state(r: &mut Json) -> &mut Json {
+pub(crate) fn state(r: &mut Json) -> &mut Json {
     if !matches!(r.get("state"), Some(Json::Obj(_))) {
         r.set("state", Json::obj());
     }
@@ -518,11 +529,11 @@ fn add_stat(r: &mut Json, key: &str, v: i64) -> i64 {
     n
 }
 
-fn has(r: &mut Json, list: &str, key: &str) -> bool {
+pub(crate) fn has(r: &mut Json, list: &str, key: &str) -> bool {
     state(r).a(list).iter().any(|k| k.as_str() == Some(key))
 }
 
-fn push(r: &mut Json, list: &str, v: Json) {
+pub(crate) fn push(r: &mut Json, list: &str, v: Json) {
     if let Some(Json::Arr(items)) = state(r).get_mut(list) {
         items.push(v);
         // the matches seen: the last ones are enough to refuse a retry
@@ -574,7 +585,7 @@ fn evaluate(r: &mut Json) {
     let logins = r.get("logins").cloned().unwrap_or_else(Json::obj);
     set_stat(r, "100", number(&logins, "days") as i64);
     set_stat(r, "101", number(&logins, "consecutive").max(u64::from(number(&logins, "days") > 0)) as i64);
-    for (i, name) in ["mecha_parts", "weapons", "titles", "emblem_parts", "line_colors", "buddy_win_poses"].iter().enumerate() {
+    for (i, name) in ["mecha_parts", "weapons", "titles", "emblem_parts", "line_colors", "buddy_win_poses", "buddy_skills"].iter().enumerate() {
         let n = list(r, name).items().len() as i64;
         set_stat(r, &(300 + i).to_string(), n);
     }
@@ -658,7 +669,7 @@ pub(crate) fn mission_reward(r: &mut Json, f: &Json) -> Json {
         return reply;
     }
     let Some(m) = list(r, "missions").items().iter().find(|m| number(m, "mission_id") == id).cloned() else { return reply };
-    let done = number(&m, "mission_status") == 400
+    let done = [earned::CLEARED, earned::DONE].contains(&number(&m, "mission_status"))
         || if clear.num(rule, "OptionClearTypeId") == 0 {
             number(&m, "clear_num") as i64 >= clear.num(rule, "ClearNum")
         } else {
@@ -675,23 +686,27 @@ pub(crate) fn mission_reward(r: &mut Json, f: &Json) -> Json {
         }
         push(r, "claims", key.into());
         if let Some(e) = find(list_mut(r, "missions"), &[("mission_id", id)]) {
-            e.set("mission_status", Json::num(400));
+            e.set("mission_status", Json::num(earned::DONE));
             e.set("status", Json::num(4));
         }
         log!("galaxy: mission {id}: rewards {ids:?}");
         reply.set("update_items", update);
     }
-    reply.set("update_missions", vec![m.with("mission_status", Json::num(400)).with("status", Json::num(4))]);
+    reply.set("update_missions", vec![m.with("mission_status", Json::num(earned::DONE)).with("status", Json::num(4))]);
     reply.with("result", Json::num(1))
 }
 
 // ---- battles ----
 
-/// `battle/record` (`duo`: `battle/record_2on2`): CP, streaks, the missions' counts.
-pub(crate) fn battle(r: &mut Json, b: &Json, duo: bool) -> Json {
+/// `battle/record` (`duo`: `battle/record_2on2`, `boss`: `boss/record`): CP, streaks, rank points,
+/// the partner's affinity, the missions' counts. Once a match.
+pub(crate) fn battle(r: &mut Json, b: &Json, duo: bool, boss: bool) -> Json {
     let id = b.s("match_id").trim().to_string();
     let key = if duo { format!("duo-{id}") } else { id.clone() };
-    let win = matches!(b.s("battle_result").to_ascii_lowercase().as_str(), "win" | "won");
+    let win = earned::won(b);
+    let rank = earned::rank(r, duo);
+    let mut gains = earned::Gains::default();
+    let mut update = Json::obj();
     if id.parse::<u64>().is_ok_and(|n| n > 0) && !has(r, "seen", &key) {
         let amount = payout(b, duo);
         if amount > 0 {
@@ -700,13 +715,15 @@ pub(crate) fn battle(r: &mut Json, b: &Json, duo: bool) -> Json {
             let streak = if duo { "duo_streak" } else { "streak" };
             let n = if win { stat(r, streak) + 1 } else { 0 };
             set_stat(r, streak, n);
+            let buddy = [parsed(b.get("buddy")).get("buddy_id").cloned(), b.get("buddy_id").cloned()]
+                .into_iter()
+                .flatten()
+                .map(|v| value(&v))
+                .find(|n| *n != 0)
+                .unwrap_or_else(|| r.get("player").map_or(0, |p| number(p, "buddy_id")));
+            let boss = boss || number(b, "mode_id") == 20 || (300_001..=300_008).contains(&number(b, "stage_id"));
+            gains = earned::battle(r, b, duo, boss, buddy, &mut update);
             if !duo {
-                let buddy = [parsed(b.get("buddy")).get("buddy_id").cloned(), b.get("buddy_id").cloned()]
-                    .into_iter()
-                    .flatten()
-                    .map(|v| value(&v))
-                    .find(|n| *n != 0)
-                    .unwrap_or_else(|| r.get("player").map_or(0, |p| number(p, "buddy_id")));
                 accumulate(r, b, buddy);
                 evaluate(r);
             }
@@ -716,31 +733,35 @@ pub(crate) fn battle(r: &mut Json, b: &Json, duo: bool) -> Json {
     }
     let player = r.get("player").cloned().unwrap_or_else(Json::obj);
     let stage = number(b, "stage_id");
-    let rank = number(&player, "rank_id").max(1);
-    let avg = table("AvgMinuteScore");
-    let avg_score = avg.find("StageId", stage as i64).find(|row| avg.num(row, "RankId") == rank as i64).map_or(0, |row| avg.num(row, "AvgMinuteScore"));
+    let average = Json::obj()
+        .with("stage_id", Json::num(stage))
+        .with("rank_id", Json::num(rank))
+        .with("avg_minute_score", Json::num(earned::average_score(stage, rank)));
     let mut reply = Json::obj()
         .with("result", Json::num(1))
         .with("weapon_roles", Vec::<Json>::new())
         .with("battle_reward_ids", Vec::<Json>::new())
-        .with("rank_up_reward_ids", Vec::<Json>::new())
-        .with("rank_point_reward_ids", Vec::<Json>::new())
-        .with("intimacy_up_reward_ids", Vec::<Json>::new())
-        .with("avg_minute_score", Json::obj().with("stage_id", Json::num(stage)).with("rank_id", Json::num(rank)).with("avg_minute_score", Json::num(avg_score)));
+        .with("rank_up_reward_ids", gains.rank_rewards)
+        .with("rank_point_reward_ids", gains.point_rewards)
+        .with("intimacy_up_reward_ids", gains.affinity_rewards)
+        .with("avg_minute_score", average);
     let suffix = if duo { "_2on2" } else { "" };
     let streak = stat(r, if duo { "duo_streak" } else { "streak" });
     reply.set(&format!("winning_streaks{suffix}"), Json::num(streak));
     reply.set(&format!("rank_point{suffix}"), Json::num(number(&player, &format!("rank_point{suffix}"))));
+    reply.set(&format!("is_update_rank_point{suffix}"), gains.changed);
     for k in ["ranking_score", "ranking_high_score", "gained_ranking_score"] {
         reply.set(&format!("{k}{suffix}"), Json::num(0));
     }
-    for k in ["is_update_rank_point", "is_update_ranking_score", "is_up_ranking_score", "is_new_record_ranking_score"] {
+    for k in ["is_update_ranking_score", "is_up_ranking_score", "is_new_record_ranking_score"] {
         reply.set(&format!("{k}{suffix}"), false);
     }
     if !duo {
-        reply.set("battle_result_rank_point", Json::num(0));
+        reply.set("battle_result_rank_point", Json::num(gains.base));
     }
-    reply.with("missions", list(r, "missions")).with("update_items", Json::obj().with("game_moneys", wallet(r)))
+    // (the rewards' CP and the battle's together)
+    update.set("game_moneys", wallet(r));
+    reply.with("missions", list(r, "missions")).with("update_items", update)
 }
 
 /// The 2 on 2's winning streak (`game_data/load`).

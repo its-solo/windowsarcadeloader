@@ -36,9 +36,10 @@ impl Table {
     }
 }
 
+static TABLES: Mutex<Option<HashMap<String, Arc<Table>>>> = Mutex::new(None);
+
 /// A table (read once; an empty one when the cabinet lacks it).
 pub(crate) fn table(name: &str) -> Arc<Table> {
-    static TABLES: Mutex<Option<HashMap<String, Arc<Table>>>> = Mutex::new(None);
     let mut tables = TABLES.lock().unwrap();
     let tables = tables.get_or_insert_with(HashMap::new);
     if let Some(t) = tables.get(name) {
@@ -86,6 +87,12 @@ fn records(text: &str) -> Vec<Vec<String>> {
         out.push(row);
     }
     out
+}
+
+/// A table for the tests (no cabinet).
+#[cfg(test)]
+pub(crate) fn set(name: &str, text: &str) {
+    TABLES.lock().unwrap().get_or_insert_with(HashMap::new).insert(name.to_string(), Arc::new(parse(text)));
 }
 
 #[cfg(test)]

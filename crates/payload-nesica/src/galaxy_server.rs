@@ -13,8 +13,10 @@
 //! download: served from the cabinet's copies in `D:\Saved\ACRSaved\SaveData`),
 //! `player/profile/load` (the card's player, created on first use), `player/register` (the
 //! starting items), `player/login` (login days, the boss battle open), `player/login_bonus`,
-//! `game_data/load`, `game_data/load/mission`, `game_data/save` (each list merged by its keys),
-//! `battle/record*`, `battle/skip_rank`, `mission/normal`, `mission/reward/get`, `gacha/draw`,
+//! `game_data/load`, `game_data/load/mission`, `game_data/save`, `customize/save`,
+//! `shop/save` and `mecha/register` (each list merged by its keys), `battle/record*`,
+//! `boss/record`, `battle/skip_rank`, `quests/load`, `quest/reward/get` (`galaxy_progress.rs`:
+//! ranks, partners' affinity, quests), `mission/normal`, `mission/reward/get`, `gacha/draw`,
 //! `shop/buy`, `shop/mecha_parts/change_color` (`galaxy_items.rs`), `matching/server` (the
 //! matching server, `galaxy_match.rs`: matches against the computer), `matching/match_id/generate`,
 //! `ranking/*` (empty rankings); every other request `{"result": 1}`.
@@ -31,6 +33,7 @@ use wal_payload_common::json::Json;
 use wal_payload_common::log;
 
 use crate::galaxy_items as items;
+use crate::galaxy_progress as progress;
 
 /// The HTTP API's port.
 pub(crate) const PORT: u16 = 37705;
@@ -77,8 +80,8 @@ const LISTS: &[(&str, &[&str])] = &[
 /// The player's fields at creation (the arcade server's defaults).
 const PLAYER_DEFAULTS: &[(&str, &str)] = &[
     ("player_name", "\"ＮｏＮａｍｅ\""),
-    ("rank_id", "0"),
-    ("rank_id_2on2", "0"),
+    ("rank_id", "3"),
+    ("rank_id_2on2", "3"),
     ("title_id", "0"),
     ("title_id_2on2", "0"),
     ("buddy_id", "0"),
@@ -96,10 +99,10 @@ const PLAYER_DEFAULTS: &[(&str, &str)] = &[
     ("mecha_set_id", "0"),
     ("side_weapon_id", "0"),
     ("mecha_preset_id", "0"),
-    ("rank_point", "0"),
-    ("max_rank_id", "0"),
-    ("rank_point_2on2", "0"),
-    ("max_rank_id_2on2", "0"),
+    ("rank_point", "42000"),
+    ("max_rank_id", "3"),
+    ("rank_point_2on2", "23000"),
+    ("max_rank_id_2on2", "3"),
 ];
 
 pub(crate) fn verbose() -> bool {
@@ -220,10 +223,11 @@ fn decode(s: &str) -> String {
 fn data_table(name: &str) -> Vec<u8> {
     let name = name.replace(['/', '\\'], "");
     let path = format!("{}\\Saved\\ACRSaved\\SaveData\\{name}", crate::drive::data_dir());
-    std::fs::read(&path).unwrap_or_else(|e| {
+    let text = std::fs::read(&path).unwrap_or_else(|e| {
         log!("galaxy: {path}: {e}");
         Vec::new()
-    })
+    });
+    progress::home_table(&name, text)
 }
 
 /// The data tables (`resource`): the cabinet's saved copies, served by this server.
@@ -278,6 +282,9 @@ pub(crate) fn api(path: &str, f: &Json) -> Json {
                     if k == "player_id" {
                         continue;
                     }
+                    if progress::RANK_FIELDS.contains(&k.as_str()) && r.get("player").is_some_and(|p| number(p, &k) > value(&v)) {
+                        continue;
+                    }
                     if k == "progresses" {
                         merge(r, "progresses", v);
                     } else if let Some(p) = r.get_mut("player") {
@@ -329,13 +336,23 @@ pub(crate) fn api(path: &str, f: &Json) -> Json {
         }
         "game_data/load" => game_data(&with_player(f, items::open_menus)),
         "game_data/load/mission" => Json::obj().with("missions", items::list(&with_player(f, |_| {}), "missions")),
-        "game_data/save" => {
+        // (`mecha/register`: a new player's mech, its preset and parts)
+        "game_data/save" | "customize/save" | "shop/save" | "mecha/register" => {
             let record = with_player(f, |r| {
                 for (k, v) in fields(f) {
                     if k == "player_id" {
                         continue;
                     }
-                    if matches!(v, Json::Arr(_)) {
+                    if progress::RANK_FIELDS.contains(&k.as_str()) {
+                        // (the ones the game read before the last battles)
+                        continue;
+                    }
+                    if k == "mechas" {
+                        // (the preset's parts)
+                        let preset = number(f, "mecha_preset_id").max(1);
+                        let parts = v.items().iter().map(|p| if p.get("preset_id").is_some() { p.clone() } else { p.clone().with("preset_id", Json::num(preset)) });
+                        merge(r, "mecha_preset_parts", Json::Arr(parts.collect()));
+                    } else if matches!(v, Json::Arr(_)) {
                         merge(r, &k, v);
                     } else if let Some(p) = r.get_mut("player") {
                         p.set(&k, v);
@@ -345,21 +362,26 @@ pub(crate) fn api(path: &str, f: &Json) -> Json {
             });
             ok().with("missions", items::list(&record, "missions"))
         }
-        "battle/record" | "battle/record_2on2" => {
+        "battle/record" | "battle/record_2on2" | "boss/record" => {
             let duo = path.ends_with("2on2");
             let mut reply = ok();
             let record = with_player(f, |r| {
                 let n = r.u("battle_count") + 1;
                 r.set("battle_count", Json::num(n));
-                reply = items::battle(r, f, duo);
+                if let Some(quests @ Json::Arr(_)) = f.get("quests") {
+                    merge(r, "quests", quests.clone());
+                }
+                reply = items::battle(r, f, duo, path == "boss/record");
             });
             log!("galaxy: player {} battle {}: {} on stage {}", player_field(&record, "player_id"), f.s("match_id"), f.s("battle_result"), f.s("stage_id"));
             crate::galaxy_match::battle_recorded(number(f, "player_id"), number(f, "match_id"), number(f, "stage_id"), f.s("battle_result"), duo);
             reply
         }
-        "battle/skip_rank" => with_player_reply(f, skip_rank),
+        "battle/skip_rank" => with_player_reply(f, progress::skip_rank),
         "mission/normal" => with_player_reply(f, |r, _| items::mission_normal(r)),
         "mission/reward/get" => with_player_reply(f, items::mission_reward),
+        "quests/load" | "quest/load" | "quest/status/get" => ok().with("quests", progress::shown_quests(&with_player(f, |_| {}))),
+        "quest/reward/get" => with_player_reply(f, progress::quest_reward),
         "gacha/draw" => with_player_reply(f, items::gacha),
         "shop/buy" => with_player_reply(f, items::shop_buy),
         "shop/mecha_parts/change_color" => with_player_reply(f, items::change_color),
@@ -400,28 +422,6 @@ fn with_player_reply(form: &Json, f: impl FnOnce(&mut Json, &Json) -> Json) -> J
     reply
 }
 
-/// `battle/skip_rank`: the player promoted to `rank_id` (`is_2on2`: the 2 on 2's) with
-/// `rank_point` inside that rank's range (`Rank`); never lowered.
-fn skip_rank(r: &mut Json, f: &Json) -> Json {
-    let duo = f.s("is_2on2") == "1";
-    let (rank, points) = (number(f, "rank_id"), number(f, "rank_point"));
-    let t = crate::galaxy_tables::table("Rank");
-    let Some(row) = t.find("Id", rank as i64).next() else { return Json::obj().with("result", Json::num(0)) };
-    let (low, high) = if duo { ("InitialPoint_2on2", "RequiredPoint_2on2") } else { ("InitialPoint", "RequiredPoint") };
-    if (points as i64) < t.num(row, low) || (points as i64) > t.num(row, high) {
-        return Json::obj().with("result", Json::num(0));
-    }
-    let s = if duo { "_2on2" } else { "" };
-    if let Some(p) = r.get_mut("player") {
-        for (key, v) in [(format!("rank_id{s}"), rank), (format!("max_rank_id{s}"), rank), (format!("rank_point{s}"), points)] {
-            let old = number(p, &key);
-            p.set(&key, Json::num(old.max(v)));
-        }
-    }
-    log!("galaxy: player {} skipped to rank {rank}{s} ({points} points)", player_field(r, "player_id"));
-    ok()
-}
-
 /// An object's fields, in order.
 fn fields(j: &Json) -> Vec<(String, Json)> {
     match j {
@@ -439,6 +439,12 @@ fn profile(record: &Json) -> Json {
     p.set("same_day_login_count", Json::num(same_day));
     p.set("total_login_days", Json::num(logins.u("days")));
     p.set("consecutive_login_days", Json::num(logins.u("consecutive").max(u64::from(same_day > 0))));
+    // (numbered from 1)
+    for key in ["mecha_preset_id", "line_color_id"] {
+        let n = number(&p, key).max(1);
+        p.set(key, Json::num(n));
+    }
+    p.set("buddy_intimacy", Json::num(progress::selected_affinity(record)));
     p.set("emblem", emblem(record));
     p.set("progresses", items::shown_progresses(items::list(record, "progresses")));
     p.set("last_pref_ranking_order_id", Json::num(0));
@@ -467,7 +473,12 @@ fn game_data(record: &Json) -> Json {
     let mut d = Json::obj().with("player", profile(record));
     for (name, _) in LISTS {
         let l = items::list(record, name);
-        d.set(name, if *name == "progresses" { items::shown_progresses(l) } else { l });
+        let l = match *name {
+            "progresses" => items::shown_progresses(l),
+            "quests" => progress::shown_quests(record),
+            _ => l,
+        };
+        d.set(name, l);
     }
     d.set("violation_point", Json::num(number(record.get("player").unwrap_or(&Json::Null), "violation_point")));
     d.set("winning_streaks_2on2", Json::num(items::duo_streak(record)));
@@ -476,7 +487,7 @@ fn game_data(record: &Json) -> Json {
 
 /// A list's saved entries merged into the record: an entry replaces the one with the same keys
 /// (its fields over the saved ones), else is added. A progress is never lowered, a mission whose
-/// rewards were taken (status 400) is kept, a mech part's paint is kept when the game sends none.
+/// rewards were taken (status 401) is kept, a mech part's paint is kept when the game sends none.
 fn merge(record: &mut Json, name: &str, saved: Json) {
     let keys: &[&str] = LISTS.iter().find(|(n, _)| *n == name).map_or(&[], |(_, k)| k);
     let mut items = items::list(record, name).items().to_vec();
@@ -492,9 +503,10 @@ fn merge(record: &mut Json, name: &str, saved: Json) {
             }
             match items.iter_mut().find(|e| id(e) == id(&entry)) {
                 Some(old) => {
-                    if name == "missions" && number(old, "mission_status") == 400 {
+                    if progress::stale(name, old, &entry) {
                         continue;
                     }
+                    progress::keep_earned(name, old, &mut entry);
                     let status = number(old, "status");
                     for (k, v) in fields(&entry) {
                         old.set(&k, v);
@@ -533,7 +545,7 @@ pub(crate) fn now() -> u64 {
 }
 
 /// Today (UTC), `YYYY-MM-DD`.
-fn today() -> String {
+pub(crate) fn today() -> String {
     day(now())
 }
 

@@ -593,6 +593,42 @@ mod tests {
 
         assert_eq!(call("mission/normal", &p).u("result"), 1);
 
+        assert_eq!(crate::galaxy_server::number(data.get("player").unwrap(), "mecha_preset_id"), 1);
+        call("mecha/register", &format!("{p}&mecha_preset_id=2"));
+        assert_eq!(crate::galaxy_server::number(call("game_data/load", &p).get("player").unwrap(), "mecha_preset_id"), 2);
+
+        // the battle above gave rank points and the partner's affinity; a save doesn't lower them
+        let number = crate::galaxy_server::number;
+        let points = number(data.get("player").unwrap(), "rank_point");
+        assert!(points > 0);
+        let affinity = |d: &Json| d.a("buddies").iter().find(|b| number(b, "buddy_id") == 1).map_or(0, |b| number(b, "intimacy"));
+        assert!(affinity(&data) >= 20);
+        call("game_data/save", &format!("{p}&rank_id=1&rank_point=0&buddies=%5B%7B%22buddy_id%22%3A1%2C%22intimacy%22%3A0%7D%5D"));
+        let kept = call("game_data/load", &p);
+        assert_eq!((number(kept.get("player").unwrap(), "rank_point"), affinity(&kept)), (points, affinity(&data)));
+        // the boss's own record
+        let boss = call("boss/record", &format!("{p}&match_id=987654&stage_id=300001&battle_result=win&mode_id=20&boss_difficulty_id=10&boss_score_rank_id=10&score=%7B%22total%22%3A2500%7D"));
+        assert_eq!(boss.get("is_update_rank_point").map(ToString::to_string).as_deref(), Some("true"));
+        // the beginner's skip, its rewards once
+        let skip = call("battle/skip_rank", &format!("{p}&rank_id=4&rank_point=60000&is_2on2=0"));
+        assert_eq!(skip.u("result"), 1);
+        assert_eq!((data.a("buddies").len(), data.a("options").len()), (6, 15));
+        assert!(data.a("quests").iter().any(|q| number(q, "quest_status") >= 100));
+        assert!(skip.a("rank_up_reward_ids").iter().all(|r| !crate::galaxy_items::expand(crate::galaxy_server::value(r), 0).is_empty()), "known rewards");
+        // every quest's reward known and given
+        let (quests, rewards) = (table("QuestData"), table("Reward"));
+        for row in quests.rows.iter().filter(|row| quests.cell(row, "IsDev") != "True") {
+            let q = quests.num(row, "QuestId");
+            call("game_data/save", &format!("{p}&quests=%5B%7B%22quest_id%22%3A{q}%2C%22clear_count%22%3A0%2C%22quest_status%22%3A400%7D%5D"));
+            let reply = call("quest/reward/get", &format!("{p}&quest_id={q}&quest_reward_ids=%5B%5D"));
+            assert_eq!((reply.u("result"), number(&reply.a("update_quests")[0], "quest_status")), (1, 401), "quest {q}");
+            let paid = table("QuestReward");
+            for r in paid.find("QuestId", q) {
+                let id = paid.num(r, "RewardId");
+                let kind = rewards.find("RewardId", id).next().map(|w| rewards.num(w, "ItemTypeId"));
+                assert!(kind.is_some_and(|k| matches!(k, 1 | 3 | 4 | 6 | 7 | 8 | 12 | 99)), "quest {q} reward {id}: {kind:?}");
+            }
+        }
         let boss = current(Rotation::Boss).unwrap();
         let (_, stage, url) = entry(id, PLAY_MODE_BOSS, 0);
         assert_eq!(stage, boss.id);
