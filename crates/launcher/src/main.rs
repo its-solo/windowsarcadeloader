@@ -909,6 +909,7 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
         hide.extend(profile.reshade_files.iter().cloned());
     }
     hide.extend(system.hidden().iter().map(|s| s.to_string()));
+    hide.extend(windows_mod_loaders(&profile.dll_overrides, cfg!(windows)));
     if matches!(graphics, Graphics::Wine | Graphics::D7vk) {
         // dgVoodoo shipped with the game would take precedence
         hide.extend(["ddraw.dll".into(), "d3dimm.dll".into()]);
@@ -1480,6 +1481,33 @@ mod native_windows_file_tests {
         assert!(super::native_windows_skips(glide, true, true));
         assert!(!super::native_windows_skips(glide, true, false));
         assert!(!super::native_windows_skips("files/vcthunder/vcthunder.ini", true, true));
+    }
+}
+
+/// Native Windows: the dump's mod loader proxies (Unity Doorstop's `winhttp.dll` or `version.dll`,
+/// with its BepInEx or controls plugins) the profile keeps out with a builtin override (`winhttp:
+/// "b"`). Windows has no such overrides and loads the DLL next to the executable: hidden. (Tomb
+/// Raider: a plugin's own trigger in place of the emulated board's.) Other DLLs: the dump's win.
+fn windows_mod_loaders(overrides: &std::collections::BTreeMap<String, String>, windows: bool) -> Vec<String> {
+    overrides
+        .iter()
+        .filter(|(_, mode)| windows && matches!(mode.trim(), "b" | "builtin"))
+        .map(|(dll, _)| dll.trim_start_matches('*').trim_end_matches(".dll").to_ascii_lowercase())
+        .filter(|dll| matches!(dll.as_str(), "winhttp" | "version"))
+        .map(|dll| format!("{dll}.dll"))
+        .collect()
+}
+
+#[cfg(test)]
+mod windows_mod_loader_tests {
+    #[test]
+    fn builtin_proxies_hidden_on_windows_only() {
+        let map = |l: &[(&str, &str)]| l.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let doorstop = map(&[("winhttp", "b"), ("version", "b"), ("xinput1_3", "n,b"), ("dinput8", "b")]);
+        assert_eq!(super::windows_mod_loaders(&doorstop, true), ["version.dll", "winhttp.dll"]);
+        assert!(super::windows_mod_loaders(&doorstop, false).is_empty());
+        // the payload installed as winhttp.dll
+        assert!(super::windows_mod_loaders(&map(&[("winhttp", "n,b")]), true).is_empty());
     }
 }
 

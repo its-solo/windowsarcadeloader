@@ -10665,6 +10665,8 @@ Unity 2017.2 (Mono, Direct3D 11, 64-bit), Rabbids Hollywood's hardware: four Six
 (`sixense.rs`, the same aim), the `KaboomAdrioFxPlusFourFeeders64.dll` board (`adrio.rs`,
 version 9 / revision 1102) and the Matrix dongle. `tomb-raider.windowsloader` points at
 `Game.exe`. The dump carries a Unity Doorstop proxy `winhttp.dll`: Wine's own in the profile.
+Native Windows has no DLL overrides: the launcher hides a dump's `winhttp.dll` / `version.dll`
+when the profile sets it to `b` (`windows_mod_loaders`, issue #87: the trigger dead there).
 
 - **Trigger and reload.** The trigger is the board's player button 2 (`un16AllButton` bit
   2n + 1, `InputManager.OnKeyEvent`); the tracker's `START` button reloads. Rabbids reads
