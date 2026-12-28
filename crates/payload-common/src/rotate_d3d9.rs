@@ -6,6 +6,10 @@
 //! resolves a multisampled one) into a texture and drawn turned (and the bezel) in a
 //! screen-sized additional swap chain of that window, presented instead of the device.
 //!
+//! With a shader chain (`WAL_SCALING`, `WAL_SHADER`) the copy first goes through it
+//! (`shader_d3d9`), still sideways, into a texture of the picture's size on the screen, drawn
+//! turned pixel for pixel: a CRT's lines run along the game's, as on the cabinet's turned tube.
+//!
 //! The game's state is saved in a state block and restored after drawing, its render target
 //! and depth surface too.
 //!
@@ -104,10 +108,42 @@ struct Screen {
     texture: usize,
     surface: usize,
     bezel: usize,
+    shaded: Option<Shaded>,
+}
+
+/// The sideways picture out of the shader chain, at its size on the screen (0: the
+/// texture failed, not tried again).
+struct Shaded {
+    size: (u32, u32),
+    texture: usize,
+    surface: usize,
+}
+
+impl Shaded {
+    fn new(dev: P, size: (u32, u32)) -> Shaded {
+        let (mut texture, mut surface) = (std::ptr::null_mut(), std::ptr::null_mut());
+        let hr = com!(dev, DEV_CREATE_TEXTURE, fn(u32, u32, u32, u32, u32, u32, *mut P, P) -> i32, size.0, size.1, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &mut texture, std::ptr::null_mut());
+        if hr < 0 || com!(texture, TEX_GET_SURFACE_LEVEL, fn(u32, *mut P) -> i32, 0, &mut surface) < 0 {
+            log!("rotate: {}x{} texture for the shader chain failed ({hr:#x}), the picture without it", size.0, size.1);
+            if hr >= 0 {
+                release(texture);
+            }
+            (texture, surface) = (std::ptr::null_mut(), std::ptr::null_mut());
+        }
+        Shaded { size, texture: texture as usize, surface: surface as usize }
+    }
+
+    fn release(self) {
+        release(self.surface as P);
+        release(self.texture as P);
+    }
 }
 
 impl Screen {
     fn release(self) {
+        if let Some(s) = self.shaded {
+            s.release();
+        }
         release(self.surface as P);
         release(self.texture as P);
         release(self.bezel as P);
@@ -356,7 +392,7 @@ pub unsafe fn compose(dev: P, window: P, device_window: P) -> Option<P> {
             && com!(dev, DEV_CREATE_TEXTURE, fn(u32, u32, u32, u32, u32, u32, *mut P, P) -> i32, d.width, d.height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &mut texture, std::ptr::null_mut()) >= 0
             && com!(texture, TEX_GET_SURFACE_LEVEL, fn(u32, *mut P) -> i32, 0, &mut surface) >= 0;
         let bezel = make_bezel(dev);
-        let s = Screen { device: dev as usize, window: hwnd as usize, size: (cw, ch), chain: chain as usize, picture: (d.width, d.height), texture: texture as usize, surface: surface as usize, bezel: bezel as usize };
+        let s = Screen { device: dev as usize, window: hwnd as usize, size: (cw, ch), chain: chain as usize, picture: (d.width, d.height), texture: texture as usize, surface: surface as usize, bezel: bezel as usize, shaded: None };
         if let Some(screens) = screens {
             let ((aw, ah), _) = screens.arrangement();
             let (_, rect) = layout(cw, ch, ah, aw, !bezel.is_null());
@@ -380,7 +416,19 @@ pub unsafe fn compose(dev: P, window: P, device_window: P) -> Option<P> {
         }
         *state = Some(s);
     }
-    let s = state.as_ref().unwrap();
+    let s = state.as_mut().unwrap();
+    // the shader chain's output: the turned picture's rectangle, sideways
+    if screens.is_none() && crate::shader::active() {
+        let (_, [l, t, r, b]) = layout(cw, ch, s.picture.0, s.picture.1, s.bezel != 0);
+        let size = ((b - t).max(1) as u32, (r - l).max(1) as u32);
+        if s.shaded.as_ref().is_none_or(|o| o.size != size) {
+            if let Some(old) = s.shaded.take() {
+                old.release();
+            }
+            s.shaded = Some(Shaded::new(dev, size));
+        }
+    }
+    let shaded = s.shaded.as_ref().filter(|o| o.surface != 0).map(|o| (o.texture as P, o.surface as P, o.size));
     let (chain, texture, surface, bezel, (pw, ph)) = (s.chain as P, s.texture as P, s.surface as P, s.bezel as P, s.picture);
     drop(state);
 
@@ -390,6 +438,11 @@ pub unsafe fn compose(dev: P, window: P, device_window: P) -> Option<P> {
     if !copied {
         return None;
     }
+    // through the chain (not while it compiles or when it cannot run: the plain copy turned)
+    let texture = match shaded {
+        Some((out, target, (w, h))) if unsafe { crate::shader_d3d9::draw(dev, surface, std::ptr::null(), target, [0, 0, w as i32, h as i32]) } => out,
+        _ => texture,
+    };
     let mut target = std::ptr::null_mut();
     if com!(chain, CHAIN_GET_BACK_BUFFER, fn(u32, u32, *mut P) -> i32, 0, 0, &mut target) < 0 || target.is_null() {
         return None;

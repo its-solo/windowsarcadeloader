@@ -3050,6 +3050,15 @@ mod d3d8 {
                 log!("screenshot: {path}: {e}");
             }
         }
+        // `WAL_ROTATE` with a shader: turned at the end of the chain (Direct3D 11), over the
+        // game's window; the plain turned picture until the chain runs
+        if crate::shader::active() && crate::rotate::angle().is_some() {
+            let hwnd = if window.is_null() { super::DEVICE_WINDOW.load(Ordering::Relaxed) as P } else { window };
+            if crate::shader_d3d8::present(dev, hwnd, None) {
+                super::pace_screen();
+                return 0;
+            }
+        }
         // `WAL_ROTATE`: the picture turned in a screen-sized swap chain of its own
         if let Some(hr) = unsafe { crate::rotate_d3d8::present(dev, window, super::DEVICE_WINDOW.load(Ordering::Relaxed) as P) } {
             return hr;

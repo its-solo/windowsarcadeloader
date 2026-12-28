@@ -101,6 +101,19 @@ struct Code {
 
 static CODE: OnceLock<Option<Code>> = OnceLock::new();
 
+/// `WAL_ROTATE`'s turn, the last pass for a Direct3D 8 game's picture: the chain runs on the
+/// sideways picture (a CRT's lines along the game's), this draws it turned, pixel for pixel.
+fn turn_pass() -> Option<crate::shader::Pass> {
+    let uv = turned_uv(crate::rotate::angle()?);
+    Some(crate::shader::Pass { name: "turn".into(), source: format!("float4 effect(float2 uv) {{ return SourcePoint({uv}); }}") })
+}
+
+/// The picture's point under the screen's `uv`, turned `angle` degrees clockwise
+/// (`rotate::turned`'s corners).
+fn turned_uv(angle: u32) -> &'static str {
+    if angle == 90 { "float2(uv.y, 1.0 - uv.x)" } else { "float2(1.0 - uv.y, uv.x)" }
+}
+
 /// The chain's passes; with a bezel over the picture only, the picture as it is.
 fn passes() -> &'static [crate::shader::Pass] {
     static COPY: OnceLock<[crate::shader::Pass; 1]> = OnceLock::new();
@@ -137,7 +150,8 @@ fn bytecode() -> Option<&'static Code> {
             .map_err(|e| log!("shader: d3d11 vertex shader: {e}"))
             .ok()?;
         let mut ps = Vec::new();
-        for pass in passes {
+        let turn = turn_pass();
+        for pass in passes.iter().chain(&turn) {
             match crate::shader::compile(&crate::shader::hlsl(pass, crate::shader::Api::D3D11), c"ps_main", c"ps_4_0") {
                 Ok(code) => ps.push(code),
                 Err(e) => {
@@ -146,7 +160,7 @@ fn bytecode() -> Option<&'static Code> {
                 }
             }
         }
-        let bezel = crate::bezel_over::active()
+        let bezel = (crate::bezel_over::active() || (turn.is_some() && crate::rotate::bezel_image().is_some()))
             .then(|| crate::shader::compile(BEZEL, c"bezel_main", c"ps_4_0").map_err(|e| log!("shader: d3d11 bezel: {e}")).ok())
             .flatten();
         log!("shader: d3d11 {} passes compiled", ps.len());
@@ -246,10 +260,14 @@ impl Drop for Bezel {
 
 impl Bezel {
     fn new(device: P, context: P, code: &[u8]) -> Option<Bezel> {
-        let image = crate::bezel_over::pixels()?;
+        // (`bezel_over` has none with `WAL_ROTATE`)
+        let (w, h, bgra) = match crate::bezel_over::pixels() {
+            Some(i) => (i.w, i.h, &i.bgra),
+            None => crate::rotate::bezel_image().map(|b| (b.image.w, b.image.h, &b.image.bgra))?,
+        };
         // B8G8R8A8_UNORM
-        let view = View::new(device, (image.w, image.h), 87, false)?;
-        com!(context, 48, fn(P, u32, *const u8, *const u8, u32, u32) -> (), view.texture, 0, std::ptr::null(), image.bgra.as_ptr(), image.w * 4, 0);
+        let view = View::new(device, (w, h), 87, false)?;
+        com!(context, 48, fn(P, u32, *const u8, *const u8, u32, u32) -> (), view.texture, 0, std::ptr::null(), bgra.as_ptr(), w * 4, 0);
         let mut b = Bezel { view, ps: std::ptr::null_mut(), blend: std::ptr::null_mut() };
         // D3D11_BLEND_DESC: target 0's color SRC_ALPHA, INV_SRC_ALPHA, ADD; alpha ZERO, ONE, ADD
         let mut desc = [0u32; 66];
@@ -674,9 +692,20 @@ fn draw(window: P, device: P, context: P, picture: Source, (cw, ch): (i32, i32),
     let own = chain.swap as P;
 
     // the picture's place: the whole client area, or inside the Sinden frame
-    let border = crate::border::geometry(cw as u32, ch as u32);
-    let (rect, bezel) = layout(window, (cw, ch), at);
+    // or, turned (`WAL_ROTATE`: a Direct3D 8 picture), as `rotate_d3d8` places it and its bezel
+    let turn = matches!(picture, Source::Pixels(..)) && crate::rotate::angle().is_some();
+    let border = crate::border::geometry(cw as u32, ch as u32).filter(|_| !turn);
+    let (rect, bezel) = if turn {
+        let (at, rect) = crate::rotate::layout(cw, ch, sw, sh, r.bezel.is_some());
+        let [x, y, right, bottom] = at.map(|v| v as f32);
+        let place = crate::rotate::bezel_image().map(|b| crate::bezel_over::Place { rect: [x, y, right - x, bottom - y], uv: [0.0, 0.0, 1.0, 1.0], fits: b.overlay });
+        (rect, place)
+    } else {
+        layout(window, (cw, ch), at)
+    };
     let (rw, rh) = ((rect[2] - rect[0]).max(1) as u32, (rect[3] - rect[1]).max(1) as u32);
+    // the passes' output size: the picture's on the screen, sideways before the turn
+    let (ow, oh) = if turn { (rh, rw) } else { (rw, rh) };
     if border.is_some() && bezel.is_none() && crate::border::backdrop().is_some() {
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| log!("shader: d3d11 the Sinden bezel is not drawn with the shader chain"));
@@ -688,12 +717,12 @@ fn draw(window: P, device: P, context: P, picture: Source, (cw, ch): (i32, i32),
         r.source = View::new(device, (sw, sh), format, false);
         log!("shader: d3d11 {sw}x{sh} (format {format}) -> {rw}x{rh} at {},{} in {cw}x{ch}", rect[0], rect[1]);
     }
-    let passes = r.ps.len();
+    let passes = if turn { r.ps.len() } else { self::passes().len() };
     let pings = if passes > 2 { 2 } else { passes - 1 };
-    if r.ping.len() != pings || r.ping.first().is_some_and(|v| v.size != (rw, rh)) {
+    if r.ping.len() != pings || r.ping.first().is_some_and(|v| v.size != (ow, oh)) {
         r.ping.clear();
         for _ in 0..pings {
-            match View::new(device, (rw, rh), 28, true) {
+            match View::new(device, (ow, oh), 28, true) {
                 Some(v) => r.ping.push(v),
                 None => break,
             }
@@ -747,13 +776,13 @@ fn draw(window: P, device: P, context: P, picture: Source, (cw, ch): (i32, i32),
         draw_bezel();
     }
     let mut input = source;
-    for (i, ps) in r.ps.iter().enumerate() {
+    for (i, ps) in r.ps.iter().take(passes).enumerate() {
         let last = i + 1 == passes;
         let out = if last { rtv } else { r.ping[i % 2].rtv };
         com!(context, 33, fn(u32, *const P, P) -> (), 1, &out, std::ptr::null_mut());
-        let viewport = if last { [rect[0] as f32, rect[1] as f32, rw as f32, rh as f32, 0.0, 1.0] } else { [0.0, 0.0, rw as f32, rh as f32, 0.0, 1.0] };
+        let viewport = if last { [rect[0] as f32, rect[1] as f32, rw as f32, rh as f32, 0.0, 1.0] } else { [0.0, 0.0, ow as f32, oh as f32, 0.0, 1.0] };
         com!(context, 44, fn(u32, *const f32) -> (), 1, viewport.as_ptr());
-        let c = crate::shader::constants(input.size, (sw, sh), (rw, rh), r.frame);
+        let c = crate::shader::constants(input.size, (sw, sh), (ow, oh), r.frame);
         com!(context, 48, fn(P, u32, *const u8, *const f32, u32, u32) -> (), r.constants, 0, std::ptr::null(), c.as_ptr(), 0, 0);
         com!(context, 9, fn(P, P, u32) -> (), *ps, std::ptr::null_mut(), 0);
         com!(context, 8, fn(u32, u32, *const P) -> (), 0, 1, &input.srv);
@@ -778,4 +807,22 @@ fn draw(window: P, device: P, context: P, picture: Source, (cw, ch): (i32, i32),
     }
     crate::screenshot::letterbox_place(child, cw, ch);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn turned_as_the_rotation() {
+        // the turn pass at the screen's corners takes `rotate::turned`'s points of the picture
+        for angle in [90, 270] {
+            let at = |u: f32, v: f32| match turned_uv(angle) {
+                "float2(uv.y, 1.0 - uv.x)" => [v, 1.0 - u],
+                "float2(1.0 - uv.y, uv.x)" => [1.0 - v, u],
+                other => panic!("{other}"),
+            };
+            assert_eq!([at(0.0, 0.0), at(1.0, 0.0), at(0.0, 1.0), at(1.0, 1.0)], crate::rotate::turned(angle));
+        }
+    }
 }
