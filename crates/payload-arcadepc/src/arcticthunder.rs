@@ -9,7 +9,7 @@
 //!   of two pointers: the I/O block, the control block) and from then on reads and writes
 //!   wincsm's memory (`ReadProcessMemory` / `WriteProcessMemory`). The payload is wincsm: both
 //!   blocks are its own memory, goose's search answers a handle of the game's own process and
-//!   the registry value is written at start.
+//!   its reads of the registry value are answered (`hook_ioblock`; written at start too).
 //! - **I/O block.** +8: the 0x330 bytes goose copies (`0x1000bbd0`) when the control block's
 //!   flag (+0) is 0, then sets it to 1: the switch words (+0 / +2 the players' switches, +4 / +6
 //!   the coin and operator switches, active low), each switch's press and release counts (+0x10c
@@ -597,8 +597,72 @@ fn publish_blocks() -> bool {
     }
 }
 
+/// The registry key goose reads the blocks' address from.
+const IOBLOCK_KEY: &str = "software\\midway games\\wincsm\\ioblock";
+/// The handle answered for it ([`open_key`]): no real registry key has this value.
+const IOBLOCK_HANDLE: usize = 0x5741_4C31;
+
+static ORIG_OPEN_KEY: AtomicUsize = AtomicUsize::new(0);
+static ORIG_QUERY_VALUE: AtomicUsize = AtomicUsize::new(0);
+
+fn is_ioblock(path: &[u8]) -> bool {
+    path.eq_ignore_ascii_case(IOBLOCK_KEY.as_bytes())
+}
+
+/// goose's and diag.exe's `RegOpenKeyExA`: the `IOBlock` key is the payload's. An address left in
+/// the registry by another program or an earlier run, read instead of this run's, gave a game that
+/// starts with every control dead and nothing in the log.
+unsafe extern "system" fn open_key(key: HKEY, sub: *const u8, options: u32, sam: u32, out: *mut HKEY) -> u32 {
+    if !sub.is_null() && !out.is_null() && is_ioblock(unsafe { std::ffi::CStr::from_ptr(sub.cast()) }.to_bytes()) {
+        unsafe { *out = IOBLOCK_HANDLE as HKEY };
+        return 0;
+    }
+    let f: unsafe extern "system" fn(HKEY, *const u8, u32, u32, *mut HKEY) -> u32 = unsafe { std::mem::transmute(ORIG_OPEN_KEY.load(Ordering::Relaxed)) };
+    unsafe { f(key, sub, options, sam, out) }
+}
+
+/// Their `RegQueryValueExA`: the `IOBlock` key's value, the address of this run's pointers.
+unsafe extern "system" fn query_value(key: HKEY, name: *const u8, reserved: *const u32, kind: *mut u32, data: *mut u8, size: *mut u32) -> u32 {
+    if key as usize != IOBLOCK_HANDLE {
+        let f: unsafe extern "system" fn(HKEY, *const u8, *const u32, *mut u32, *mut u8, *mut u32) -> u32 = unsafe { std::mem::transmute(ORIG_QUERY_VALUE.load(Ordering::Relaxed)) };
+        return unsafe { f(key, name, reserved, kind, data, size) };
+    }
+    let address = unsafe { &raw const BLOCKS.pointers } as u32;
+    unsafe {
+        if !kind.is_null() {
+            *kind = REG_DWORD;
+        }
+        if !size.is_null() {
+            let room = *size;
+            *size = 4;
+            if !data.is_null() {
+                if room < 4 {
+                    return 234; // ERROR_MORE_DATA
+                }
+                data.cast::<u32>().write_unaligned(address);
+            }
+        }
+    }
+    log!("arcticthunder: the I/O blocks' address given to the game ({address:#x})");
+    0
+}
+
+/// `module`'s (goose.dll, diag.exe) reads of the `IOBlock` key answered by the payload.
+fn hook_ioblock(module: usize) {
+    for (name, f, orig) in [("RegQueryValueExA", query_value as *const () as usize, &ORIG_QUERY_VALUE), ("RegOpenKeyExA", open_key as *const () as usize, &ORIG_OPEN_KEY)] {
+        match unsafe { wal_payload_common::iat::hook_module(module, "ADVAPI32.dll", name, f) } {
+            Some(o) => orig.store(o, Ordering::Relaxed),
+            None => {
+                // the query first: a key is only answered when its value is too
+                log!("arcticthunder: no {name} import, the I/O blocks' address through the registry");
+                return;
+            }
+        }
+    }
+}
+
 /// The blocks, the registry, the wincsm thread; `find_wincsm`: the process search to answer.
-fn serve(find_wincsm: usize, diag: bool) {
+fn serve(module: usize, find_wincsm: usize, diag: bool) {
     unsafe {
         let p = io().add(PRICING);
         std::ptr::copy_nonoverlapping(pricing().as_ptr(), p, 0x94);
@@ -606,6 +670,7 @@ fn serve(find_wincsm: usize, diag: bool) {
     if !publish_blocks() {
         log!("arcticthunder: the IOBlock registry value could not be written");
     }
+    hook_ioblock(module);
     // wincsm: this process (a real handle: -1 is none)
     let mut me: HANDLE = std::ptr::null_mut();
     unsafe { DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &mut me, 0, 0, DUPLICATE_SAME_ACCESS) };
@@ -730,7 +795,7 @@ fn init_diag() {
     if std::env::set_current_dir("C:\\Midway Games\\diagnostics").is_err() {
         log!("arcticthunder: no C:\\Midway Games\\diagnostics folder");
     }
-    serve(exe + DIAG_FIND_WINCSM, true);
+    serve(exe, exe + DIAG_FIND_WINCSM, true);
 }
 
 fn init_game() {
@@ -810,7 +875,7 @@ fn init_game() {
         Some(false) => put_env(c"COIN_FREE_ONLY=0"),
         None => {}
     }
-    serve(goose + GOOSE_FIND_WINCSM, false);
+    serve(goose, goose + GOOSE_FIND_WINCSM, false);
 }
 
 #[cfg(test)]
@@ -825,6 +890,12 @@ mod tests {
         assert_eq!(throttle(0, false), 0);
         assert_eq!(throttle(32767, false), 1020);
         assert_eq!(throttle(0, true), 1020);
+    }
+
+    #[test]
+    fn ioblock_key() {
+        assert!(is_ioblock(b"Software\\Midway Games\\WinCSM\\IOBlock"));
+        assert!(!is_ioblock(b"Software\\Midway Games\\WinCSM\\Games"));
     }
 
     #[test]
