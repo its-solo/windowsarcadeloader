@@ -1,4 +1,13 @@
-
+# Monster Eye 5D: the unknown bytes of objects a partial decode knows but for a block or two
+# (MonsterEyeRebuild FilledObjects(), before RecoveredObjects() leaves the partly known ones out).
+# file	path id	offset	bytes	why
+sharedassets37.assets	99	96	0000803f000000000000000000000000	water03's renderer: normal direction, sort mode, no mesh, as in its twins (sharedassets84, 86)
+sharedassets37.assets	101	0	000000003e000000010000ff0000803f	fly_b_P's renderer: its game object 62, on, no lightmap
+sharedassets37.assets	102	24	0000000001000000040000001b000000	Ef_Poison_01a's renderer: one material, which one unknown; Ef_water_03_re (24:27) for the twins' water splash
+sharedassets37.assets	103	0	0000000042000000010000ff0000803f	spark06's renderer: its game object 66, on, no lightmap
+sharedassets37.assets	103	80	00000000cdcccc3d0000000000000000	spark06's renderer: velocity scale 0.1, as in its twins (sharedassets32, 33, 80)
+sharedassets37.assets	106	0	0000000044000000	RealTimeEffect of Ef_Die_FlyFish_L: its game object 68
+sharedassets37.assets	107	16	0202000000000000	RealTimeEffect (sharedassets0:514) of offset_anim, the one 24-byte script beside an Animation in every other broken model
 sharedassets24.assets	114	0	040000000400000000000000e2000000c6000000000000005e010000c7000000000000009c0100007200000000000000db010000110000001700000045665f4469655f466163746f72795f426f785f426c756500000001	Ef_Die_Factory_Box_Blue: its components (each names its owner), layer, name
 sharedassets24.assets	115	0	030000000400000000000000e3000000c6000000000000005f010000c7000000000000009d0100001100000010000000	Example_Firework: its components (each names its owner), layer, name
 sharedassets24.assets	116	8	00000000e4000000c60000000000000060010000c7000000000000009e0100007200000000000000dd010000110000001900000045665f4469655f466163746f72795f426f785f59656c6c6f77000000	Ef_Die_Factory_Box_Yellow: its components (each names its owner), layer, name
