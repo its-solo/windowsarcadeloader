@@ -2769,7 +2769,12 @@ menu) starts `LLA\Binaries\Win64\DomeShooterGame-Win64-Shipping.exe`; they share
   (hidden, or shown without activation: the test menu pages were never built, a crash at
   0x48210 on the test switch). The test switch counts only with the operator panel bit
   (byte 0, 0x01) on: that bit stays on 1 s after the switch goes off, else the launcher never
-  saw it off and stayed in the menu.
+  saw it off and stayed in the menu. On native Windows the game froze when the menu took the
+  focus: the letterbox (a child window of the render thread's) made that thread share the main
+  thread's input queue, and the main thread waited in `PeekMessage` for the render thread, idle
+  until the next frame. A letterbox presented from another thread than its parent's now has a
+  thread of its own that reads its messages (`screenshot.rs`, `pumped_window`). Time Crisis 5's
+  test menu, which never closed there, had the same cause.
 - **Not done.** Gun outputs (recoil), Banapass cards.
 
 #### Time Crisis 5

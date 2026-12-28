@@ -2415,13 +2415,17 @@ fn letterbox_window(parent: P) -> P {
 /// for a swap chain of the payload's over the game's picture: the letterbox, the D3D11 shader chain.
 pub(crate) fn child_window(slot: &AtomicUsize, parent: P, name: &str) -> P {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetParent, MSG, PM_REMOVE, PeekMessageW, RegisterClassW, WNDCLASSW,
-        WS_CHILD, WS_CLIPSIBLINGS, WS_DISABLED,
+        CreateWindowExW, DestroyWindow, DispatchMessageW, GetParent, GetWindowThreadProcessId, MSG, PM_REMOVE, PeekMessageW, PostMessageW,
+        RegisterClassW, WM_CLOSE, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_DISABLED,
     };
     let mut hwnd = slot.load(Ordering::Relaxed) as P;
     if !hwnd.is_null() && unsafe { GetParent(hwnd) } != parent {
         // a new game window (its swap chain, on the old letterbox window, is then recreated)
-        unsafe { DestroyWindow(hwnd) };
+        if pumped_child(hwnd) {
+            unsafe { PostMessageW(hwnd, WM_CLOSE, 0, 0) };
+        } else {
+            unsafe { DestroyWindow(hwnd) };
+        }
         hwnd = std::ptr::null_mut();
     }
     if hwnd.is_null() {
@@ -2429,7 +2433,7 @@ pub(crate) fn child_window(slot: &AtomicUsize, parent: P, name: &str) -> P {
         let instance = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()) };
         let wc = WNDCLASSW {
             style: 0,
-            lpfnWndProc: Some(DefWindowProcW),
+            lpfnWndProc: Some(child_proc),
             cbClsExtra: 0,
             cbWndExtra: 0,
             hInstance: instance,
@@ -2444,9 +2448,18 @@ pub(crate) fn child_window(slot: &AtomicUsize, parent: P, name: &str) -> P {
         // another thread (Unity 3.5's render thread presents, its main thread owns the window
         // and waits for that frame: Happy Water Sprite II) would never answer it.
         let style = WS_CHILD | WS_CLIPSIBLINGS | WS_DISABLED;
-        hwnd = unsafe { CreateWindowExW(windows_sys::Win32::UI::WindowsAndMessaging::WS_EX_NOPARENTNOTIFY, class.as_ptr(), class.as_ptr(), style, 0, 0, 1, 1, parent, std::ptr::null_mut(), instance, std::ptr::null()) };
-        log!("{name}: window {hwnd:?}");
+        let (parent, instance) = (parent as usize, instance as usize);
+        let create = move || unsafe {
+            CreateWindowExW(windows_sys::Win32::UI::WindowsAndMessaging::WS_EX_NOPARENTNOTIFY, class.as_ptr(), class.as_ptr(), style, 0, 0, 1, 1, parent as P, std::ptr::null_mut(), instance as P, std::ptr::null())
+        };
+        let own_thread = !crate::registry::under_wine()
+            && unsafe { GetWindowThreadProcessId(parent as P, std::ptr::null_mut()) } != unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
+        hwnd = if own_thread { pumped_window(create) } else { create() };
+        log!("{name}: window {hwnd:?}{}", if own_thread { " (its own thread)" } else { "" });
         slot.store(hwnd as usize, Ordering::Relaxed);
+    }
+    if pumped_child(hwnd) {
+        return hwnd;
     }
     // it belongs to the game's render thread, which may have no message loop
     let mut msg: MSG = unsafe { std::mem::zeroed() };
@@ -2454,6 +2467,53 @@ pub(crate) fn child_window(slot: &AtomicUsize, parent: P, name: &str) -> P {
         unsafe { DispatchMessageW(&msg) };
     }
     hwnd
+}
+
+/// Whether `hwnd` was made by [`pumped_window`].
+fn pumped_child(hwnd: P) -> bool {
+    !hwnd.is_null() && PUMPED.lock().unwrap().contains(&(hwnd as usize))
+}
+
+/// The live windows of [`pumped_window`].
+static PUMPED: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+/// The window `create` makes, on a thread of its own that reads its messages until it is
+/// destroyed. Native Windows, a game presenting from another thread than its window's: a child
+/// window makes both threads share one input queue, where one that took an input message holds
+/// the other's `PeekMessage` until it asks for its next one. The render thread asked only when it
+/// presented, a frame the blocked main thread never sent (Lost Land Adventure froze when its
+/// test menu took the focus).
+fn pumped_window(create: impl FnOnce() -> P + Send + 'static) -> P {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, MSG};
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let hwnd = create();
+        if !hwnd.is_null() {
+            PUMPED.lock().unwrap().push(hwnd as usize);
+        }
+        let _ = tx.send(hwnd as usize);
+        if hwnd.is_null() {
+            return;
+        }
+        let mut msg: MSG = unsafe { std::mem::zeroed() };
+        while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) } > 0 {
+            unsafe { DispatchMessageW(&msg) };
+        }
+    });
+    rx.recv().unwrap_or(0) as P
+}
+
+/// [`child_window`]'s procedure: the end of a [`pumped_window`] ends its thread.
+unsafe extern "system" fn child_proc(hwnd: P, msg: u32, w: usize, l: isize) -> isize {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, PostQuitMessage, WM_NCDESTROY};
+    if msg == WM_NCDESTROY {
+        let mut pumped = PUMPED.lock().unwrap();
+        if let Some(i) = pumped.iter().position(|h| *h == hwnd as usize) {
+            pumped.swap_remove(i);
+            unsafe { PostQuitMessage(0) };
+        }
+    }
+    unsafe { DefWindowProcW(hwnd, msg, w, l) }
 }
 
 /// Keeps the letterbox window shown over the whole client area of its parent (`w`x`h`).
