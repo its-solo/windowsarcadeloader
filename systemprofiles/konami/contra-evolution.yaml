@@ -17,6 +17,11 @@ env:
   # the fake DirectInput: its system keyboard is pressed from the virtual sticks, the real
   # keyboard never reaches the game
   WAL_DINPUT_DISABLE: "1"
+  # a 4:3 picture the game itself stretches over its 1920x1080 back buffer: shown at 4:3, black
+  # sides (issue #80). The game goes fullscreen after its first frames, where Direct3D refuses
+  # the letterbox's swap chain: kept a borderless window over the screen, on Linux too
+  WAL_D3D9_ASPECT: "4:3"
+  WAL_D3D_BORDERLESS: "1"
 
 controls:
   up: Up

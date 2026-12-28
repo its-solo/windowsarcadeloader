@@ -4607,6 +4607,10 @@ never calls them. The cabinet reaches it in other ways, answered in `contra.rs`:
   function (code page 936).
 - The USB HID I/O board fallback (VID 055c PID b3ab, SetupDi + HidD) finds no device: unused.
 - The dump's `d3d9.dll` (DXVK) is hidden; `d3dx9_42` is a winetrick.
+- **Aspect.** The picture is a 4:3 one the game stretches over its 1920x1080 back buffer:
+  `WAL_D3D9_ASPECT: "4:3"`. The game resets its device to fullscreen after its first frames, where
+  DXVK refuses an additional swap chain (0x8876086c): `WAL_D3D_BORDERLESS` on Linux too, else the
+  letterbox fails and the picture stays stretched.
 
 #### Road Fighters 3D
 
