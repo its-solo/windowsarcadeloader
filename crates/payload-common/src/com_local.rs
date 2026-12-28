@@ -728,8 +728,14 @@ unsafe extern "system" fn co_create_instance(clsid: *const GUID, outer: P, ctx: 
     }
     if hr == REGDB_E_CLASSNOTREG && !clsid.is_null() && !out.is_null() {
         if let Some(local) = unsafe { create_local(false, clsid, outer, iid, out) } {
+            if local >= 0 {
+                unsafe { crate::xaudio2::created(iid, *out) };
+            }
             return local;
         }
+    }
+    if hr >= 0 && !out.is_null() {
+        unsafe { crate::xaudio2::created(iid, *out) };
     }
     hr
 }

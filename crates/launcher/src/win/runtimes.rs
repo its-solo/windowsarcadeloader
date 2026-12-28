@@ -684,7 +684,12 @@ fn installed(verb: &str, pe64: bool) -> bool {
         "vcrun2005" => sxs("policy.8.0.microsoft.vc80.crt"),
         "vcrun2008" => sxs("policy.9.0.microsoft.vc90.crt"),
         "vcrun2015" | "vcrun2017" | "vcrun2019" | "vcrun2022" => has("vcruntime140.dll") && has("msvcp140.dll"),
-        "physx" => has("PhysXLoader.dll"),
+        // the current installers keep it in PhysX's own folder, on the PATH (not in System32)
+        "physx" => {
+            let common = std::env::var_os("ProgramFiles(x86)").map(|p| PathBuf::from(p).join("NVIDIA Corporation\\PhysX\\Common"));
+            let dll = if pe64 { "PhysXLoader64.dll" } else { "PhysXLoader.dll" };
+            has("PhysXLoader.dll") || common.is_some_and(|c| c.join(dll).is_file())
+        }
         "openal" => has("OpenAL32.dll"),
         "vcrun6" => has("mfc42.dll"),
         _ => false,

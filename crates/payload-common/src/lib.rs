@@ -109,6 +109,8 @@ pub mod jpfont;
 pub mod stdio;
 #[cfg(windows)]
 pub mod com_local;
+#[cfg(windows)]
+pub mod xaudio2;
 pub mod dsound_speakers;
 pub mod dsound_capture;
 pub mod peek;

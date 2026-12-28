@@ -57,6 +57,12 @@ fn max_reports() -> u32 {
 static AV_REPORTS: AtomicU32 = AtomicU32::new(0);
 static CPP_REPORTS: AtomicU32 = AtomicU32::new(0);
 static ILL_REPORTS: AtomicU32 = AtomicU32::new(0);
+/// Breakpoints reported: a game's own failed check (`DebugBreak`) ends it with 0x80000003 and
+/// nothing else in the log. Protectors raise some on purpose: the first ones only.
+static BREAK_REPORTS: AtomicU32 = AtomicU32::new(0);
+const EXCEPTION_BREAKPOINT: i32 = 0x8000_0003_u32 as i32;
+/// Native Windows (set by [`init`]): breakpoints are reported there only.
+static NATIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 const EXCEPTION_ILLEGAL_INSTRUCTION: i32 = 0xC000001Du32 as i32;
 
 /// `WAL_CRASH_DUMP=<file>`: the executable's image (`SizeOfImage` from its base, the unreadable
@@ -84,6 +90,7 @@ fn dump_image() {
 pub fn init() {
     unsafe { AddVectoredExceptionHandler(1, Some(handler)) };
     let wine = crate::registry::under_wine();
+    NATIVE.store(!wine, Ordering::Relaxed);
     if !wine {
         unsafe { AddVectoredExceptionHandler(1, Some(thread_name_handler)) };
     }
@@ -325,6 +332,13 @@ unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i32 {
         return EXCEPTION_CONTINUE_SEARCH;
     } else if code == EXCEPTION_MSVC_CPP {
         &CPP_REPORTS
+    } else if code == EXCEPTION_BREAKPOINT && NATIVE.load(Ordering::Relaxed) && !all_exceptions() {
+        if BREAK_REPORTS.fetch_add(1, Ordering::Relaxed) < 2 {
+            let addr = record.ExceptionAddress as usize;
+            log!("crash: breakpoint at {addr:#x} ({}): a check of the game's failed, if it ends here", symbolize(addr).unwrap_or_default());
+            log_context(info, false);
+        }
+        return EXCEPTION_CONTINUE_SEARCH;
     } else if code as u32 == 0x4001_0006 && all_exceptions() {
         debug_string(record);
         return EXCEPTION_CONTINUE_SEARCH;
