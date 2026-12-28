@@ -871,9 +871,10 @@ unsafe extern "system" fn create_device_ex(d3d: P, adapter: u32, kind: u32, wind
 unsafe fn create_device_ex_done(hr: HRESULT, window: P, flags: u32, params: P, out: *mut P) -> HRESULT {
     if hr >= 0 && !out.is_null() && !unsafe { *out }.is_null() {
         unsafe {
-            remember_window(params, window);
-            show_device_window();
-            cover_borderless(DEVICE_WINDOW.load(Ordering::Relaxed) as P);
+            if remember_window(params, window) {
+                show_device_window();
+                cover_borderless(DEVICE_WINDOW.load(Ordering::Relaxed) as P);
+            }
             wrap_device(*out);
             patch(*out, DEV_PRESENT_EX, present_ex as *const () as usize, &ORIG_PRESENT_EX);
             patch(*out, DEV_RESET_EX, reset_ex as *const () as usize, &ORIG_RESET_EX);
@@ -1731,9 +1732,10 @@ unsafe extern "system" fn create_device(d3d: P, adapter: u32, kind: u32, window:
         }
     }
     if hr >= 0 && !out.is_null() && !unsafe { *out }.is_null() {
-        unsafe { remember_window(params, window) };
-        unsafe { show_device_window() };
-        cover_borderless(DEVICE_WINDOW.load(Ordering::Relaxed) as P);
+        if unsafe { remember_window(params, window) } {
+            unsafe { show_device_window() };
+            cover_borderless(DEVICE_WINDOW.load(Ordering::Relaxed) as P);
+        }
         unsafe { log_device("d3d9", params, D3D9_WINDOWED, window) };
         unsafe { wrap_device(*out) };
         if borderless() {
@@ -2116,9 +2118,35 @@ mod device_window_tests {
 }
 
 /// Device window of D3DPRESENT_PARAMETERS (hDeviceWindow, dword 7), else the focus window.
-unsafe fn remember_window(params: P, focus: P) {
+/// False, the game's window kept, for a helper's device on the desktop's window: After Dark's
+/// video renderer makes 8x8 ones between the game's device and its first `Present`; the desktop
+/// was then placed over the screen instead of the game's window, a 1920x1080 picture in the
+/// corner of a 4K screen (native Windows, [`cover_borderless`]).
+unsafe fn remember_window(params: P, focus: P) -> bool {
     let device_window = if params.is_null() { 0 } else { (unsafe { *(params as *const usize).byte_add(D3D9_HWND * 4) }) as usize };
-    DEVICE_WINDOW.store(if device_window != 0 { device_window } else { focus as usize }, Ordering::Relaxed);
+    let window = if device_window != 0 { device_window } else { focus as usize };
+    let desktop = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetDesktopWindow() } as usize;
+    if helper_window(window, desktop, DEVICE_WINDOW.load(Ordering::Relaxed)) {
+        return false;
+    }
+    DEVICE_WINDOW.store(window, Ordering::Relaxed);
+    true
+}
+
+/// Whether a new device's window is the desktop's, the game's window (`known`) known already.
+fn helper_window(window: usize, desktop: usize, known: usize) -> bool {
+    window == desktop && known != 0 && known != desktop
+}
+
+#[cfg(test)]
+mod helper_window_tests {
+    #[test]
+    fn a_device_on_the_desktop_keeps_the_games_window() {
+        assert!(super::helper_window(0x1000c, 0x1000c, 0x505ca));
+        assert!(!super::helper_window(0x1000c, 0x1000c, 0)); // the game's own first device
+        assert!(!super::helper_window(0x505ca, 0x1000c, 0));
+        assert!(!super::helper_window(0x707aa, 0x1000c, 0x505ca)); // another window of the game
+    }
 }
 
 /// `WAL_D3D9_ASPECT` (`<w>:<h>`), unless `WAL_KEEP_ASPECT_RATIO=0`: the aspect windowed

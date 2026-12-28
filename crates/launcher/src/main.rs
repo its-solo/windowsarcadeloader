@@ -1107,7 +1107,7 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
     // borderless one over the screen, as on native Windows (`win/host.rs`)
     // (a bezel over the picture: the same, but where the window has its size already: the
     // Sinden frame's, the profile's, gamescope's)
-    if !cfg!(windows) && (config::shader_on(&profile.env) || (bezel_over && border.is_none() && !profile.gamescope.enabled && !profile.env.contains_key("WAL_WINDOW_SIZE"))) && !profile.env.contains_key("WAL_D3D_BORDERLESS") {
+    if !cfg!(windows) && (config::shader_on(&profile.env) || (bezel_over && border.is_none() && !profile.gamescope.enabled && !sized_window(&profile.env))) && !profile.env.contains_key("WAL_D3D_BORDERLESS") {
         wine.set_env("WAL_D3D_BORDERLESS", "1");
     }
     wine.set_env("WAL_SINDEN_BORDER", if border.is_some() { "1" } else { "0" });
@@ -1350,6 +1350,23 @@ fn gamescope_window(window: Option<&str>, gamescope: (u32, u32)) -> Option<(&'st
     }
     let g = gcd(size.0, size.1);
     Some(("aspect", format!("{}:{}", size.0 / g, size.1 / g)))
+}
+
+/// Whether the profile sizes the game's window (`WAL_WINDOW_SIZE`; `none`: the game's own size,
+/// kept on native Windows too).
+fn sized_window(env: &std::collections::BTreeMap<String, String>) -> bool {
+    env.get("WAL_WINDOW_SIZE").is_some_and(|v| v.trim() != "none")
+}
+
+#[cfg(test)]
+mod sized_window_tests {
+    #[test]
+    fn none_is_the_games_own_size() {
+        let env = |v: &str| [("WAL_WINDOW_SIZE".to_string(), v.to_string())].into();
+        assert!(super::sized_window(&env("screen")));
+        assert!(!super::sized_window(&env("none")));
+        assert!(!super::sized_window(&Default::default()));
+    }
 }
 
 #[cfg(test)]
