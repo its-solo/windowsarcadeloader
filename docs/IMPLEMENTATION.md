@@ -5749,6 +5749,9 @@ Water Sprite 2 logo) and `WaterSprite2.exe` (the save path follows the executabl
   `xbly`, a GUID, the board's ID and the serial; its MD5 starts at 0x67452201) is written by the
   payload at start; Unity 3.5's PlayerPrefs strings are REG_SZ. `ExitWindowsEx` ignored.
 - **Display.** 1920x1080 full screen (Direct3D 9); the game shows each gun's aim.
+- **Saves.** The game ends when it cannot replace `sys.dat` / `score.dat` (`output_log.txt`:
+  "Sharing violation"): v0.40's `mount.exe` on Windows refused it, after about 15 s, often with
+  an access violation in NVIDIA's driver as `d3d9.dll` was unloaded; not since db45a994.
 
 #### Mech Tornado / Fire Hero
 
@@ -7309,6 +7312,10 @@ instead the Shell ran unpatched, and its cleanup deleted the dump's `pvz` folder
   increments its coin meter (`u16` at `0x112131`, the main loop adds its increase to the
   credits). The trigger is start too: from the attract, in free play (`ShellData.ini`), the
   "SHOOT TO START" screen, whose button a shot presses.
+- **Sound volume.** The Shell takes the first winmm mixer's speakers line and its volume control
+  at start, and ends (a C++ exception, before its window) when a mixer call fails. On native
+  Windows an HDMI or S/PDIF output has no speakers line: its first line is taken, any other
+  mixer failure ignored (`pvz.rs`, `mixer`).
 - **The gun: the mouse.** The community `Game.ini`'s `UseMouseController=1` makes the game aim
   at `Input.mousePosition`, every shot `Fire1`. The payload posts the cursor (in the game's
   1080x1920 pixels, Unity's `GetCursorPos` answered) and the left button (a message and a raw

@@ -253,6 +253,39 @@ fn region(addr: usize) -> Option<String> {
     Some(format!("[allocation {base:#x}+{:#x}{}, protect {:#x}]", addr - base, if image { " MZ" } else { "" }, mbi.Protect))
 }
 
+/// Memory of a DLL the process unloaded (`ntdll`'s record of the last ones, native Windows): a
+/// call through a pointer kept into it.
+fn unloaded(addr: usize) -> Option<String> {
+    type TraceEx = unsafe extern "system" fn(*mut *const u32, *mut *const u32, *mut *const u8);
+    if !NATIVE.load(Ordering::Relaxed) {
+        return None;
+    }
+    let ntdll = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(windows_sys::w!("ntdll.dll")) };
+    let trace_ex = unsafe { windows_sys::Win32::System::LibraryLoader::GetProcAddress(ntdll, c"RtlGetUnloadEventTraceEx".as_ptr().cast()) }?;
+    let trace_ex: TraceEx = unsafe { std::mem::transmute(trace_ex) };
+    let (mut size, mut count, mut trace) = (std::ptr::null(), std::ptr::null(), std::ptr::null());
+    unsafe { trace_ex(&mut size, &mut count, &mut trace) };
+    if size.is_null() || count.is_null() || trace.is_null() {
+        return None;
+    }
+    // the array's address, in a variable of ntdll's
+    let (size, count, events) = unsafe { (*size as usize, *count as usize, (trace as *const usize).read_unaligned()) };
+    const PTR: usize = std::mem::size_of::<usize>();
+    // RTL_UNLOAD_EVENT_TRACE: BaseAddress, SizeOfImage, Sequence, TimeDateStamp, CheckSum, ImageName[32]
+    if size < 2 * PTR + 12 + 64 || count > 1024 || !readable(events, size * count) {
+        return None;
+    }
+    (0..count).map(|i| events + i * size).filter_map(|e| {
+        let (base, len) = unsafe { ((e as *const usize).read_unaligned(), ((e + PTR) as *const usize).read_unaligned()) };
+        let sequence = unsafe { ((e + 2 * PTR) as *const u32).read_unaligned() };
+        if base == 0 || !(base..base.saturating_add(len)).contains(&addr) {
+            return None;
+        }
+        let name: Vec<u16> = (0..32).map(|c| unsafe { ((e + 2 * PTR + 12 + 2 * c) as *const u16).read_unaligned() }).take_while(|&c| c != 0).collect();
+        Some((sequence, format!("[unloaded] {}+{:#x}", String::from_utf16_lossy(&name), addr - base)))
+    }).max().map(|(_, text)| text)
+}
+
 /// Code outside every module in a Mono game: the JIT-compiled managed method holding it.
 fn mono_symbol(addr: usize) -> Option<String> {
     use std::ffi::{c_char, c_void, CStr};
@@ -474,7 +507,7 @@ fn log_access_violation(record: &windows_sys::Win32::System::Diagnostics::Debug:
     log!(
         "crash: access violation ({} {target:#x}) at {addr:#x} {}",
         if op == 1 { "writing" } else { "reading" },
-        symbolize(addr).or_else(|| region(addr)).unwrap_or_default()
+        symbolize(addr).or_else(|| unloaded(addr)).or_else(|| region(addr)).unwrap_or_default()
     );
     // write overrun: show what was being written just below the faulting address
     if op == 1 && target > 0x10000 && readable(target - 160, 160) {
