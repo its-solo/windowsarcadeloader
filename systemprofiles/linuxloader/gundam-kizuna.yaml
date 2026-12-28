@@ -8,7 +8,8 @@ name: "Mobile Suit Gundam: Bonds of the Battlefield"
 linuxloader:
   # its lib/ (OpenSSL 0.9.8, libcrypt 2.7) before the system's: Batocera's /lib32/extralibs has an older
   # libcrypto.so.0.9.8 (no CRYPTO_memcmp, EVP_idea_cbc for its libssl)
-  library_path_first: ["{game}/lib"]
+  # (then the Linux loader's own copies, for a dump without them)
+  library_path_first: ["{game}/lib", "{loader}/ll-deps/fallback"]
   ini:
     Display:
       # its own shape kept (black bars on a wide screen)
