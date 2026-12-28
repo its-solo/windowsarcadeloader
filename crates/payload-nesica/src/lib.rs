@@ -26,6 +26,9 @@
 //! Love Live! School Idol Festival ~after school ACTIVITY~ Next Stage (`WAL_NESICA_GAME=lovelive`,
 //! 64-bit, loaded at its executable's entry point): `lovelive.rs`.
 //!
+//! Densha de GO!! (Type X4, `WAL_NESICA_GAME=densha`, 64-bit, Unreal) loads its I/O board DLL:
+//! this DLL is it (`densha.rs`).
+//!
 //! Puzzle & Dragons Battle Tournament (`WAL_NESICA_GAME=puzzledragons`): `puzzledragons.rs`.
 //!
 //! BlazBlue Continuum Shift II (`WAL_NESICA_GAME=bbcs2`): free play (`bbcs2.rs`).
@@ -38,6 +41,9 @@
 #[cfg(target_pointer_width = "32")]
 mod bbcs2;
 mod crypttrace;
+// 64-bit only (Densha de GO!!)
+#[cfg(target_pointer_width = "64")]
+mod densha;
 mod drive;
 mod fastio;
 // 64-bit only (Hoshi to Tsubasa no Paradox)
@@ -108,6 +114,10 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         return 1;
     }
     if reason == DLL_PROCESS_ATTACH {
+        #[cfg(target_pointer_width = "64")]
+        if densha::detected() {
+            densha::desktop_size();
+        }
         // before the start: it reads the folder redirects
         #[cfg(target_pointer_width = "64")]
         if sfv::detected(module) {
@@ -157,6 +167,10 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if gunslinger::detected() {
             gunslinger::init();
+        }
+        #[cfg(target_pointer_width = "64")]
+        if densha::detected() {
+            densha::init();
         }
         if lovelive::detected() {
             lovelive::init();

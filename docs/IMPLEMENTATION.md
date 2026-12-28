@@ -1407,6 +1407,60 @@ DECIDE, CANCEL, SELECT, ENTER), free play, guest play into a song, NESiCA play: 
 registration, a credit of two songs (results, total result, exit, the player saved: level, exp,
 lives, history) and the returning card (`userdata.get`, no registration).
 
+#### Densha de GO!! (Type X4, 64-bit Unreal Engine 4)
+
+Profile `nesica/densha-de-go`, `WAL_NESICA_GAME=densha` (`densha.rs`), `payload_loader: true`.
+
+* **I/O**: the game loads `dll\ArrowheadUSBIO.dll` itself: `LoadLibraryW` and `GetProcAddress` are
+  hooked and its functions are the payload's (switches, coin counter, the card reader). The
+  master controller's 15 positions are a 4-bit Gray code. `ArrowheadUSBIOGetStatus` answers as the
+  board's own library: 0x100 while it connects, then 0x200, running. The game connects the lever's
+  and the buttons' events when the status changes to 0x200 (`MyGameInstance`, `BindMarshallingEvents`),
+  and only with `UseKeyboardDevice=False`: the dump's `True` takes them from a PC keyboard. Without
+  both, the menus (read by polling) work, but the train never leaves the station and the test mode
+  does not open.
+* **Lever**: up / down (or the right stick) step it, repeating while held. The triggers are two
+  sprung pedals (R2: P1-P5, L2: B1-B8), neutral once let go. The grip button is held by itself with any
+  power (the game leaves a station only with it held while the lever is pulled). `WAL_DENSHA_LEVER_AXIS=zuiki` reads
+  a ZUIKI MasCon's own notches (should work, from its published values, but untested: we do not have one; reports welcome), `ry` / `-ry` share an axis evenly.
+* **Saves**: the dump's `SaveGamePath="C:\DDGo\\"` has a single backslash, and Unreal reads `\DD` as
+  a character's code (0xDD, `Ý`): the game saved in `C:ÝGo`, a folder of its current directory. It
+  reads a copy of `DefaultGame.ini` (made in `WindowsLoader`, given through the file redirect) with
+  that backslash doubled and `UseKeyboardDevice` off, and saves in `C:\DDGo`, which `c_folders` puts in `WindowsLoader/DDGo`
+  with the other saves. The dump's file is not changed.
+* **Free play** (`WAL_FREEPLAY`, on by default): the game's own setting, `IsFreeplay` of
+  `HardSaveGame` (a `BoolProperty` the file leaves out while off), written before the game loads it
+  into `HardData.sav` and `HardData_backup.sav`; without a save yet, one is made with that setting
+  only.
+* **Screens**: the game draws one picture, 3840x2160 by default (left, front, right views and the
+  touch panel). Its desktop has that size (`WAL_DESKTOP_SIZE`, `desktop.rs`, set by
+  `densha::desktop_size`, which turns off native Windows' own window sizing, `WAL_WINDOW_SIZE`) and its window covers the real screen whatever its size and shape; the
+  present hook composes the screens in its back buffer (`subwindow_d3d11::init_screens`), their
+  proportions kept unless `WAL_KEEP_ASPECT_RATIO=0`. `WAL_DENSHA_SCREENS`: `cockpit`, `arcade` (the
+  cabinet's proportions, after DDGUltrawide, MIT), `panorama`, `quad`. The game is told Windows'
+  display scaling is 100% (`GetDpiForMonitor`, `GetDeviceCaps`): at 150% it drew its screens 1.5
+  times too large. The user's own scaling is not touched.
+* **Resolution** (`WAL_DENSHA_RESOLUTION`: one screen's size, "" the dump's 1920x1080): a copy of
+  `DefaultGameUserSettings.ini` with the picture twice as wide and high, its desktop the same.
+* **Outputs** (`WAL_OUTPUTS`): the board's three bytes of lamps (lamp 13: the coin lockout),
+  `CabinLight1` / `CabinLight2` and the card reader's `P1_LmpCard_R` / `_G` / `_B`, named with the
+  game's LED test. The seat's vibration does not go through the board.
+* **Touch panel**: the mouse (its messages' points mapped to the panel's place in the picture,
+  `input_filter::keep_clicks`), or a PS4 / PS5 pad's touchpad (`input.touch`; pressed: a click).
+* **Exit**: Esc only (`exit_combo: []`): Share and Options are coin and Enter.
+* **NOTICE: do not enable NESiCA online**: there is no Taito server and the loader emulates none
+  for this game. NESiCA is not available. The dump ships `DisableNESYS=True`; with it off the game reads the
+  card and talks to the NESYS emulation, but it asks its server for the player and mission data
+  (card updates of JSON requests), which nothing answers: the mission list stays empty.
+* **Test mode**: the test switch, from the attract screens. SELECT and ENTER move and confirm, or the
+  touch panel; its I/O test shows the lever, the grip, the pedals and the switches.
+* **Reprint** (`復刻版`, the first screen's green button): a program of its own (`DGOREPR\DgoRepr.exe`,
+  started by Taito's launcher `game.exe`), not supported.
+* Tested on Linux (headless, 2026-12-28): a mission driven (power, over-speed alert, brakes) from the
+  pad's triggers alone, the test mode, the four layouts with their touch panel (16:9, 16:10,
+  5:4, 21:9). On Windows 11 (2026-12-28, 1920x1200 at 150%): touch panel, a mission driven (power,
+  brakes), free play, saves, test mode.
+  Untried: the touchpad with a finger.
 ### 6.2b NESiCAxLive 2 (system `nesica2`, `crates/payload-nesica/src/nxl2.rs`)
 
 NESiCAxLive 2 games (Million Arthur Arcana Blood) import `NxL2Core.dll` instead of the FastIO
@@ -13437,6 +13491,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `puzzle-and-dragons-battle-tournament` | Puzzle & Dragons Battle Tournament | nesica | works (user: 100%); headless (2026-11-23): NESiCA play (registration, saves, returning card), story battles, gacha, free play, test menu; user: free play, red dot | Type X3 touch puzzle game (§6.2): Windows touches (`wmtouch.rs`: digitizer, WM_TOUCH from the mouse / gun / touchpad), SELECT on FastIO 0x08, coin counters, Type X3 reader, free play byte of the play settings kept on; NESYS HTTPS requests (0x26 / 0x27) to its title server (`puzzledragons_server.rs`), NESiCA registration and JSON card saves, Alive.txt answer |
 | `gunslinger-stratos-2` | Gunslinger Stratos 2 | nesica | user 100% (2026-11-17), G devices, two lightguns, free play, intro and attract movies; NESiCA play unavailable (no game server) | Type X3 64-bit twin-gun game (§6.2): x86_64 iDmacDrv64.dll, the two 2D sensor boards on COM1/COM3 (aim, triggers), levers and buttons on FastIO, two lightguns, reader bus reset fix, time mode kept off for free play, movies through GE quartz/msrle32 fixes (0123-0125) |
 | `gunslinger-stratos-3` | Gunslinger Stratos 3 | nesica | works (headless tests: first boot G device setup, test menu, attract with its movies, free play, guest play into a mission); NESiCA play and voice chat unavailable (no game servers) | Gunslinger Stratos 2's cabinet (§6.2): the same G devices and FastIO, the headset amplifier on COM4 emulated, the sound engine's "スピーカー" device name match patched (sound device error 10000008), the voice chat HUD skipped (no server: red box), free play in its settings object (+0x100) |
+| `densha-de-go` | Densha de GO!! | nesica | works (user 2026-12-27, PS4 pad: coin, menus, driving), free play, resolution and screen layout choice, test mode (the reprint, 復刻版, is not supported); **notice: do not enable NESiCA online**, there is no Taito server (the mission list stays empty); a ZUIKI MasCon should work but is untested (we have none) | Type X4 Unreal Engine 4 train simulator (§6.2): the cabinet's I/O board library emulated, four screens composed on one monitor, triggers or a ZUIKI MasCon as the master controller, touchpad as the touch panel |
 | `love-live-school-idol-festival-after-school-activity-next-stage` | Love Live! School Idol Festival ~after school ACTIVITY~ Next Stage | nesica | works (headless tests: test menu and I/O tests, free play, guest play, NESiCA play with the payload's title server: registration, a credit of two songs saved, returning card) | the WinUSB I/O board (buttons, coins, NESiCA reader), the watchdog on COM2, free play in its settings block, the title server (LLServer port: RSA basicinfo with the game's key replaced, AES /game), NESYS card select 16-byte id (§6.2) |
 | `mario-and-sonic-at-tokyo-2020-olympic-games` | Mario & Sonic at the Tokyo 2020 Olympic Games | alls | user 100% (2026-11-08) | the first ALLS game with its own amdaemon (§6.3l): SystemProperty registry, keychip ioctls, IO4 board, LED board 15093 COM1, sysfile.dat DIP switches and free play, ALL.Net answers, Japan clock, amRtc sync patch, portrait 1080x1920 with the dump's bezel |
 | `house-of-the-dead-scarlet-dawn` | The House of the Dead: Scarlet Dawn | alls | user 100% (2026-11-08), 2 guns | UE 4.18 with its 2018 amdaemon (§6.3l, `WAL_ALLS_BOARD=hotd`): generated ICF (platform ACA1), gun sensor board COM1 (aim, triggers, reload off screen), graphics options in Engine.ini (render scale, FSR), gore restoration rebuilt as a patch pak (`WAL_HOTD_GORE`), 16:9 desktop stretched on 4:3 screens |
