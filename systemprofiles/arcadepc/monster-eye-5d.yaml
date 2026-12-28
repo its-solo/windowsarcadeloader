@@ -58,8 +58,8 @@ controls:
   lx: Gun aim (x)
   ly: Gun aim (y)
   b1: Trigger
-  b2: Action button
-  start: Action button
+  b2: Action button (player 2 joins with start only)
+  start: Start, action button
   coin: Coin
   test: Test
   service: Service

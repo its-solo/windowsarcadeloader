@@ -6,7 +6,7 @@
 //! the bottom (blue for player 1, pink for player 2) over the EP gauge (a segment per 100 EP, the
 //! weapon's special shots), and the stage select: its title, `Shoot to select`, the countdown and
 //! a card per stage (Ocean Park 1-2, Forest Train 3, Chinatown 1-1, Central Station 4-1, the
-//! sealed letter of the last stage 5), dimmed when it cannot be chosen. A shot on a card enters
+//! sealed letter of the last stage 5; `monstereye_select.rs`), dimmed when it cannot be chosen. A shot on a card enters
 //! its stage (`UISelectStageLogic.Enter`), as the cabinet's buttons did.
 //!
 //! The game's values are read on Unity's main thread (each `AcquireCoinStates`, at most every
@@ -48,6 +48,10 @@ use ab_glyph::{Font, FontArc, PxScale, ScaleFont};
 use wal_payload_common::d3d9_quads::{Image, draw_over, lost, quad, release, state_block, texture, update_texture};
 use wal_payload_common::{crosshair, gun, log, screenshot};
 
+#[path = "monstereye_select.rs"]
+mod select_screen;
+use select_screen::{CARDS, card_at};
+
 type P = *mut c_void;
 
 /// `GameStage`.
@@ -82,6 +86,8 @@ struct Select {
     played: Vec<i32>,
     /// The countdown.
     time: i32,
+    /// The players in the game.
+    joined: [bool; 2],
     /// The card under each player's gun.
     hover: [Option<usize>; 2],
 }
@@ -177,27 +183,6 @@ static RESULT: AtomicBool = AtomicBool::new(false);
 /// pictures (tools/monster-eye's MonsterEyeHurt.cs), which the game draws itself.
 static HURT_FLASH: AtomicBool = AtomicBool::new(false);
 
-/// A stage's card on the select screen (1920x1080 design, centred on the picture).
-struct Card {
-    stage: i32,
-    name: &'static str,
-    /// The stage's boss, on its stamp once cleared.
-    boss: &'static str,
-    label: &'static str,
-    rect: [f32; 4],
-    /// The picture's colours (top, bottom): no picture of the place survived.
-    tint: (u32, u32),
-}
-
-const CARDS: [Card; 5] = [
-    Card { stage: 2, name: "OCEAN PARK", boss: "MYCTOPHIDAE", label: "STAGE 1-2", rect: [110.0, 230.0, 680.0, 590.0], tint: (0xFF3AA8D8, 0xFF0B2E52) },
-    Card { stage: 4, name: "FOREST TRAIN", boss: "LUCANIDAE", label: "STAGE 3", rect: [710.0, 230.0, 1230.0, 570.0], tint: (0xFF7FA860, 0xFF1F2E16) },
-    Card { stage: 1, name: "CHINATOWN", boss: "SCORPION", label: "STAGE 1-1", rect: [390.0, 615.0, 910.0, 935.0], tint: (0xFFD0584A, 0xFF3E120E) },
-    Card { stage: 5, name: "CENTRAL STATION", boss: "RAFFLESIA", label: "STAGE 4-1", rect: [965.0, 615.0, 1510.0, 955.0], tint: (0xFFC8BCA8, 0xFF3A342C) },
-    // the last stage: a sealed letter until the four others are cleared, then its card
-    Card { stage: 6, name: "ADAM CITY", boss: "", label: "STAGE 5", rect: [1260.0, 210.0, 1810.0, 590.0], tint: (0xFF9AA4B0, 0xFF3A3228) },
-];
-
 pub fn init() {
     if std::env::var("WAL_MONSTEREYE_HUD").is_ok_and(|v| v.trim() == "0") {
         crosshair::init();
@@ -268,7 +253,12 @@ pub fn update() {
         }
     }
     if let Some(select) = shown.select.as_mut() {
+        let alone = select.joined.contains(&true);
         for (p, hover) in select.hover.iter_mut().enumerate() {
+            // the gun of a player who did not join rests in the middle, on a card
+            if alone && !select.joined[p] {
+                continue;
+            }
             *hover = gun::gun_of_player_in_picture(p).and_then(card_at);
         }
         for p in 0..2 {
@@ -277,6 +267,7 @@ pub fn update() {
             // the profile's stage (`WAL_MONSTEREYE_STAGE`) is only the countdown's: a card shot
             // first wins (a mouse click on a card did nothing with the profile's default 4-1)
             if select.open.contains(&stage) {
+                select_screen::chosen(card);
                 enter(m, stage);
             }
         }
@@ -428,6 +419,13 @@ fn read(m: &wal_payload_common::mono::Mono) -> Shown {
         let num = m.class_of(timer);
         let t = unsafe { *timer.cast::<u8>().add(m.offset(m.field(num, "m_num"))).cast::<i32>() };
         select.time = if t == i32::MAX { -1 } else { t };
+    }
+    let (pm, pc) = (m.class(acs, "", "PlayerManager"), m.class(acs, "", "PlayerController"));
+    for (i, joined) in select.joined.iter_mut().enumerate() {
+        let mut index = i as i32;
+        let mut args = [(&mut index as *mut i32).cast()];
+        let p = m.invoke(m.method(pm, "GetPlayer", 1), null, &mut args).unwrap_or(null);
+        *joined = !p.is_null() && int(call(pc, "get_IsInGame", p)).unwrap_or(0) & 0xff != 0;
     }
     let ss = m.class(acs, "", "SelectStage");
     for card in &CARDS {
@@ -649,15 +647,6 @@ fn enter(m: &wal_payload_common::mono::Mono, stage: i32) {
 fn select_layout(w: f32, h: f32) -> (f32, f32, f32) {
     let s = (w / 1920.0).min(h / 1080.0);
     (s, (w - 1920.0 * s) / 2.0, (h - 1080.0 * s) / 2.0)
-}
-
-/// The card at a place of the picture (fractions from its top left).
-fn card_at((fx, fy): (f32, f32)) -> Option<usize> {
-    // the layout is the same at any size: a 16:9 picture's 1920x1080 at scale 1
-    let (w, h) = screenshot_size();
-    let (s, ox, oy) = select_layout(w, h);
-    let (x, y) = ((fx * w - ox) / s, (fy * h - oy) / s);
-    CARDS.iter().position(|c| x >= c.rect[0] && x < c.rect[2] && y >= c.rect[1] && y < c.rect[3])
 }
 
 /// The back buffer's size seen last (1920x1080 before the first frame).
@@ -973,105 +962,6 @@ fn draw_bars(players: &[Player; 2], w: f32, s: f32) -> Canvas {
     c
 }
 
-/// The stage select over the whole picture.
-fn draw_select(select: &Select, w: f32, h: f32) -> Canvas {
-    let mut c = Canvas::new(w as i32, h as i32);
-    let f = fonts();
-    let (s, ox, oy) = select_layout(w, h);
-    let x = |v: f32| ox + v * s;
-    let y = |v: f32| oy + v * s;
-    c.rect(0.0, 0.0, w, h, |_, py| mix(0xF2201A1C, 0xF20A0808, py / h));
-    // the title, gold, and its instruction
-    let title = "SELECT STAGE";
-    let size = 96.0 * s;
-    let tw = Canvas::measure(&f.serif, title, size);
-    c.text(&f.serif, x(955.0) - tw / 2.0, y(102.0), size, title, |_, py| {
-        let t = (py - y(32.0)) / (70.0 * s);
-        if t < 0.5 { mix(0xFFFFF2D0, 0xFFD8A860, t * 2.0) } else { mix(0xFFD8A860, 0xFF8A5A28, (t - 0.5) * 2.0) }
-    }, Some((0xFF2A1408, 3.0 * s)));
-    let sub = "Shoot to select";
-    let size = 54.0 * s;
-    let sw = Canvas::measure(&f.bold, sub, size);
-    c.text(&f.bold, x(955.0) - sw / 2.0, y(182.0), size, sub, |_, _| 0xFFF4F4F8, Some((0xFF101018, 3.0 * s)));
-    if select.time >= 0 {
-        let t = format!("{}", select.time);
-        let size = 170.0 * s;
-        let tw = Canvas::measure(&f.bold, &t, size);
-        c.text(&f.bold, x(1575.0) - tw / 2.0, y(175.0), size, &t, |_, py| {
-            mix(0xFFFFE890, 0xFFE07810, (py - y(55.0)) / (120.0 * s))
-        }, Some((0xFF3A1A04, 4.0 * s)));
-    }
-    for (k, card) in CARDS.iter().enumerate() {
-        let open = select.open.contains(&card.stage);
-        let hovered = open && select.hover.iter().any(|h| *h == Some(k));
-        let [x0, y0, x1, y1] = card.rect.map(|v| v * s);
-        let (x0, y0, x1, y1) = (ox + x0, oy + y0, ox + x1, oy + y1);
-        if hovered {
-            for g in 1..=6 {
-                let e = g as f32 * 4.0 * s;
-                c.rect(x0 - e, y0 - e, x1 + e, y1 + e, |_, _| fade(0xFF60C8FF, 0.16));
-            }
-        }
-        let played = select.played.contains(&card.stage);
-        let letter = card.stage == 6 && !open && !played;
-        if letter {
-            // the sealed letter
-            c.rect(x0, y0, x1, y1, |_, py| mix(card.tint.0, card.tint.1, (py - y0) / (y1 - y0)));
-            let (cx, cy) = ((x0 + x1) / 2.0, y0 + (y1 - y0) * 0.55);
-            c.line((x0, y0), (cx, cy), 2.0 * s, 0x60807870);
-            c.line((x1, y0), (cx, cy), 2.0 * s, 0x60807870);
-            c.line((x0, y1), (x0 + (x1 - x0) * 0.38, cy - 10.0 * s), 2.0 * s, 0x40807870);
-            c.line((x1, y1), (x1 - (x1 - x0) * 0.38, cy - 10.0 * s), 2.0 * s, 0x40807870);
-            c.disc(cx, cy, 62.0 * s, |px, py| mix(0xFFD03030, 0xFF6A0C0C, ((px - cx + py - cy) / (124.0 * s) + 0.5).clamp(0.0, 1.0)));
-            c.disc(cx, cy, 44.0 * s, |px, py| mix(0xFFB02020, 0xFF801010, ((px - cx + py - cy) / (88.0 * s) + 0.5).clamp(0.0, 1.0)));
-            let size = 60.0 * s;
-            let hw = Canvas::measure(&f.serif, "H", size);
-            c.text(&f.serif, cx - hw / 2.0, cy + 20.0 * s, size, "H", |_, _| 0xFFE05050, None);
-        } else {
-            // a photo card: white border, the place's colours, its name on the margin
-            c.rect(x0, y0, x1, y1, |_, py| mix(0xFFF4F6F8, 0xFFD8DCE2, (py - y0) / (y1 - y0)));
-            let (ix0, iy0, ix1, iy1) = (x0 + 20.0 * s, y0 + 16.0 * s, x1 - 20.0 * s, y1 - 58.0 * s);
-            c.rect(ix0 - 2.0 * s, iy0 - 2.0 * s, ix1 + 2.0 * s, iy1 + 2.0 * s, |_, _| 0xFF9098A0);
-            c.rect(ix0, iy0, ix1, iy1, |px, py| {
-                let t = (py - iy0) / (iy1 - iy0);
-                let v = ((px - ix0) / (ix1 - ix0) - 0.5).abs() * 0.5;
-                mix(mix(card.tint.0, card.tint.1, t), 0xFF000000, v)
-            });
-            let size = 46.0 * s;
-            let lw = Canvas::measure(&f.serif, card.label, size);
-            c.text(&f.serif, (ix0 + ix1) / 2.0 - lw / 2.0, (iy0 + iy1) / 2.0 + 16.0 * s, size, card.label, |_, _| 0xFFFFFFFF, Some((0xC0000000, 2.5 * s)));
-            let size = 40.0 * s;
-            let nw = Canvas::measure(&f.serif, card.name, size);
-            c.text(&f.serif, x1 - nw - 18.0 * s, y1 - 14.0 * s, size, card.name, |_, _| 0xFF181820, None);
-        }
-        if card.stage == 2 && open {
-            c.text(&f.bold, x0 - 50.0 * s, y0 + 40.0 * s, 50.0 * s, "RECOMMENDED", |_, py| mix(0xFFFFF27A, 0xFFF0A020, (py - y0 + 5.0 * s) / (45.0 * s)), Some((0xFF801A10, 3.0 * s)));
-        }
-        if played && !card.boss.is_empty() {
-            // cleared: the boss's red stamp over the picture
-            let (cx, cy, r) = ((x0 + x1) / 2.0, y0 + (y1 - y0 - 58.0 * s) / 2.0 + 8.0 * s, 118.0 * s);
-            let red = 0xE0B41818;
-            c.ring(cx, cy, r, 8.0 * s, red);
-            c.ring(cx, cy, r - 14.0 * s, 4.0 * s, red);
-            c.disc(cx, cy, r - 18.0 * s, |_, _| 0x28B41818);
-            let size = 40.0 * s;
-            let bw = Canvas::measure(&f.serif, card.boss, size) + 30.0 * s;
-            c.rect(cx - bw / 2.0, cy + 34.0 * s, cx + bw / 2.0, cy + 82.0 * s, |_, _| 0xF0F0E6DC);
-            c.rect(cx - bw / 2.0 + 4.0 * s, cy + 38.0 * s, cx + bw / 2.0 - 4.0 * s, cy + 78.0 * s, |_, _| red);
-            c.rect(cx - bw / 2.0 + 7.0 * s, cy + 41.0 * s, cx + bw / 2.0 - 7.0 * s, cy + 75.0 * s, |_, _| 0xF0F0E6DC);
-            c.text(&f.serif, cx - bw / 2.0 + 15.0 * s, cy + 71.0 * s, size, card.boss, |_, _| red, None);
-            let size = 30.0 * s;
-            let nw = Canvas::measure(&f.serif, card.name, size);
-            c.text(&f.serif, cx - nw / 2.0, cy - r + 50.0 * s, size, card.name, |_, _| red, None);
-        }
-        if !open && !played && !letter {
-            c.rect(x0, y0, x1, y1, |_, _| 0xB0000000);
-        }
-    }
-    c
-}
-
-/// The side of a weak point's ring picture (scaled to its circle on the screen).
 /// The hurt flash: red at the picture's edges, `level` of `HURT_STEPS` (a small picture stretched
 /// over the screen).
 fn draw_hurt(level: u8) -> Canvas {
@@ -1284,7 +1174,7 @@ struct Res {
     states: P,
     scores: Part<([Player; 2], u32)>,
     bars: Part<([Player; 2], u32)>,
-    select: Part<(Select, u32, u32)>,
+    select: select_screen::Res,
     weak: Vec<Part<u8>>,
     banners: [Part<BannerKey>; 2],
     hurt: Part<u8>,
@@ -1311,7 +1201,7 @@ unsafe fn reset(dev: P) {
         unsafe {
             release_part(&mut res.scores);
             release_part(&mut res.bars);
-            release_part(&mut res.select);
+            res.select.release();
             for part in &mut res.weak {
                 release_part(part);
             }
@@ -1351,7 +1241,7 @@ unsafe fn refresh<K: PartialEq + Clone>(dev: P, part: &mut Part<K>, key: &K, mak
 unsafe fn draw(dev: P, window: P) -> Option<P> {
     let shown = SHOWN.lock().unwrap().clone();
     unsafe {
-        if let Some(shown) = shown.filter(|s| s.battle || s.select.is_some() || s.game_over || s.qte.is_some() || s.result.is_some()) {
+        if let Some(shown) = shown.filter(|s| s.battle || s.select.is_some() || select_screen::growing().is_some() || s.game_over || s.qte.is_some() || s.result.is_some()) {
             paint(dev, &shown);
         }
         if CROSSHAIR.load(Ordering::Relaxed) {
@@ -1376,7 +1266,7 @@ unsafe fn paint(dev: P, shown: &Shown) {
             if states.is_null() {
                 return;
             }
-            *guard = Some(Res { device: dev as usize, states, scores: Part::default(), bars: Part::default(), select: Part::default(), weak: Vec::new(), banners: Default::default(), hurt: Part::default(), qte: Default::default(), qte_warning: Part::default(), boss: Part::default(), result: Part::default() });
+            *guard = Some(Res { device: dev as usize, states, scores: Part::default(), bars: Part::default(), select: Default::default(), weak: Vec::new(), banners: Default::default(), hurt: Part::default(), qte: Default::default(), qte_warning: Part::default(), boss: Part::default(), result: Part::default() });
         }
         let res = guard.as_mut().unwrap();
         let states = res.states;
@@ -1503,12 +1393,7 @@ unsafe fn paint(dev: P, shown: &Shown) {
                     }
                 }
             }
-            if let Some(select) = &shown.select {
-                let tex = refresh(dev, &mut res.select, &(select.clone(), w, h), || draw_select(select, wf, hf));
-                if !tex.is_null() {
-                    quad(dev, tex, (0.0, 0.0, wf, hf));
-                }
-            }
+            select_screen::paint(dev, &mut res.select, shown.select.as_ref(), wf, hf);
         });
     }
 }

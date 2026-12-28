@@ -132,7 +132,7 @@
 200	Assembly-CSharp.dll		UIScrollBar	no readable component: a remaining class
 202	Assembly-CSharp.dll		MegaWaveWarp	no readable component: a remaining class
 203	Assembly-CSharp.dll		TweenNumber	layout+references unique; 2 components
-204	Assembly-CSharp.dll		TimeLineInitInfoAllBehavior	layout+references 98 candidates, GameObject names; 5 components
+204	Assembly-CSharp.dll		ParticleSystemVFX	pinned: the VFXManager's five particle effects (pins.tsv)
 205	UnityEngine.UI.dll	UnityEngine.UI	VerticalLayoutGroup	no readable component: a remaining class
 206	Assembly-CSharp.dll		SimpleSkeletonCheck	no readable component: a remaining class
 207	Assembly-CSharp.dll		MegaFFD3x3x3	no readable component: a remaining class
@@ -194,7 +194,7 @@
 275	Assembly-CSharp.dll		UIButtonRotation	no readable component: a remaining class
 276	Assembly-CSharp.dll		ScoreRankData	layout+references unique; 1 components
 278	Assembly-CSharp.dll		TimeLineShowBehavior	layout+references unique; 76 components
-279	Assembly-CSharp.dll		ParticleSystemVFX	no readable component: a remaining class
+279	Assembly-CSharp.dll		TimeLineInitInfoAllBehavior	pinned: on no component (pins.tsv)
 281	Assembly-CSharp.dll		HitEffectPool	layout+references unique; 1 components
 286	Assembly-CSharp.dll		UIRankLogic	layout+references 25 candidates, GameObject names; 1 components
 288	Assembly-CSharp.dll		PlayerRevivedEnergyReceiver	layout+references 32 candidates, GameObject names; 2 components
@@ -570,13 +570,13 @@
 822	Assembly-CSharp.dll		UISprite	layout+references 4 candidates, GameObject names; 122 components
 826	Assembly-CSharp.dll		UIWeaknessLogic	layout+references 33 candidates, GameObject names; 1 components
 827	Assembly-CSharp.dll		CrystalHitframeEnabler	layout+references unique; 13 components
-828	Assembly-CSharp.dll		CameraEvent	layout+references 101 candidates, GameObject names; 6 components
+828	Assembly-CSharp.dll		VFXEvent	pinned: the 6 main cameras' second event receiver (pins.tsv)
 829	Assembly-CSharp.dll		MutiInGameResult	layout+references 17 candidates, GameObject names; 1 components
 830	Assembly-CSharp.dll		TweenAlpha	layout+references 10 candidates, GameObject names; 1039 components
 831	UnityEngine.UI.dll	UnityEngine.UI	Outline	no readable component: a remaining class
 832	Assembly-CSharp.dll		MegaRubber	no readable component: a remaining class
 833	Assembly-CSharp.dll		CombatPrefabRootTriggerEnterTriggerCondition	no readable component: a remaining class
-835	Assembly-CSharp.dll		VFXEvent	pinned: an animation-event receiver guessed for 74 animated objects (pins.tsv)
+835	Assembly-CSharp.dll		CameraEvent	pinned: paths whose clips send its events (pins.tsv)
 836	Assembly-CSharp.dll		PlayerController	layout+references unique; 2 components
 837	Assembly-CSharp.dll		UILocalize	no readable component: a remaining class
 839	Assembly-CSharp.dll		WeaknessHitframeGroupHideTriggerAction	layout+references 19 candidates, GameObject names; 4 components

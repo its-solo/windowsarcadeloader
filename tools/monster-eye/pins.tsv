@@ -11,7 +11,8 @@
 316	IdleStagesResources	the one empty-layout script of the first scene's Root object (mainData), whose children are the attract pages' resource roots (CoinPage, SponsorLogoPage, OP, HowToPlay) that IdleStagesResources indexes by name. AutoPlay, which the pages need too, is added by MonsterEyeRebuild (lost scene)
 682	AVProWindowsMediaMovie	the first scene's 4 movie players have _folder data/movies/ and AVI _filename (files on disk); the same-layout FromResource subclass loads from Resources
 561	AVProWindowsMediaMaterialApply	the movie planes' second script: (Material sharedassets0 #2 = the plane's material, the plane's AVProWindowsMediaMovie, empty string, null texture) is MaterialApply's _material, _movie, _textureName, _defaultTexture
-835	VFXEvent	a guess: the script of 74 animated objects (enemy paths beside CombatPath and CombatObjectEvent, main cameras beside CameraEvent), all layout candidates fit; an animation-event receiver with no Awake/Start, harmless if wrong (AutoPlay, a singleton, was placed here before)
+835	CameraEvent	on 68 enemy paths whose clips send _ActiveCombatPath, _SetGamePlaySpeed, _PlayMotionPlatformPattern and _PlayCameraShakePattern, which only CameraEvent declares (the Station boss's big spores launch their five small ones with it), and on the 6 main cameras
+828	VFXEvent	the other empty-layout animation-event receiver of the 6 main cameras, whose clips send _VFX_* too; on no path
 934	PlayerEPTriggerCondition	its 10 objects are Condition_1P_Energy>=100 / Condition_2P_Energy>=100 (stages 123-127) and decode as (id "", player flags, operator, value type, value 100); AnimationPlayingTriggerCondition read value 100 as a bool and a file asset as an Animation, crashing in Update when a stage started
 746	HitframeOnHitEnergyReceiver	objects Player-0/Player-1; its one float reads 0.02, an energy factor per hitframe damage (CombatObjectDamageReceiver, 175, sits beside it); the solver had it as CombatObjectDamageReceiver, whose bool read non-zero garbage
 358	TriggerCounterSumTriggerCondition	objects T09_gunboxsum0..T14_gunboxsum5
@@ -31,3 +32,5 @@
 1331	Cht_SubtitleData	mainData Resources binding data/general/subtitle/cht_subtitledata
 1323	Eng_SubtitleData	mainData Resources binding data/general/subtitle/eng_subtitledata (was WalkBridge, a remaining class)
 403	Jpn_SubtitleData	mainData Resources binding data/general/subtitle/jpn_subtitledata
+204	ParticleSystemVFX	on the VFXManager's five particle effects (speed lines A and B, water drops, screen bubbles 1P and 2P), each with a ParticleSystem beside it, disabled as its Reset leaves it: the class that plays them
+279	TimeLineInitInfoAllBehavior	the same empty layout, on no component

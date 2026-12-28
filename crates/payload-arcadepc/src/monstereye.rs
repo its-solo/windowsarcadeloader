@@ -36,6 +36,7 @@ const PLAYERS: usize = 2;
 enum Native {
     Trigger,
     Action,
+    Start,
     Coin,
     Service,
     Test,
@@ -46,6 +47,7 @@ enum Native {
 const NATIVES: &[(&str, Native)] = &[
     ("trigger", Native::Trigger),
     ("action", Native::Action),
+    ("start", Native::Start),
     ("coin", Native::Coin),
     ("service", Native::Service),
     ("test", Native::Test),
@@ -56,7 +58,7 @@ const NATIVES: &[(&str, Native)] = &[
 const DEFAULTS: &[(&str, &str)] = &[
     ("b1", "trigger"),
     ("b2", "action"),
-    ("start", "action"),
+    ("start", "start"),
     ("coin", "coin"),
     ("service", "service"),
     ("test", "test"),
@@ -73,6 +75,26 @@ fn held(player: usize, native: Native) -> bool {
     let mut on = false;
     map().for_each_pressed(&input(player), |n| on |= n == native);
     on
+}
+
+/// The cabinet's one button a player, start and action: `player`'s start or action button. Player
+/// 2's action button alone does nothing while they are out of the game or dead: a stray key made
+/// an idle player 2 join, die and show their continue countdown over player 1's game. Unity's
+/// main thread.
+fn action_held(player: usize) -> bool {
+    held(player, Native::Start) || held(player, Native::Action) && (player == 0 || alive(player))
+}
+
+/// `PlayerController.IsAlive`.
+fn alive(player: usize) -> bool {
+    let Some(m) = wal_payload_common::mono::mono() else { return false };
+    let acs = m.image("Assembly-CSharp");
+    let mut index = player as i32;
+    let mut args = [(&mut index as *mut i32).cast()];
+    let p = m.invoke(m.method(m.class(acs, "", "PlayerManager"), "GetPlayer", 1), std::ptr::null_mut(), &mut args);
+    let Some(p) = p.filter(|p| !p.is_null()) else { return false };
+    let on = m.invoke(m.method(m.class(acs, "", "PlayerController"), "get_IsAlive", 0), p, &mut []);
+    on.filter(|o| !o.is_null()).is_some_and(|o| unsafe { *o.cast::<u8>().add(wal_payload_common::mono::BOXED) } != 0)
 }
 
 /// Whether `player`'s trigger is held (the payload's stage select).
@@ -173,7 +195,7 @@ extern "system" fn acquire_key_states(buffer: *mut KeyStates) -> Bool {
             (s.players[p].vr_x, s.players[p].vr_y) = vr(place);
         }
         s.players[p].trigger.update(held(p, Native::Trigger));
-        s.players[p].action.update(held(p, Native::Action));
+        s.players[p].action.update(action_held(p));
     }
     if let Some((target, reads, ap)) = aim {
         // the debug auto-aim: player 1 on its target, a shot every 4th read (start and
@@ -222,6 +244,9 @@ extern "system" fn acquire_coin_states(p1: *mut Bool, p2: *mut Bool) -> Bool {
     }
     if let Ok(cut) = std::env::var("WAL_MONSTEREYE_CUT") {
         jump_cut(cut.trim());
+    }
+    if let Ok(list) = std::env::var("WAL_MONSTEREYE_SKIP") {
+        skip_cuts(&list);
     }
     if let Ok(names) = std::env::var("WAL_MONSTEREYE_PROBE") {
         object_probe(&names);
@@ -762,6 +787,45 @@ fn jump_cut(cut: &str) {
     if done.is_some_and(|o| unsafe { *o.cast::<u8>().add(wal_payload_common::mono::BOXED) } != 0) {
         DONE.store(true, Ordering::Relaxed);
         log!("monstereye: jumped to {cut}");
+    }
+}
+
+/// Debug (`WAL_MONSTEREYE_SKIP=Cut17:20,Cut22:60`): a cut left after that many seconds in it
+/// (`StageManager.ToNextCut`): the next ones are entered as in a game, not by a jump, with the
+/// scenery the cuts before them changed.
+fn skip_cuts(list: &str) {
+    static NOW: Mutex<Option<(String, std::time::Instant, std::time::Instant)>> = Mutex::new(None);
+    let mut now = NOW.lock().unwrap();
+    if now.as_ref().is_some_and(|n| n.2.elapsed() < Duration::from_millis(500)) {
+        return;
+    }
+    let Some(m) = wal_payload_common::mono::mono() else { return };
+    let acs = m.image("Assembly-CSharp");
+    let holder = m.class_of_type_name(acs, "SingletonClass`1[[StageManager, Assembly-CSharp]]");
+    let at = m.static_addr(holder, m.field(holder, "s_singleton"));
+    let stages = if at.is_null() { std::ptr::null_mut() } else { unsafe { *at.cast::<*mut std::ffi::c_void>() } };
+    if stages.is_null() {
+        return;
+    }
+    let class = m.class(acs, "", "StageManager");
+    let name = m.invoke(m.method(class, "get_CurrentCutName", 0), stages, &mut []).filter(|o| !o.is_null());
+    let name = name.map(|o| unsafe {
+        let n = *o.cast::<u8>().add(8).cast::<i32>();
+        String::from_utf16_lossy(std::slice::from_raw_parts(o.cast::<u8>().add(12).cast::<u16>(), n.max(0) as usize))
+    }).unwrap_or_default();
+    let tick = std::time::Instant::now();
+    match now.as_mut() {
+        Some(n) if n.0 == name => n.2 = tick,
+        _ => *now = Some((name.clone(), tick, tick)),
+    }
+    let since = now.as_ref().map_or(0.0, |n| n.1.elapsed().as_secs_f32());
+    let limit = list.split(',').filter_map(|e| e.trim().rsplit_once(':')).find(|(c, _)| *c == name).and_then(|(_, t)| t.parse::<f32>().ok());
+    if limit.is_some_and(|t| since >= t) {
+        let mut bias = 0f32;
+        let mut args = [(&mut bias as *mut f32).cast()];
+        m.invoke(m.method(class, "ToNextCut", 1), stages, &mut args);
+        log!("monstereye: {name} left after {since:.0} s");
+        *now = Some((String::new(), tick, tick));
     }
 }
 
@@ -1646,7 +1710,7 @@ const HAND_SLAP: i32 = 0x16;
 extern "system" fn detect_action(player: i32, mode: i32) -> Bool {
     static WAS: [AtomicBool; PLAYERS] = [const { AtomicBool::new(false) }; PLAYERS];
     let p = usize::try_from(player).unwrap_or(0).min(PLAYERS - 1);
-    let on = held(p, Native::Action);
+    let on = action_held(p);
     let pressed = on && !WAS[p].swap(on, Ordering::Relaxed);
     WAS[p].store(on, Ordering::Relaxed);
     if mode != HAND_SLAP {

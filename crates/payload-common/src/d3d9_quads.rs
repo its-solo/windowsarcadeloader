@@ -199,8 +199,8 @@ unsafe fn prepare(dev: P, w: u32, h: u32) {
         }
         tss(dev, 1, 1, 1);
         tss(dev, 1, 4, 1);
-        // clamp, linear, no mipmaps
-        for (state, value) in [(1, 3), (2, 3), (5, D3DTEXF_LINEAR), (6, D3DTEXF_LINEAR), (7, 0)] {
+        // clamp, linear, no mipmaps, no sRGB decoding (a linear Unity game leaves it on: darker)
+        for (state, value) in [(1, 3), (2, 3), (5, D3DTEXF_LINEAR), (6, D3DTEXF_LINEAR), (7, 0), (11, 0)] {
             ss(dev, 0, state, value);
         }
     }
@@ -213,12 +213,21 @@ pub unsafe fn quad(dev: P, tex: P, (x, y, w, h): (f32, f32, f32, f32)) {
 
 /// Draws the part of `tex` at `l, t, r, b` (texture coordinates) over `x, y, w, h`.
 pub unsafe fn quad_part(dev: P, tex: P, [x, y, w, h]: [f32; 4], [l, t, r, b]: [f32; 4]) {
-    let (x0, y0, x1, y1) = (x - 0.5, y - 0.5, x + w - 0.5, y + h - 0.5);
+    unsafe { corners(dev, tex, [(x, y), (x + w, y), (x, y + h), (x + w, y + h)], [l, t, r, b]) }
+}
+
+/// Draws the whole `tex` over any four corners: top left, top right, bottom left, bottom right.
+pub unsafe fn quad_corners(dev: P, tex: P, at: [(f32, f32); 4]) {
+    unsafe { corners(dev, tex, at, [0.0, 0.0, 1.0, 1.0]) }
+}
+
+unsafe fn corners(dev: P, tex: P, at: [(f32, f32); 4], [l, t, r, b]: [f32; 4]) {
+    let [(x0, y0), (x1, y1), (x2, y2), (x3, y3)] = at.map(|(x, y)| (x - 0.5, y - 0.5));
     let v: [f32; 24] = [
         x0, y0, 0.0, 1.0, l, t, //
-        x1, y0, 0.0, 1.0, r, t, //
-        x0, y1, 0.0, 1.0, l, b, //
-        x1, y1, 0.0, 1.0, r, b,
+        x1, y1, 0.0, 1.0, r, t, //
+        x2, y2, 0.0, 1.0, l, b, //
+        x3, y3, 0.0, 1.0, r, b,
     ];
     unsafe {
         let set_texture: unsafe extern "system" fn(P, u32, P) -> i32 = std::mem::transmute(method(dev, DEV_SET_TEXTURE));

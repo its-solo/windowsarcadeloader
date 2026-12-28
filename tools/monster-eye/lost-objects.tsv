@@ -42,7 +42,7 @@ sharedassets2.assets	40	material	shaded:1180:3140:A0A0A0:0.5	Npc_m09	a visitor's
 sharedassets2.assets	41	material	shaded:1180:1041:585858:0	scorpion_s	lost material of 88 SkinnedMeshRenderer (Stage 1-1's small scorpions) and a MeshRenderer
 sharedassets2.assets	42	material	shaded:1180:1041:281008:0	BBQ_Scorpion	Stage 1-1's opening: the skewered scorpions of the barbecue stall (34 MeshRenderer)
 sharedassets2.assets	43	material	invisible		lost material of 99 MeshRenderer
-sharedassets2.assets	44	material	shaded:1180:1041:40382C:0	BBQ_stick	Stage 1-1's opening: their skewers (a MeshRenderer of the stall, 104 in all)
+sharedassets2.assets	44	material	shaded:1180:0:2C3036:0	BBQ_stick	a plain dark metal: the skewers of Stage 1-1's opening, and Stage 4-1's boss hall (ceiling, girders, lamps: level99, level29, level54), which wore the scorpion's texture in red and green patches
 sharedassets2.assets	45	material	lit:123@0.55	GUN03_CutScene	lost material of the heroes' cutscene guns (JackGun, BettyGun: 107 MeshRenderers, 2 SkinnedMeshRenderers): GUN_03 at the readable GUN03_CutScene's (sharedassets49) and the character materials' tint
 sharedassets2.assets	161	mesh	scaled:sharedassets61.assets:18*1	JackGun	lost mesh of Jack's cutscene gun (the JackGun object of every level with the heroes, moved by their clips): the readable QTE copy (sharedassets61, same name, level60's hand-held one)
 sharedassets2.assets	162	mesh	scaled:sharedassets61.assets:17*1	BettyGun	lost mesh of Betty's cutscene gun: the readable QTE copy (sharedassets61 BettyGun)

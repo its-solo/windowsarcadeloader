@@ -8959,6 +8959,14 @@ is not on the image. The playable copy is rebuilt from what is readable:
     on the crab's crystals). The payload's ring is now drawn only with
     `WAL_MONSTEREYE_WEAK_RINGS=1` (a copy rebuilt without the atlas below); the log and the
     auto-aim still read the weak points.
+    The select screen (`monstereye_select.rs`) follows the cabinet's: tilted photo cards on a
+    dark table with the travellers' tickets; the card under the gun of a player in the game grows
+    12 %, glows and shows its stage's three photos in turn (1.5 s each), the others darken; the
+    card shot fills the picture. Its pictures are the game folder's `select/` (not in the
+    repository, made from the cabinet's video: `table.jpg` 1920x1080 with title and tickets,
+    `letter.jpg`, `ocean|forest|adam|china|station` + `1..3.jpg`, `stamp-<card>.png` over the whole
+    card), a missing one is drawn plain. `d3d9_quads` turns the sampler's sRGB decoding off: this
+    linear Unity game left it on and the payload's pictures came out dark.
   - *Weak point rings* (rebuild: `lost-objects.tsv` kind `atlas`, `Atlases()`,
     `WeakRingAtlas()`, `patches.tsv`): the game's own ring (level129's `Weakness`, a
     `HunterUIHitFrame` under `UIWeakness`) is whole in the readable scene. Only its pictures were
@@ -9051,7 +9059,10 @@ is not on the image. The playable copy is rebuilt from what is readable:
     the paused picture looked frozen. Drawn: a band across the picture, `CONTINUE?`, the
     seconds left (red from 3) and `PRESS START` (free play) or `INSERT COIN`; over the dead
     player's half while the other plays; `GAME OVER`. The start button continues
-    (`StageManager.UpdateAfterStage`: a credit, `Revive`).
+    (`StageManager.UpdateAfterStage`: a credit, `Revive`). The cabinet has one button a player
+    for start and action; player 2's action button (`b2`) is ignored while they are out of the
+    game or dead (`action_held`), only their start joins or continues: a stray key made an idle
+    player 2 join, die and show `2P CONTINUE?` over player 1's game.
   - *Hits* (`MonsterEyeHurt.cs`, sharedassets130:130-134): the pictures the game puts over the
     screen on a hit (`GetHurtUI.ShowPlayerHurtEffect`) were lost with their atlases, in every
     stage. They are drawn in code after the cabinet videos: the jaw of teeth (`DamageBite`), the
@@ -9500,6 +9511,8 @@ is not on the image. The playable copy is rebuilt from what is readable:
     far arch; a dash round the planter to 0.9,-2.4,8 the bridge, where the king crab drops at
     0.8,4.2; -6.5,-1,52 for loop 3, the mountains, the crab behind the fallen parasol. The small
     crabs come over the round railing (centre 5,0, radius 12.9) where the camera looks.
+    Debug: `WAL_MONSTEREYE_SKIP=Cut17:20,Cut22:45` leaves a cut after that many seconds in it, the
+    next one entered as in a game (a jump skips what the cuts before it changed in the scenery).
     - The deck and the ending have their own sky (sharedassets27:1016, `sky:...*r,g,b` = a
       `_Tint`): Sunny3's readable faces, bright, as the scene's grading (gamma 1.29) darkens
       them. `patches.tsv` points level54 and level55's RenderSettings and scene-enter trigger at
@@ -9984,6 +9997,21 @@ is not on the image. The playable copy is rebuilt from what is readable:
     - Events: `_ActiveCombatPath` starts a boss path once; a path that already runs moves to
       another clip only by `_SwitchPath` on itself. `_SetCameraTarget|<name>|<seconds>` steers the
       camera and an empty name releases it: the scenes' triggers set targets too, so each cut
+  - *Stage 4-1's flower boss* (Cut15 to Cut23), after the cabinet video. The big spores burst into
+    five small ones by their paths' `_ActiveCombatPath` events, which only `CameraEvent` declares:
+    slots 828 and 835 were swapped (`pins.tsv`), so no path of the game launched another, changed
+    the speed or shook the camera. Slot 204 is `ParticleSystemVFX`, not
+    `TimeLineInitInfoAllBehavior`: the `VFXManager`'s speed lines, water drops and screen bubbles
+    never played (the bubbles' materials, sharedassets43:2 to 4, are still lost). In
+    `patches.tsv`: the speed lines' lost material (resources.assets:3829) and their mesh's
+    coordinates on a white ray of EF_radiation_08; the slime under the head (sharedassets84:6,
+    its `_Cutoff` of 1, on another scale in the lost hair shader, cut all of it out), yellow; the
+    poison and slime of the lost sharedassets26:18, on Ef_water_10 / Ef_water_03; Betty and Bruce
+    in Cut21 (level94) and Jack in level20 on private copies of lost materials, chrome, given the
+    shared ones; the hall's teal smoke (level99:7992), thinner than on the cabinet, denser (rate 6 to
+    10, more opaque, a little bluer). The hall's ceiling, girders and lamps share the skewers' lost material
+    (sharedassets2:44), which had the scorpion's texture: a plain dark metal now. The same
+    `_Cutoff` hides the wings of sharedassets14:15, 57:5, 64:3, 84:5 and 86:3 (not done).
       releases first. Battles need `_ChangeCutType|MonsterBattle`.
     - Cut 30's button event: `GoToNextCut` takes the CutInfo's fail cut (31_2) only while the cut
       type is `QTE`, and a missed event still counts as won unless `_QTEDualCameraSetPlayer`

@@ -440,8 +440,10 @@ fn read_loop(stream: &mut TcpStream) {
     while let Ok(msg) = Message::read_from(stream) {
         match msg {
             Message::Input(frame) => {
-                if frame.players[0].buttons != input(0).buttons {
-                    log!("input: P1 buttons {:#06x}", frame.players[0].buttons);
+                for p in 0..2 {
+                    if frame.players[p].buttons != input(p).buttons {
+                        log!("input: P{} buttons {:#06x}", p + 1, frame.players[p].buttons);
+                    }
                 }
                 store(&frame)
             }

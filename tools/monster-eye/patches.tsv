@@ -137,3 +137,31 @@ level119	3654	8	010001ff0000803f	000001ff0000803f	Stage 5 Cut03's street: a heap
 level119	3266	8	010001ff0000803f	000001ff0000803f	the same
 level119	3923	8	010001ff0000803f	000001ff0000803f	the same
 level26	5747	8	01010100fdff9e3d	010101fffdff9e3d	Chinatown (Stage 1-1), the pavilion over the fountain the boss breaks (skinned, no second UV set): no lightmap, whose texel was black, but the moving objects' ambient light
+level94	1423	28	06000000000000000900000000000000130000000000000019000000000000000700000000000000100000000000000004000000	06000000040000001000000004000000100000000400000010000000040000001000000004000000100000000400000010000000	Stage 4-1 Cut21: Betty in chrome (a private copy of the lost material), given the shared one
+level94	1439	28	030000000000000021000000000000000a0000000000000014000000	03000000040000001000000004000000100000000400000010000000	Stage 4-1 Cut21: Betty's face in chrome (a private copy of the lost material), given the shared one
+level94	1426	28	01000000000000001a000000	010000000400000012000000	Stage 4-1 Cut21: Betty's hair in chrome (a private copy of the lost material), given the shared one
+level94	1427	28	0300000000000000230000000000000017000000000000000f000000	03000000040000001400000004000000140000000400000013000000	Stage 4-1 Cut21: Bruce's face in chrome (a private copy of the lost material), given the shared one
+level94	1443	28	0300000000000000030000000000000015000000000000000c000000	03000000040000001300000004000000140000000400000014000000	Stage 4-1 Cut21: Bruce in chrome (a private copy of the lost material), given the shared one
+level20	1321	28	08000000000000001b000000000000002b0000000000000026000000000000002a0000000000000005000000000000000d00000000000000200000000000000036000000	0800000001000000160000000100000016000000010000001600000001000000160000000100000016000000010000001600000001000000160000000100000016000000	Chinatown: Jack in chrome (a private copy of the lost material), given the shared one
+level20	1317	28	010000000000000028000000	010000000100000017000000	Chinatown: Jack's hair in chrome (a private copy of the lost material), given the shared one
+level20	1196	28	010000000000000022000000	01000000010000002d000000	Chinatown: Jack's gun in chrome (a private copy of the lost material), given the shared one
+level25	*199	*	0100000012000000	0a00000008000000	Chinatown: a water splash (lost material sharedassets26:18, drawn by nothing)
+level90	*199	*	0e00000012000000	1100000008000000	Stage 4-1's vines (Cut15): their yellow poison (lost material sharedassets26:18, drawn by nothing)
+level91	*199	*	0800000012000000	0600000005000000	Stage 4-1's flower (Cut16): the slime of its mouth (lost material sharedassets26:18, drawn by nothing)
+level126	*199	*	1300000012000000	1500000008000000	Stage 4-1: the yellow poison (lost material sharedassets26:18, drawn by nothing)
+sharedassets84.assets	6	256	0000803f	9a99993e	Stage 4-1's flower: the slime that drips under its head, all of it cut out (the lost hair shader has another scale)
+sharedassets84.assets	6	392	bf1a133fbf1a133fbf1a133f	0000803f3333733f9a99993e	Stage 4-1's flower: its slime yellow, as in the cabinet video
+sharedassets92.assets	11	244	000000000000803f	ec51783f0ad7233c	the speed lines' mesh, solid white (their own white texture is lost: a bright point of EF_radiation_08)
+sharedassets92.assets	11	292	0000803f0000803f	ec51783f0ad7233c	the speed lines' mesh, solid white (their own white texture is lost: a bright point of EF_radiation_08)
+sharedassets92.assets	11	340	0000003f00000000	cdcc0c3f6666e63e	the speed lines' mesh: their tips, faded (transparent centre of EF_radiation_08)
+sharedassets92.assets	11	388	000000000000803f	ec51783f0ad7233c	the speed lines' mesh, solid white (their own white texture is lost: a bright point of EF_radiation_08)
+sharedassets92.assets	11	436	0000803f0000803f	ec51783f0ad7233c	the speed lines' mesh, solid white (their own white texture is lost: a bright point of EF_radiation_08)
+sharedassets92.assets	11	484	0000003f00000000	cdcc0c3f6666e63e	the speed lines' mesh: their tips, faded (transparent centre of EF_radiation_08)
+sharedassets92.assets	11	532	000000000000803f	ec51783f0ad7233c	the speed lines' mesh, solid white (their own white texture is lost: a bright point of EF_radiation_08)
+sharedassets92.assets	11	580	0000803f0000803f	ec51783f0ad7233c	the speed lines' mesh, solid white (their own white texture is lost: a bright point of EF_radiation_08)
+sharedassets92.assets	11	628	0000003f00000000	cdcc0c3f6666e63e	the speed lines' mesh: their tips, faded (transparent centre of EF_radiation_08)
+resources.assets	3829	28	010000000200000002000000	010000000900000002000000	the camera clips' speed lines (SpeedLine_A: the station's flower, Adam City, the wharf): their lost particle material, given EF_Radiation_08_Top (solid white by sharedassets92:11's coordinates)
+level99	7992	504	0000c040	00002041	the flower boss's hall: its teal smoke (Ef_SmokeScene03green) as thick as on the cabinet
+level99	7992	816	21beb800	30ccd800	the flower boss's hall: its teal smoke (Ef_SmokeScene03green) as thick as on the cabinet
+level99	7992	820	22c4bdac	30ccd8e8	the flower boss's hall: its teal smoke (Ef_SmokeScene03green) as thick as on the cabinet
+level99	7992	824	000000b4	000000e8	the flower boss's hall: its teal smoke (Ef_SmokeScene03green) as thick as on the cabinet
