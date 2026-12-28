@@ -1838,31 +1838,6 @@ payload's pipe. Profile `nesica2/hoshi-to-tsubasa-no-paradox`, the D: drive the 
     when it is the connection's match; `NotifyMatchFailure` (204) forgets it;
     `RequestCancelMatching` answered; the store burst group requests (208-216) answered at once
     (short timeout, refused); others `Response` Ok.
-  * Battles between linked cabinets (`galaxy_lan.rs`; `WAL_LINK`, off by default): cabinet 1 runs
-    the arcade's battle host, Unreal's dedicated server, beside its game: a second copy of the
-    executable started through `wal-loader` (`-server -nullrhi -nosound`, about 700 MB), ended
-    with the game (a job object), battles on UDP 17777. The build keeps the server's code, but
-    `FEngineLoop::PreInit` always makes it a client (`GIsServer` false at +0x1D65E8C, `GIsClient`
-    true at +0x1D65E93: the two registers exchanged, `WAL_GALAXY_DEDICATED`); its game server is
-    the developers' compiled address (+0x797DA38), replaced by the payload's `/host` one. Its
-    settings (`HostEngine.ini`: the start map `TransitionStage`) and its log
-    (`WAL_GALAXY_SERVER_LOG=1`) are in `galaxy_host` of the D: data folder.
-    It registers with the matching server (500, answered 501) and reports its state (600: 1 idle,
-    2 reserving, 4 battle, 5 closing). The entries of one mode gather, also while it ends the last
-    battle (40 s): all the linked cabinets, or those there after 30 s; a player alone gets the
-    usual match against the computer. The match goes to the host (`RequestAssignMatch` 700, 701),
-    its players are told (302, the host's address); the host opens it (601) once the stage is
-    loaded (45 to 120 s without reading its socket, closed by it after 60 s without a message: a
-    `Pong` every 15 s meanwhile), then `NotifyMatchBegin` (304) and each join (206) asked of the
-    host (704, 705) and answered (207); closed (602) after the battle. A match given up: 303
-    before the players know of it, 305 after. Empty places are the computer's.
-    The other cabinets keep their own game server and cards: their matching server passes the
-    entry to cabinet 1's (TCP 37707) with the player's name, partner and ranks and passes the
-    messages back; without cabinet 1, the usual match. Player ids are unique in the link (cabinet
-    number - 1, times 200,000,000, added in the profile, removed when the card is looked up). Teams:
-    `WAL_GALAXY_LINK_TEAM` (option) `opposite` or `together` (national battle, 2 on 2); a boss is
-    fought together. Events, tournaments and store groups stay against the computer.
-    Firewall of cabinet 1's PC: UDP 17777 and TCP 37707 in, beside the link's own UDP ports.
   * The card screen allows card play only with a network interface (`CheckInfoNESYS`: the shop
     table and the LAN interface's MAC address): NESYS request 0x28 (`CLibMain::RequestNwifInfo`)
     answered as 0x17 (adapter info, reply 0x11F: status, DHCP, gateway, IP, mask, DHCP server,
@@ -9613,7 +9588,8 @@ is not on the image. The playable copy is rebuilt from what is readable:
     4th key read, the trigger held off target, health held full while playing. It aims with the
     player that plays (`PlayerManager.GetPlayer`: after a cut jump it can be player 2), skips a
     broken weak point (enabled still, `IsHittable` only while `HP > 0`) and reloads 24 key
-    reads in every 240.
+    reads in every 240. `WAL_MONSTEREYE_AUTOAIM_FIRST=<owner prefix>,...` has those owners' hit
+    frames shot before any other (`Firework,Factory_Box,Gastank`).
   - *Stage 1-2 and 4-1 after the cabinet's video*: the deck camera's stands were found from the
     video's frames: the bearings of parasols, tables, banners and the planter (level54, planter
     at 4.2,0, radius 2.6) under the clips' 40 degree view give one position each (x,z,heading):
@@ -10112,6 +10088,26 @@ is not on the image. The playable copy is rebuilt from what is readable:
     worked out from their neighbours and the wasp's, fly's and bat's same emitters; two materials
     are choices (the splash 24:27, the sparks 24:22). The fish's `_Color` is raised (they were
     almost black).
+  - *Fireworks factory's explosions* (Stage 1-1 Cut33, the scorpion boss): the three thrown boxes
+    (blue, purple, yellow bursts), the gas tank and the fireworks stack have their explosions back. The objects of
+    sharedassets24 were all there but for a few bytes: 63 of them completed (`filled-blocks.tsv`:
+    component lists, parents, places, from the links that point at them and their twins), so
+    whole prefabs come back. Some object names and two places are guesses.
+    - The tank's bursting clip (24:105) is partly lost: a `kept:<path>,...` row of
+      `lost-clips.tsv` (`KeptCurves()`) keeps the curves of the listed paths, read from the
+      partial decode.
+    - Its scripts carry the slot numbers of another build of the scripts (`patches.tsv`): 512 is
+      514 `RealTimeEffect`, 334 is 335 `RendererTriggerAction`, 1100 is 1110
+      `AnimationStatePlayingTriggerCondition` (a broken box's pieces go once its clip ends;
+      without it a piece hung in the air), 1156 is 1167 `VibrationPattern`.
+    - A MonoBehaviour with no game object (null `m_GameObject`) is an asset of its own:
+      `WholePrefabs()` no longer drops it.
+    - The stack plays its original path (24:97, at 1236.2,-29.2,-185.7), not the stand-in 11:48:
+      the camera (11:21, 40.65-43.65 s) looks there now, with the three rings right of the
+      middle as on the cabinet, and the boss (11:50) stays up to 6 m further back from 39.8 to
+      43.8 s, to keep its arm from before the rings.
+    - Filmed in the game: the tank and a yellow box. Not yet: the blue and purple bursts, the
+      stack's explosion and the boss's new distance.
   - *Darker scenes* (slot 322, `pins.tsv`): the stages' `SceneEnter` triggers are
     `DeluxEffectTriggerAction`s (64 bytes, the guess there was `Bouyancy`); they apply the
     scene's post-effect preset (`Resources/Common/DeluxeEffectPrefebListData`, by camera and

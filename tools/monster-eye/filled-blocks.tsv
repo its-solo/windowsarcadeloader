@@ -1,10 +1,71 @@
-# Monster Eye 5D: the unknown bytes of objects a partial decode knows but for a block or two
-# (MonsterEyeRebuild FilledObjects(), before RecoveredObjects() leaves the partly known ones out).
-# file	path id	offset	bytes	why
-sharedassets37.assets	99	96	0000803f000000000000000000000000	water03's renderer: normal direction, sort mode, no mesh, as in its twins (sharedassets84, 86)
-sharedassets37.assets	101	0	000000003e000000010000ff0000803f	fly_b_P's renderer: its game object 62, on, no lightmap
-sharedassets37.assets	102	24	0000000001000000040000001b000000	Ef_Poison_01a's renderer: one material, which one unknown; Ef_water_03_re (24:27) for the twins' water splash
-sharedassets37.assets	103	0	0000000042000000010000ff0000803f	spark06's renderer: its game object 66, on, no lightmap
-sharedassets37.assets	103	80	00000000cdcccc3d0000000000000000	spark06's renderer: velocity scale 0.1, as in its twins (sharedassets32, 33, 80)
-sharedassets37.assets	106	0	0000000044000000	RealTimeEffect of Ef_Die_FlyFish_L: its game object 68
-sharedassets37.assets	107	16	0202000000000000	RealTimeEffect (sharedassets0:514) of offset_anim, the one 24-byte script beside an Animation in every other broken model
+
+sharedassets24.assets	114	0	040000000400000000000000e2000000c6000000000000005e010000c7000000000000009c0100007200000000000000db010000110000001700000045665f4469655f466163746f72795f426f785f426c756500000001	Ef_Die_Factory_Box_Blue: its components (each names its owner), layer, name
+sharedassets24.assets	115	0	030000000400000000000000e3000000c6000000000000005f010000c7000000000000009d0100001100000010000000	Example_Firework: its components (each names its owner), layer, name
+sharedassets24.assets	116	8	00000000e4000000c60000000000000060010000c7000000000000009e0100007200000000000000dd010000110000001900000045665f4469655f466163746f72795f426f785f59656c6c6f77000000	Ef_Die_Factory_Box_Yellow: its components (each names its owner), layer, name
+sharedassets24.assets	117	8	00000000e5000000c60000000000000061010000c7000000000000009f010000	Circle_sizedown: its components (each names its owner), layer, name
+sharedassets24.assets	118	0	010000000400000000000000e6000000	Plane Transform 1: its components (each names its owner), layer, name
+sharedassets24.assets	119	0	020000000400000000000000e700000089000000000000005b0100000f0000000800000061636330365f6231000001	acc06_b1: its components (each names its owner), layer, name
+sharedassets24.assets	120	0	040000000400000000000000e8000000	Factory_Box_Die: its components (each names its owner), layer, name
+sharedassets24.assets	185	8	0000000029010000c60000000000000089010000c700000000000000c7010000	sparkline: its components (each names its owner), layer, name
+sharedassets24.assets	186	8	0000000005010000c6000000000000006c010000c700000000000000aa010000	Explosion_09: its components (each names its owner), layer, name
+sharedassets24.assets	187	8	000000002b0100000f00000007000000	Bone001: its components (each names its owner), layer, name
+sharedassets24.assets	188	0	0100000004000000000000002c010000	p_firework05_frag_015: its components (each names its owner), layer, name
+sharedassets24.assets	189	8	000000002d0100000000000015000000	p_firework05_frag_006: its components (each names its owner), layer, name
+sharedassets24.assets	190	0	0300000004000000000000002e010000c6000000000000008b010000c700000000000000c9010000110000001000000045665f4469655f47617374616e6b5f32	Ef_Die_Gastank_2: its components (each names its owner), layer, name
+sharedassets24.assets	191	8	0000000015010000c60000000000000076010000c700000000000000b4010000	Explosion_03: its components (each names its owner), layer, name
+sharedassets24.assets	192	8	0000000030010000170000000000000052010000210000000000000053010000	Object002: its components (each names its owner), layer, name
+sharedassets24.assets	193	8	00000000310100000f00000015000000	p_firework05_frag_014: its components (each names its owner), layer, name
+sharedassets24.assets	193	40	675f303134000000000001	p_firework05_frag_014: its components (each names its owner), layer, name
+sharedassets24.assets	194	32	726b30355f667261675f303038000000	p_firework05_frag_008: its components (each names its owner), layer, name
+sharedassets24.assets	195	8	0000000033010000c6000000000000008d010000c700000000000000cb0100001100000004000000476c6f77000001	Glow: its components (each names its owner), layer, name
+sharedassets24.assets	196	0	0300000004000000000000002a010000c60000000000000085010000c700000000000000c3010000110000000c000000	Explosion_08: its components (each names its owner), layer, name
+sharedassets24.assets	197	32	726b30355f667261675f303131000000	p_firework05_frag_011: its components (each names its owner), layer, name
+sharedassets24.assets	198	8	00000000360100000000000015000000	p_firework05_frag_011: its components (each names its owner), layer, name
+sharedassets24.assets	199	0	03000000040000000000000037010000c6000000000000008f010000c700000000000000cd0100001100000015000000	ani4_09_par_Stone_Big: its components (each names its owner), layer, name
+sharedassets24.assets	200	0	030000000400000000000000ee000000c60000000000000062010000c700000000000000a0010000110000000c000000	Explosion_07: its components (each names its owner), layer, name
+sharedassets24.assets	201	0	01000000040000000000000039010000	p_firework05_frag_008: its components (each names its owner), layer, name
+sharedassets24.assets	201	32	726b30355f667261675f303038000000	p_firework05_frag_008: its components (each names its owner), layer, name
+sharedassets24.assets	202	8	000000003a0100000000000015000000	p_firework05_frag_017: its components (each names its owner), layer, name
+sharedassets24.assets	202	40	675f303137000000000001	p_firework05_frag_017: its components (each names its owner), layer, name
+sharedassets24.assets	203	0	0300000004000000000000003b010000c60000000000000091010000c7000000	ani4_09_par_Stone_Small02: its components (each names its owner), layer, name
+sharedassets24.assets	204	0	0300000004000000000000000d010000c60000000000000071010000c700000000000000af010000110000000e000000	Explosion_dust: its components (each names its owner), layer, name
+sharedassets24.assets	205	8	000000003d0100000f00000015000000	p_firework05_frag_006: its components (each names its owner), layer, name
+sharedassets24.assets	207	8	000000003f010000c60000000000000093010000c700000000000000d1010000	ani4_09_par_Smoke02: its components (each names its owner), layer, name
+sharedassets24.assets	208	0	0300000004000000000000003c010000c6000000000000008e010000c700000000000000cc010000110000000c000000	Explosion_02: its components (each names its owner), layer, name
+sharedassets24.assets	209	0	01000000040000000000000041010000	p_firework05_frag_003: its components (each names its owner), layer, name
+sharedassets24.assets	210	8	00000000420100000000000015000000	p_firework05_frag_025: its components (each names its owner), layer, name
+sharedassets24.assets	211	0	03000000040000000000000043010000c60000000000000084010000c700000000000000c20100001100000005000000	Flare: its components (each names its owner), layer, name
+sharedassets24.assets	212	0	04000000040000000000000034010000c6000000000000008a010000c7000000	Ef_Die_Factory_Firework: its components (each names its owner), layer, name
+sharedassets24.assets	212	48	df010000110000001700000045665f4469655f466163746f72795f46697265776f726b00000001	Ef_Die_Factory_Firework: its components (each names its owner), layer, name
+sharedassets24.assets	213	0	010000000400000000000000450100000f00000015000000	p_firework05_frag_002: its components (each names its owner), layer, name
+sharedassets24.assets	214	16	89000000000000005d01000000000000	CombinedPoly: its components (each names its owner), layer, name
+sharedassets24.assets	215	8	0000000047010000c60000000000000094010000c700000000000000d2010000	ani4_09_par_Stone_Small02: its components (each names its owner), layer, name
+sharedassets24.assets	216	24	5c0100000f0000000c000000436f6d62	CombinedPoly: its components (each names its owner), layer, name
+sharedassets24.assets	217	0	03000000040000000000000049010000c60000000000000095010000c700000000000000d30100001100000013000000	ani4_09_par_Smoke02: its components (each names its owner), layer, name
+sharedassets24.assets	218	8	000000004a0100006f00000000000000580100000f0000000f00000046616374	Factory_Box_Die: its components (each names its owner), layer, name
+sharedassets24.assets	219	0	0300000004000000000000004b010000c60000000000000098010000c700000000000000d6010000110000000f000000	Circle_sizedown: its components (each names its owner), layer, name
+sharedassets24.assets	220	8	000000004c0100006f0000000000000059010000000000000f00000046616374	Factory_Box_Die: its components (each names its owner), layer, name
+sharedassets24.assets	221	0	0300000004000000000000004d010000c60000000000000099010000c700000000000000d70100001100000005000000	Board: its components (each names its owner), layer, name
+sharedassets24.assets	222	16	c6000000000000009a010000c700000000000000d8010000110000000d00000044796e616d69635f426f785f32000000	Dynamic_Box_2: its components (each names its owner), layer, name
+sharedassets24.assets	223	8	000000004e010000c60000000000000097010000c700000000000000d5010000110000000d00000044796e616d69635f	Dynamic_Box_3: its components (each names its owner), layer, name
+sharedassets24.assets	224	0	03000000040000000000000050010000c6000000000000009b010000c700000000000000d90100001100000014000000	Ef_Die_Dynamic_Box_5: its components (each names its owner), layer, name
+sharedassets24.assets	225	8	0000000051010000c60000000000000096010000c700000000000000d40100007200000000000000de010000110000001000000045665f4469655f47617374616e6b5f31000001	Ef_Die_Gastank_1: its components (each names its owner), layer, name
+sharedassets24.assets	226	0	0000000072000000	Ef_Die_Factory_Box_Blue: its transform (parent and children name each other)
+sharedassets24.assets	226	56	ea00000000000000f200000000000000f900000000000000090100000000000011010000000000001901000000000000210100000000000000000000	Ef_Die_Factory_Box_Blue: its transform (parent and children name each other)
+sharedassets24.assets	227	48	0100000000000000fa000000000000001a010000	Example_Firework: its transform (parent and children name each other)
+sharedassets24.assets	228	0	0000000074000000	Ef_Die_Factory_Box_Yellow: its transform (parent and children name each other)
+sharedassets24.assets	228	56	ec00000000000000f400000000000000fb000000000000000b0100000000000013010000000000001b01000000000000230100000000000000000000	Ef_Die_Factory_Box_Yellow: its transform (parent and children name each other)
+sharedassets24.assets	230	16	00000000f404353f0000000000000000000000000000803f0000803f0000803f	Plane Transform 1: an empty object, its place unknown (nothing there)
+sharedassets24.assets	231	48	0000000000000000ef000000	acc06_b1: its transform (parent and children name each other)
+sharedassets24.assets	232	48	1000000000000000f000000000000000f700000000000000ff0000000000000007010000000000000f0100000000000017010000000000001f0100000000000027010000000000002c010000000000003101000000000000350100000000000039010000000000003d010000000000004101000000000000450100000000000048010000000000004a010000	Factory_Box_Die: its transform (parent and children name each other)
+sharedassets24.assets	233	16	00000000f404353f6686abbaeb61ff3e66c643be0000803f0000803f0000803f	p_firework05_frag_027: its transform (parent and children name each other, placed as in the clip 104)
+sharedassets24.assets	234	0	000000007a000000f40435b3f404b532	Ef_SmokeScene02: its transform (parent and children name each other, placed as its twin 274)
+sharedassets24.assets	235	0	000000007b0000002ebdbbb300000000	Explosion Splinters Particle System: its transform (parent and children name each other, placed as its twin 273)
+sharedassets24.assets	236	0	000000007c000000f40435b3f404b532	Ef_SmokeScene02: its transform (parent and children name each other, placed as its twin 274)
+sharedassets24.assets	237	16	00000000f404353f000000003c3e063f	Board: its place, as the twin Board (333); its height a guess
+sharedassets24.assets	239	48	0800000000000000e700000000000000fe0000000000000006010000000000002b010000000000003001000000000000	Dynamic_factory_Gastank: its transform (parent and children name each other)
+sharedassets24.assets	239	112	160100000000000000000000	Dynamic_factory_Gastank: its transform (parent and children name each other)
+sharedassets24.assets	240	16	00000000f404353f6686abbaeb61ff3e66c643be0000803f0000803f0000803f	p_firework05_frag_027: its transform (parent and children name each other, placed as in the clip 104)
+sharedassets24.assets	241	16	00000000f404353f523cccbe3dca643e33cd28be0000803f0000803f0000803f	p_firework05_frag_016: its transform (parent and children name each other, placed as in the clip 104)
+sharedassets24.assets	242	0	00000000820000000000000000000000	Explosion_02: its transform (parent and children name each other, placed as its twin 244)
+sharedassets24.assets	243	0	000000008300000036c2adb3b6b8e7b1badf7f3e0be177bf0000000000000000	Fireball Particle System: its transform (parent and children name each other, placed as its twin 265)

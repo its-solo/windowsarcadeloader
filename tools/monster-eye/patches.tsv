@@ -176,3 +176,11 @@ sharedassets84.assets	5	352	0b0000005f53706563436f6c6f7278006fe1573f6fe1573f6fe1
 sharedassets86.assets	3	352	0b0000005f53706563436f6c6f7278006fe1573f6fe1573f6fe1573f0000803f	0a0000005f54696e74436f6c6f7200000000803f0000803f6666263f0000003f	the large flies' wings: lighter, golden veins as on the cabinet (its unused _SpecColorx made the blending shader's _TintColor)
 sharedassets37.assets	3	496	0000803f0000803f0000803f	9a99b93f5c8fc23f3333d33f	Stage 1-2's flying fish: silver blue as on the cabinet, not black
 sharedassets37.assets	103	32	020000000a000000	0400000016000000	the flying fish's death sparks: their material sharedassets2:10 is lost, Ef_trail_04_add
+sharedassets24.assets	475	12	0200000000020000	0200000002020000	the fireworks factory's scripts, numbered as in another build: RealTimeEffect, as on the same explosions of other files
+sharedassets24.assets	476	12	0200000000020000	0200000002020000	the fireworks factory's scripts, numbered as in another build: RealTimeEffect, as on the same explosions of other files
+sharedassets24.assets	477	12	0200000000020000	0200000002020000	the fireworks factory's scripts, numbered as in another build: RealTimeEffect, as on the same explosions of other files
+sharedassets24.assets	478	12	0200000000020000	0200000002020000	the fireworks factory's scripts, numbered as in another build: RealTimeEffect, as on the same explosions of other files
+sharedassets24.assets	479	12	0200000000020000	0200000002020000	the fireworks factory's scripts, numbered as in another build: RealTimeEffect, as on the same explosions of other files
+sharedassets24.assets	480	12	020000004e010000	020000004f010000	the fireworks factory's scripts, numbered as in another build: RendererTriggerAction: the broken box's pieces off
+sharedassets24.assets	481	12	020000004c040000	0200000056040000	the fireworks factory's scripts, numbered as in another build: AnimationStatePlayingTriggerCondition: when its break animation ends
+sharedassets24.assets	474	12	0200000084040000	020000008f040000	the fireworks factory's scripts, numbered as in another build: VibrationPattern (Quake04_1s, two of the scorpion fight's VibrationTriggerActions)

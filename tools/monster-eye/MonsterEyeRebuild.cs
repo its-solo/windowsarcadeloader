@@ -860,7 +860,7 @@ public static partial class MonsterEyeRebuild
             foreach (var c in group)
             {
                 long id = long.Parse(c[1]);
-                if (PartialsDir == null && c[3].StartsWith("mended:"))
+                if (PartialsDir == null && (c[3].StartsWith("mended:") || c[3].StartsWith("kept:")))
                     continue;
                 file.Objects.RemoveAll(o => o.PathId == id);
                 var data = c[3].StartsWith("copy:") && c[3].Contains(" || ") ? SequenceClip(folder, c[3], c[2])
@@ -869,6 +869,7 @@ public static partial class MonsterEyeRebuild
                     : c[3].StartsWith("gait:") ? GaitClip(folder, c[3].Substring(5), c[2])
                     : c[3].StartsWith("swim:") ? SwimClip(folder, c[3].Substring(5), c[2], c.Length > 4 ? c[4] : "")
                     : c[3].StartsWith("mended:") ? MendedClip(group.Key, id, long.Parse(c[3].Substring(7)), c[2], c.Length > 4 ? c[4] : "")
+                    : c[3].StartsWith("kept:") ? KeptCurves(group.Key, id, c[3].Substring(5).Split(','), c[2])
                     : c[3].Contains(" && ") ? PathClips(file, c[2], c[3], c.Length > 4 ? c[4] : "")
                     : PathClip(file, c[2], c[3], c.Length > 4 ? c[4] : "");
                 file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = AnimationClipClass, ClassId = AnimationClipClass, Data = data });
@@ -1016,6 +1017,75 @@ public static partial class MonsterEyeRebuild
                 throw new InvalidDataException(file + ":" + id + ": lost after its curves");
         Console.WriteLine("{0} ({1}:{2}): {3} curves with lost keys held", name, file, id, held);
         return new Writer().Str(name).Raw(d.Skip(4 + pad(BitConverter.ToInt32(d, 0))).ToArray()).Bytes();
+    }
+
+    /// A clip of a partial decode with whole curves lost (`kept:<path>,<path>...`): only the curves
+    /// of those paths (in the clip's order, each found by its path, their rotations all known), for
+    /// an object without the others' children. The rest of the clip, its events included, is its own.
+    static byte[] KeptCurves(string file, long id, string[] paths, string name)
+    {
+        Func<int, int, bool> known;
+        byte[] d = PartialObject(file, id, out known);
+        if (d == null)
+            throw new InvalidDataException(file + ":" + id + ": not in the partial decode (build.sh's partials folder)");
+        Func<int, int> pad = n => (n + 3) / 4 * 4;
+        // the end of the known curve of `floats` a key starting at `at`, -1 when there is none
+        Func<int, int, int> end = (at, floats) =>
+        {
+            if (at < 0 || at + 4 > d.Length || !known(at, 4)) return -1;
+            int keys = BitConverter.ToInt32(d, at);
+            if (keys < 1 || keys > 10000) return -1;
+            int tail = at + 4 + keys * floats * 4 + 8;
+            if (tail + 4 > d.Length || !known(at, tail + 4 - at)) return -1;
+            int length = BitConverter.ToInt32(d, tail);
+            if (length < 0 || length > 500 || tail + 4 + pad(length) > d.Length || !known(tail, 4 + pad(length))) return -1;
+            for (int k = 1; k < keys; k++)
+                if (!(BitConverter.ToSingle(d, at + 4 + k * floats * 4) > BitConverter.ToSingle(d, at + 4 + (k - 1) * floats * 4))) return -1;
+            return tail + 4 + pad(length);
+        };
+        var kinds = new[] { new List<byte[]>(), new List<byte[]>(), new List<byte[]>() };   // rotations, positions, scales
+        int last = 0;
+        var moves = new SortedDictionary<int, KeyValuePair<int, byte[]>>();   // by place: the path's rank, the curve
+        for (int rank = 0; rank < paths.Length; rank++)
+        {
+            string p = paths[rank];
+            var text = new Writer().Str(p).Bytes();
+            for (int o = 4; o + text.Length <= d.Length; o += 4)
+            {
+                if (BitConverter.ToInt32(d, o) != p.Length || !known(o, text.Length) || !d.Skip(o).Take(text.Length).SequenceEqual(text)) continue;
+                foreach (int floats in new[] { 13, 10 })
+                {
+                    int at = Enumerable.Range(1, 10000).Select(n => o - 12 - n * floats * 4).TakeWhile(a => a > 0)
+                        .Where(a => end(a, floats) == o + text.Length && BitConverter.ToInt32(d, a) == (o - 12 - a) / (floats * 4)).DefaultIfEmpty(-1).First();
+                    if (at < 0) continue;
+                    var curve = d.Skip(at).Take(o + text.Length - at).ToArray();
+                    if (floats == 13) kinds[0].Add(curve); else moves.Add(at, new KeyValuePair<int, byte[]>(rank, curve));
+                    last = Math.Max(last, o + text.Length);
+                    break;
+                }
+            }
+        }
+        // the positions, then the scales: the paths start again (a path that does not move has no curve)
+        int kind = 1, before = -1;
+        foreach (var m in moves.Values)
+        {
+            if (m.Key <= before) kind++;
+            if (kind > 2)
+                throw new InvalidDataException(file + ":" + id + ": its paths are not in the clip's order");
+            kinds[kind].Add(m.Value);
+            before = m.Key;
+        }
+        if (kinds[0].Count != paths.Length || kind != 2)
+            throw new InvalidDataException(string.Format("{0}:{1}: {2} rotation, {3} position and {4} scale curves for {5} paths", file, id, kinds[0].Count, kinds[1].Count, kinds[2].Count, paths.Length));
+        for (int next; (next = end(last, 10)) > 0; ) last = next;   // the other paths' last scale curves
+        if (!known(last, d.Length - last))
+            throw new InvalidDataException(file + ":" + id + ": lost after its curves");
+        int head = 4 + pad(BitConverter.ToInt32(d, 0));
+        var w = new Writer().Str(name).Raw(d.Skip(head).Take(8).ToArray());
+        w.Int(kinds[0].Count); foreach (var c in kinds[0]) w.Raw(c);
+        w.Int(0);   // compressed rotation curves
+        for (int k = 1; k < 3; k++) { w.Int(kinds[k].Count); foreach (var c in kinds[k]) w.Raw(c); }
+        return w.Raw(d.Skip(last).ToArray()).Bytes();
     }
 
     /// A readable object's bytes: `spec` is `<file>:<path id>*<scale>`; the scale parsed out.
@@ -3707,7 +3777,11 @@ public static partial class MonsterEyeRebuild
         }
         // components (their first field is m_GameObject) of game objects not in the file
         var components = new HashSet<int> { 4, 20, 23, 33, 54, 59, 64, 65, 81, 82, 92, 95, 96, 108, 111, 114, 119, 120, 124, 135, 136, 137, 143, 144, 145, 146, 153, 154, 198, 199, 205, 212 };
+        // (none at all, a null reference: an asset of its own, a VibrationPattern)
+        const int MonoBehaviourClass = 114;
+        Func<byte[], bool> asset = d => BitConverter.ToInt64(d, 0) == 0;
         var orphans = new HashSet<long>(file.Objects.Where(o => components.Contains(o.ClassId) && o.Data.Length >= 8
+                                                               && !(o.ClassId == MonoBehaviourClass && asset(o.Data))
                                                                && !byId.ContainsKey(local(o.Data, 0))).Select(o => o.PathId));
         var dropRoots = new HashSet<long>(broken.Select(find));
         file.Objects.RemoveAll(o => orphans.Contains(o.PathId) || (root.ContainsKey(o.PathId) && dropRoots.Contains(find(o.PathId))));

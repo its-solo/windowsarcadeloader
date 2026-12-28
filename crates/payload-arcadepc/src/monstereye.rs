@@ -979,8 +979,13 @@ unsafe fn all_items(array: *const u8) -> Vec<*const u8> {
 
 /// Debug (`WAL_MONSTEREYE_AUTOAIM` 1), for headless runs through a stage: player 1 aims at an
 /// enabled hit frame on the picture (a weak point first, the nearest to the last target), and
-/// fires (`acquire_key_states`). Unity's main thread, every 100 ms.
+/// fires (`acquire_key_states`); `WAL_MONSTEREYE_AUTOAIM_FIRST` (`<owner>,<owner>...`, prefixes):
+/// these objects before any other. Unity's main thread, every 100 ms.
 fn auto_aim() {
+    static FIRST: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
+        let list = std::env::var("WAL_MONSTEREYE_AUTOAIM_FIRST").unwrap_or_default();
+        list.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect()
+    });
     // owners of hit frames that are no monster: the street's crates
     const SCENERY: [&str; 1] = ["Destroyable_"];
     use std::ffi::c_void;
@@ -1038,6 +1043,7 @@ fn auto_aim() {
     let all = m.invoke(m.method(m.class(ue, "UnityEngine", "Object"), "FindObjectsOfType", 1), null, &mut args).unwrap_or(null);
     let last = a.target;
     let mut best: Option<(bool, f32, (f32, f32), P)> = None;
+    let mut best_first = false;
     // debug: every 5 s, every enabled hit frame on the picture
     static DUMP: Mutex<Option<std::time::Instant>> = Mutex::new(None);
     let dump = {
@@ -1120,7 +1126,9 @@ fn auto_aim() {
             continue;
         }
         let d = last.map_or(0.0, |(lx, ly)| (x - lx).hypot(y - ly));
-        if best.is_none_or(|(bw, bd, _, _)| (weak, -d) > (bw, -bd)) {
+        let first = FIRST.iter().any(|n| name.starts_with(n.as_str()));
+        if best.is_none_or(|(bw, bd, _, _)| (first, weak, -d) > (best_first, bw, -bd)) {
+            best_first = first;
             best = Some((weak, d, (x, y), f));
         }
     }
