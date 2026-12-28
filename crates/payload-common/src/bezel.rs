@@ -459,10 +459,12 @@ pub fn init() {
     if path.is_empty() || path == "0" {
         return;
     }
-    // Native presentation composes a bezel image and the game before fitting them inside the
-    // Sinden frame; black strips beside a window not covering the screen stay (Silent Scope:
-    // Bone Eater's 16:9 window on a 16:10 screen: the desktop and the taskbar around the frame)
-    if crate::border::config().is_some() && path != "black" { return; }
+    // in the Sinden frame, native presentation draws the bezel's image inside the frame; the
+    // strips beside a window not covering the screen stay, black: without them the desktop and
+    // the taskbar showed around the frame (Silent Scope: Bone Eater's 16:9 window on a 16:10
+    // screen, Lethal Enforcers 3's 4:3 one with a bezel image), and art next to the frame could
+    // mislead the gun
+    let path = if crate::border::config().is_some() { "black".to_string() } else { path };
     if path == "black" {
         // no image: the strips are only painted black
         log!("bezel: black");
