@@ -8,6 +8,12 @@ name: Star Wars Battle Pod - The Force Awakens
 # A DXVK copy left in Binaries\Win64 would replace the runner's.
 hide: [d3d9.dll, d3d10core.dll, d3d11.dll, dxgi.dll]
 
+# The cabinet's save drives: test menu settings, bookkeeping, credits, rankings (each file
+# on both).
+drives:
+  f: F
+  g: G
+
 env:
   # English (the operator menu language otherwise; JPN, CHN... also possible)
   WAL_NAMCOES3_LANGUAGE: ENG
