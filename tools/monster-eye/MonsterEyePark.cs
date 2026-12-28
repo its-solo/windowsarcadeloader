@@ -159,7 +159,9 @@ public static partial class MonsterEyeRebuild
 
     /// Copied clips of one rig one after another (`copy:... || <start> copy:... || ...`, starts in
     /// seconds): each is held after its end until the next one starts, there without a move
-    /// between (a hero running past, out of sight, then back with another gesture).
+    /// between (a hero running past, out of sight, then back with another gesture). A start
+    /// `<start>/<blend>`: the pose held only to <blend> seconds before, then eased into the next
+    /// clip's first one (the boss from its run to its blow to its roar, Stage 5's opening).
     static byte[] SequenceClip(string folder, string spec, string name)
     {
         var parts = spec.Split(new[] { " || " }, StringSplitOptions.None).Select((p, i) =>
@@ -167,7 +169,8 @@ public static partial class MonsterEyeRebuild
             int space = i == 0 ? -1 : p.IndexOf(' ');
             var d = ScaledClip(folder, p.Substring(space + 1).Substring(5), name, "");
             int head = 4 + (System.Text.Encoding.UTF8.GetByteCount(name) + 3) / 4 * 4;
-            return new { Start = i == 0 ? 0f : F(p.Substring(0, space)), Data = d.Skip(head).ToArray() };
+            var when = i == 0 ? new[] { "0", "0.001" } : (p.Substring(0, space) + "/0.001").Split('/');
+            return new { Start = F(when[0]), Blend = F(when[1]), Data = d.Skip(head).ToArray() };
         }).ToList();
         List<byte[]> rots, poss; int rest;
         ClipCurves(parts[0].Data, out rots, out poss, out rest);
@@ -175,7 +178,7 @@ public static partial class MonsterEyeRebuild
         {
             List<byte[]> r2, p2; int rest2;
             ClipCurves(parts[i].Data, out r2, out p2, out rest2);
-            float start = parts[i].Start;
+            float start = parts[i].Start, blend = parts[i].Blend;
             Func<List<byte[]>, List<byte[]>, int, List<byte[]>> join = (a, b, floats) => a.Select(e =>
             {
                 string path = CurvePath(e, floats);
@@ -183,17 +186,22 @@ public static partial class MonsterEyeRebuild
                 if (next == null) return e;
                 int n = BitConverter.ToInt32(e, 0), m = BitConverter.ToInt32(next, 0), size = floats * 4;
                 int values = (floats - 1) / 3;
-                var keys = Enumerable.Range(0, n).Select(k => e.Skip(4 + k * size).Take(size).ToArray()).Where(k => BitConverter.ToSingle(k, 0) < start - 0.002f).ToList();
+                var keys = Enumerable.Range(0, n).Select(k => e.Skip(4 + k * size).Take(size).ToArray()).Where(k => BitConverter.ToSingle(k, 0) < start - blend - 0.001f).ToList();
                 // the last pose held: flat slopes, and again just before the next clip
                 var hold = (byte[])keys[keys.Count - 1].Clone();
                 Array.Clear(hold, 4 + values * 4, size - 4 - values * 4);
                 Array.Clear(keys[keys.Count - 1], 4 + 2 * values * 4, values * 4);
-                Array.Copy(BitConverter.GetBytes(start - 0.001f), 0, hold, 0, 4);
+                Array.Copy(BitConverter.GetBytes(start - blend), 0, hold, 0, 4);
                 keys.Add(hold);
+                // eased the short way round: the next rotations in the hemisphere of the held one
+                float dot = 0;
+                for (int c = 0; values == 4 && c < 4; c++) dot += BitConverter.ToSingle(hold, 4 + 4 * c) * BitConverter.ToSingle(next, 4 + 4 + 4 * c);
                 for (int k = 0; k < m; k++)
                 {
                     var key = next.Skip(4 + k * size).Take(size).ToArray();
                     Array.Copy(BitConverter.GetBytes(BitConverter.ToSingle(key, 0) + start), 0, key, 0, 4);
+                    for (int c = 0; blend > 0.01f && dot < 0 && c < 3 * values; c++)
+                        Array.Copy(BitConverter.GetBytes(-BitConverter.ToSingle(key, 4 + 4 * c)), 0, key, 4 + 4 * c, 4);
                     if (k == 0) Array.Clear(key, 4 + values * 4, values * 4);
                     keys.Add(key);
                 }
@@ -201,8 +209,76 @@ public static partial class MonsterEyeRebuild
             }).ToList();
             rots = join(rots, r2, 13);
             poss = join(poss, p2, 10);
+            if (blend > 0.01f) StraightJoin(rots, poss, start - blend, start);
         }
         return new Writer().Str(name).Raw(JoinClip(parts[0].Data, rots, poss, rest)).Bytes();
+    }
+
+    /// The keys of an eased join on @Root's one child, so that the body goes straight from the held
+    /// pose to the next: each clip turns @Root its own way, with the child far from it, and easing
+    /// the two apart from each other swung the boss 150 m aside.
+    static void StraightJoin(List<byte[]> rots, List<byte[]> poss, float from, float to)
+    {
+        var kids = rots.Select(e => CurvePath(e, 13)).Where(p => p.StartsWith("@Root/") && p.IndexOf('/', 6) < 0).ToList();
+        if (kids.Count != 1) return;
+        Func<List<byte[]>, string, int, int> index = (l, path, floats) => l.FindIndex(e => CurvePath(e, floats) == path);
+        int rr = index(rots, "@Root", 13), rp = index(poss, "@Root", 10), cr = index(rots, kids[0], 13), cp = index(poss, kids[0], 10);
+        if (rr < 0 || rp < 0 || cr < 0 || cp < 0) return;
+        Func<byte[], int, float, double[]> key = (e, floats, time) =>
+        {
+            int k = Enumerable.Range(0, BitConverter.ToInt32(e, 0)).OrderBy(j => Math.Abs(BitConverter.ToSingle(e, 4 + j * floats * 4) - time)).First();
+            return Enumerable.Range(1, (floats - 1) / 3).Select(f => (double)BitConverter.ToSingle(e, 4 + (k * floats + f) * 4)).ToArray();
+        };
+        Func<double[], double[], double[]> mul = (a, b) => new[]
+        {
+            a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+            a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+        };
+        Func<double[], double[]> inverse = q => new[] { -q[0], -q[1], -q[2], q[3] };
+        Func<double[], double[], double[]> turn = (q, v) => mul(mul(q, new[] { v[0], v[1], v[2], 0 }), inverse(q)).Take(3).ToArray();
+        Func<double[], double[], double, double[]> mix = (a, b, s) => a.Zip(b, (x, y) => x + (y - x) * s).ToArray();
+        Func<double[], double[]> unit = q => { double n = Math.Sqrt(q.Sum(x => x * x)); return q.Select(x => x / n).ToArray(); };
+        var q0 = key(rots[rr], 13, from); var q1 = key(rots[rr], 13, to); var p0 = key(poss[rp], 10, from); var p1 = key(poss[rp], 10, to);
+        var w0 = mul(unit(q0), key(rots[cr], 13, from)); var w1 = mul(unit(q1), key(rots[cr], 13, to));
+        if (w0.Zip(w1, (a, b) => a * b).Sum() < 0) w1 = w1.Select(x => -x).ToArray();
+        var v0 = turn(unit(q0), key(poss[cp], 10, from)).Zip(p0, (a, b) => a + b).ToArray(); var v1 = turn(unit(q1), key(poss[cp], 10, to)).Zip(p1, (a, b) => a + b).ToArray();
+        int steps = Math.Max(4, (int)Math.Ceiling((to - from) * 30));
+        var qs = new List<double[]>(); var ps = new List<double[]>(); var rq = new List<double[]>(); var rt = new List<double[]>();
+        for (int i = 0; i <= steps; i++)
+        {
+            double s = (double)i / steps; s = s * s * (3 - 2 * s);
+            rq.Add(unit(mix(q0, q1, s))); rt.Add(mix(p0, p1, s));
+            var root = inverse(rq[i]);
+            var q = mul(root, unit(mix(w0, w1, s)));
+            // one hemisphere all along, the held key's
+            var before = i == 0 ? key(rots[cr], 13, from) : qs[i - 1];
+            qs.Add(q.Zip(before, (a, b) => a * b).Sum() < 0 ? q.Select(x => -x).ToArray() : q);
+            ps.Add(turn(root, mix(v0, v1, s).Zip(mix(p0, p1, s), (a, b) => a - b).ToArray()));
+        }
+        double step = (to - from) / steps;
+        // the clip after the join in the hemisphere the join ends in
+        bool flip = qs[steps].Zip(key(rots[cr], 13, to), (a, b) => a * b).Sum() < 0;
+        Func<byte[], int, List<double[]>, bool, byte[]> insert = (e, floats, v, flipped) =>
+        {
+            int n = BitConverter.ToInt32(e, 0), size = floats * 4, values = (floats - 1) / 3;
+            var keys = Enumerable.Range(0, n).Select(k => e.Skip(4 + k * size).Take(size).ToArray()).ToList();
+            foreach (var k in keys.Where(k => flipped && BitConverter.ToSingle(k, 0) > to - 1e-4f))
+                for (int f = 1; f < floats; f++) Array.Copy(BitConverter.GetBytes(-BitConverter.ToSingle(k, 4 * f)), 0, k, 4 * f, 4);
+            int at = keys.FindIndex(k => BitConverter.ToSingle(k, 0) > to - 1e-4f);
+            keys.InsertRange(at, Enumerable.Range(1, steps - 1).Select(i =>
+            {
+                var w = new Writer().Float((float)(from + i * step));
+                foreach (double x in v[i]) w.Float((float)x);
+                for (int side = 0; side < 2; side++)
+                    for (int f = 0; f < values; f++) w.Float((float)((v[i + 1][f] - v[i - 1][f]) / (2 * step)));
+                return w.Bytes();
+            }));
+            return new Writer().Int(keys.Count).Raw(keys.SelectMany(k => k).ToArray()).Raw(e.Skip(4 + n * size).ToArray()).Bytes();
+        };
+        rots[cr] = insert(rots[cr], 13, qs, flip);
+        poss[cp] = insert(poss[cp], 10, ps, false);
+        rots[rr] = insert(rots[rr], 13, rq, false);
+        poss[rp] = insert(poss[rp], 10, rt, false);
     }
 
     /// An `outfit` texture row (see the file's comment).

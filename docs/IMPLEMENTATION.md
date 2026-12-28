@@ -8655,7 +8655,6 @@ player's `WebPlayer.ocx`, `webplayerconfig.exe`, its manifest and `virtoolsview.
 
 #### Monster Eye 5D (IGS, `monstereye.rs`, work in progress)
 
-IGS Unity 4.6.6f2 lightgun (2017), 32-bit stock player. The cabinet disk was copied without
 Unattached animation clips: 214 of the readable clips were on no Animation component's default clip
 and in no row of `tools/monster-eye/*.tsv`. Checked against the scripts' references: 192 of them are
 used by the game itself (123 by the shots' `AnimationTriggerAction`, whose character exists in every
@@ -8666,6 +8665,7 @@ cutscene clips need no hooking up. 22 have no user: 4 are our own replaced Stage
 `bullet_hit_light`, `Take 001` in sharedassets24, `FlyingFish_die`, `path4-1_13_catch_M_02`). To do:
 look for those last 18's place, first the two beetle clips named after cuts 05 and 23.
 
+IGS Unity 4.6.6f2 lightgun (2017), 32-bit stock player. The cabinet disk was copied without
 IGS's decryption: 20 DLLs and 66 asset files are encrypted. The cipher works on 16-byte blocks
 and does not depend on the block's position (the zero block always encrypts to `b7231ecd...`).
 The clusters of the protected files hold leftovers of an older, fully encrypted install of
@@ -9020,8 +9020,66 @@ is not on the image. The playable copy is rebuilt from what is readable:
     Added to rewritten cameras (`lost-clips.tsv`), timed on the video: Cut04's wrecks and smoke
     (`EF_cut04_02`, `_04`, `_03`, the claw's dust), Cut13's dust (`Stage5_Cut13_1` at the left
     slam, `_02` at the right one, `_04` and `_03` when the hand breaks the corner,
-    `cam5_13-1_cutscene` over the street). Not placed: Cut03's `EF_stage5_cut03` and
-    `cam5_03-4_cutscene`, Cut04's `EF_cut04_05`, and other stages' (Stage 1-2, 2, 3).
+    `cam5_13-1_cutscene` over the street). Two scripts listen to these names, 957 and 165
+    (`AnimationEventCounterTriggerCondition`): a call only 165 hears is not lost.
+    Stage 1-1 (sharedassets11): the rickshaw ride's smoke, falling boxes and burning street
+    (clip 9), the bike crash's (12-14) and the cars' (15) smoke, the boss's landing (19), and its
+    three freezes (18, the path clips 31 and 32 retimed on the video: tail 27.5 s, right hand
+    35.25 s, left hand 40.15 s). Stage 3 (sharedassets126): Cut02's two collapses, Cut07's, the
+    bats' flock object, and Cut09's elevator, whose name IGS spelt `/Cut09/Enbale_Elevator`.
+    Stage 5 Cut03: `EF_stage5_cut03` and the barrier (next). Not placed: Cut04's `EF_cut04_05`
+    (a puff at the garage's far end, out of every shot),
+    Stage 3's `Stage3_Cut07_b_1` (never within 190 m of the camera).
+  - *The garage's bats, bite and throw* (Stage 5 Cut04, `lost-clips.tsv`, sharedassets104; cabinet
+    video2 38:20-39:11). The bats' attacks are `_ActiveCombatPath` events of clip 9 (two flock
+    leaders, nine single bats): a rewrite of that row must keep them (they were lost once). The
+    last single bat starts at 14.4 s: bats 6-9 hover where the boss's hand comes in at 20 s and
+    take 3 s to leave the view, and 10-12 are left out (none on the video once the car stops).
+    Check this without the auto-aim, which shoots them all: the start button pressed again and
+    again (`--input-script`) keeps a player who does not shoot in the game.
+    The bite: camera 11 now holds the car at the mouth while the rings show
+    (`11_Atk&ShowWp_Bite`, with `16_Boss_Wait_EndATK` for the boss's wait), then calls
+    `17_Boss_EndATK`, which opens the jaw wide over the car, then `06_GoTo04-6_battle`. No clip
+    called 16 and 17 before. The hold's view is placed clear of the boss's claws.
+    The throw: in the boss's readable `EndAtk02` (sharedassets102:147) the right front hand sweeps
+    through the garage; the car (clip 38) and Bruce (clip 32, `S5_C04_Bruce 04-6`, new) follow that
+    hand, pass the camera at 12.6 s in slow motion (`_SetGamePlaySpeed` 0.14 for 1.25 s) and are
+    let go behind the garage's core at 13.05 s. The deck's floor is at y 12.3 there (the
+    parked cars' tyres): the camera on the ground stays above it (12.68). `EF_cut04_03`'s dust and rubble, which lie on the
+    hand's way, start as the slow motion ends: earlier they hide the car.
+  - *The car's inside* (Stage 5 Cut04, sharedassets104:7; cabinet video2 38:12-38:50). The
+    interior and its texture are lost: `cockpit=` on the `car:` mesh row draws the front and rear
+    seats' backs, the dashboard, the windscreen's frame and the wipers in code (`Cockpit`), on a
+    black and a dark grey spot of the paint. The car's clips (30, 34, 33, 36, 13, 14) follow the
+    eye at a fixed place: in the back seat, looking back over the rear seats while the car flees,
+    then between the front seats for the claw loop; during the bats the car is 0.5 m lower, out
+    of the picture as on the video. Stage 5's opening car (sharedassets101:32, 103:28) has the
+    same interior; the shot of Bruce (101:53) is taken from 0.25 m lower, under the windscreen's bar.
+  - *The garage's lap* (sharedassets104:9; cabinet video2 38:16-38:36): the camera keeps looking
+    sideways at the monster until the car stops, then swings to the hand; bats 03-09 and the
+    second flock (29) are carried with it, the late ones 3.2 m before the eye, the last starting at
+    15 s. At the entrance (clip 30) the eye is between the front seats. The pillars, railings and
+    deck edges (`b438`, 104:1001) are dark metal instead of the floor's concrete and its white lines.
+    The deck (level119) slopes from y 10.3 (x -13) to 12.4 (x 16): cameras 9-11 and the car follow
+    it, its wheels on it and the eye 1.25 m (1.8 m during the bats) over it.
+  - *The garage's bats and the deck* (`patches.tsv` level103, `lost-clips.tsv` 104:15-23, 28, 29):
+    `_AttackPlayer` ends the path at 2.1 s and `FlyAttack` flies the bat to a point of the screen:
+    S_Gnaw's went 1 m down, S_Gnaw_2P's 10 m ahead, under the deck; both now arc up to 4.5 m ahead.
+    The waiting bats, in sight at their scene places, are below the scene. A swarm bat that has
+    attacked hangs as a solid ball others push: the hit spheres are triggers (shots still hit).
+    The swarms: `_FlockAttackPlayer` without a number (its int, `#n`) sends every bat in view at
+    once, so the first attack emptied the swarm; each now sends one or two, 0.9 s of flight. The
+    bats trailed the leader off the right edge: its path is solved from a simulation of `Boid`
+    until the bats are in view, in from the left, and a strong pull with a low top speed
+    (`_FlockChangeParameters`) keeps them there. S_Gnaw_2P and S_Bite_2P bite nearer the middle.
+  - *The garage's barrier* (`MonsterEyeBarrier.cs`, sharedassets103:9, 29, 31, 34, 38, 68, 1005):
+    Cut03 ends inside the parking garage, the car coming in through the barrier (video2
+    38:01-38:05). Its meshes, material and clip were lost, its objects' places (level102's
+    `b443_b`) are those of its readable twin beside it (sharedassets120:85) turned round.
+    `/cam5_03-4_cutscene` plays the break and its sparks 1.8 s later. `--barrier <game> <tools>
+    <file>` rewrites its objects in one file. The 300X faces the way it does on the video in the
+    last three shots; its neck goes into the building in the first of them (the idle clip
+    cannot rear over it).
   - *Placed objects* (`placed-objects.tsv`, `--place <game> <tools>`): copies of the game's own
     objects put where a level lacks one. Cut13's black smoke column behind the brick building:
     Cut15's fire smoke, larger, with the dust's dense material (sharedassets3:15).
@@ -9263,9 +9321,10 @@ is not on the image. The playable copy is rebuilt from what is readable:
       and `_07` from Scene02's intact tower (Outer_3, Outer_1, Inner_1, Inner_0, Inner_3, the
       same frame: their bounds match the lost renderers', save the broken end). Each keeps the
       triangles whose centre lies in the lost renderer's bounds, on bone 0 with an identity
-      bind pose, written by the writer the `car:` rows use (`RigidMeshBytes()`). Still lost:
-      `_06` (a roof slab with its own texture, 1% of its vertices known; Outer_1's deck shows in
-      its place); `_03` is inactive.
+      bind pose, written by the writer the `car:` rows use (`RigidMeshBytes()`). `_06`,
+      the roof slab under the hole by the helicopter (1% of its vertices known), is a plain box
+      over that hole (a `slab:` row, `SlabMesh()`), with the deck's own material (a `patches.tsv`
+      row on level120's renderer: its material is lost); `_03` is inactive.
     - *Scene03's partial meshes* (`holes:` rows, `HoleMesh()` in `MonsterEyeStage5.cs`): most
       of Scene03's other lost meshes are 56-91% known in the partial decode. A mesh draws
       without every byte: with its header, tables and tail known, the triangles whose indices
@@ -9386,7 +9445,6 @@ is not on the image. The playable copy is rebuilt from what is readable:
     player that plays (`PlayerManager.GetPlayer`: after a cut jump it can be player 2), skips a
     broken weak point (enabled still, `IsHittable` only while `HP > 0`) and reloads 24 key
     reads in every 240.
-  - *Stage 1-1's opening* (Cut01, level1; cabinet video 13:31-14:12): its 14 shots (the 15th,
   - *Stage 1-2 and 4-1 after the cabinet's video*: the deck camera's stands were found from the
     video's frames: the bearings of parasols, tables, banners and the planter (level54, planter
     at 4.2,0, radius 2.6) under the clips' 40 degree view give one position each (x,z,heading):
@@ -9405,6 +9463,7 @@ is not on the image. The playable copy is rebuilt from what is readable:
     - Stage 4-1's collapsed hall: its 12 blue smokes were on an invisible stand-in, they have a
       material of their own (sharedassets26:1140); the planter bushes finer, darker leaves (1141,
       1142). `patches.tsv` path id `*<class>`: the bytes in every object of that class.
+  - *Stage 1-1's opening* (Cut01, level1; cabinet video 13:31-14:12): its 14 shots (the 15th,
     number 8, is never played) lost everything that moves: cameras, visitors, scorpions, heroes,
     the case, the big tail. All are rows of `lost-clips.tsv` (sharedassets2:182-274, 322-398),
     each shot as long as the video's, laid out over the street of level25 against its frames.
@@ -9626,8 +9685,38 @@ is not on the image. The playable copy is rebuilt from what is readable:
     pulled in from 9 m (or moved sideways) until its run to the bite follows the floor in view
     with no wall in between (at a fixed 1.7 m under the camera, the mice on the stairs came out
     of the walls and ran in the air).
-    The helicopter's path (sharedassets107:2, started at 49 s on the roof) flies it in from 90 m to hover ahead of the camera for Cut08's boarding.
-    *Stage 5's opening cutscenes* (Cut01, Cut03): eight of Cut01's nine camera shots (sharedassets101:49-57, the drive into the city: the street from above, the three heroes in the car, debris, the street after the QTE) and six of Cut03's seven (sharedassets103:53-58) were lost, so the stage opened on the QTE alone and Cut03 cut straight to the garage. Cut01's are described below (*Stage 5's drive into the city*). Cut03 (video2 37:46-38:01) lost every clip of what moves in it too, and its triggers (`Cut03-0-1` .. `Cut03-4`, each on a camera shot's start) say which clip each plays: the car (`Camarocut3`: 72, 63, 79, 85, 90), the 300X boss (84, 78, 61, 89), the helicopter (71, 82), the doctor and the heroes. The car drives down the street at the readable `cam5_03-0-1`'s 25 m/s (that camera rides ahead of it looking back), slows to 8 and passes the parking tower on its left (x -62, the clearest line of the street's rubble; its body bone `bady` moved). The six shots follow the video: beside the helicopter (the doctor's close-up inside it has no readable pose), from a rooftop as it crosses toward the tower, low behind the car, the boss's head over the street, the car with the boss looming behind, high behind the car. The boss is Cut04's 150X idle twice the size placed beside the street (`copy:...*2@x,y,z,yaw` turns and moves a copied clip's `@Root`), 16 m lower in the shot that frames it with the car. The helicopter's clips are Cut10's rotor loop without its body bone plus a flight on Bone001 (`copy:...+<path keys>` adds a path clip's curves to a copy, looping the copy's own over its length). The heroes have no readable seated pose: their clips move them out of sight rather than leave them standing in their bind pose.
+    The helicopter's path (sharedassets107:2, started at 49 s on the roof) flies it in from 90 m to hover ahead of the camera for Cut08's boarding. Its event at 0.1 s starts the rotor loop (107:57), which nothing else played there: the blades stood still. It runs 1.67 times as fast as Cut10's, the cabinet's quarter turn in 0.2 s.
+  - *Stage 5's opening monster* (Cut01's shots 1-6 and 1-7, cabinet video 2 36:40-36:51): the
+    boss's two clips (sharedassets101:80, 107) are lost. The camera of 1-6 (55) looks ahead from
+    behind the seats, Jack and Betty turned about (74, 60), and the boss's hand comes down before
+    the car (Cut04's last blow, 102:147, facing it). In 1-7 it runs after the car (102:154, three
+    times its size), brings its hand down behind it (102:147), lowers its head to the street out of
+    the dust (102:154) and rears up to roar (102:157, its jaw held open), each placed by fitting the
+    head's or hand's bones to the video's frames through the shot's camera. A sequence's start may be
+    `<start>/<blend>`: the last pose is eased into the next clip's over <blend> seconds
+    (`StraightJoin()`: the body bone's keys are baked in a straight line, each clip turning `@Root`
+    its own way; easing the two curves apart swung the boss 150 m aside).
+  - *Stage 5's opening: the car, the smoke and the scream* (Cut01, Cut03, cabinet video 2
+    36:15-36:53). The wheels: the car's stand-in mesh had them in its body; `car:...:part=body` leaves
+    them out and `part=wheels` makes the lost `tire` mesh (sharedassets101:42, 103:37), each wheel on
+    its tyre bone, turning round its own middle. ` && wheels:<radius>,<front x>,<rear x>,<y>,<z>` in a
+    path clip rolls them by the distance covered (60 keys a second). `patches.tsv` gives them the
+    body's material, and a culling box that covers the car every way round: it hangs on a wheel that
+    rolls, and the near wheel vanished close to the camera.
+    The top view's three falling blocks (clip 101:86) fell behind the camera: placed on the video's
+    frames through the shot's camera, at their mesh's own size (the scene's 0.35-0.48 is patched to
+    1), in cream concrete. Shot 1-7's camera starts beside the road and swings round before the car,
+    past the raised slab (it ran under it before); shot 1-8's car and heroes ride 1.1 m higher, on the
+    broken road they sank into. Scene effects no clip fired: `/Effects5_1`, `/Ef_Smoke_03_C1-6_01`,
+    `/Trigger_Car_smoke` and the roar's `/Scene01/Effects/Ef_SmokeHeatDistort` (rings, blur, dust).
+    The slam's brown clouds live 1.2 s, not 3 (they hid the head), the roar's puffs are 4 m, not 8,
+    and 8 m further. The scream is `EFF_Lizard_roar`: matched with the video's own sound, at 6.03 s of
+    the shot. (`MON_boss4-2_big_roar` is in the sound table but its audio is not in the data.)
+  - *Stage 5's rubble mounds* (`g_debris_D`, sharedassets26:1126, the rats' street and others): the
+    lost texture was a plain grey-brown; it is now the readable Wreckage gravel tinted to the
+    cabinet's brown. An `uv:` region's `tex:` takes a `/*RRGGBB` tint (80 = unchanged). `--objects
+    <game> <tools> <file> <ids>` rebuilds chosen texture and `slab:` rows of one file.
+    *Stage 5's opening cutscenes* (Cut01, Cut03): eight of Cut01's nine camera shots (sharedassets101:49-57, the drive into the city: the street from above, the three heroes in the car, debris, the street after the QTE) and six of Cut03's seven (sharedassets103:53-58) were lost, so the stage opened on the QTE alone and Cut03 cut straight to the garage. Cut01's are described below (*Stage 5's drive into the city*). Cut03 (video2 37:46-38:01) lost every clip of what moves in it too, and its triggers (`Cut03-0-1` .. `Cut03-4`, each on a camera shot's start) say which clip each plays: the car (`Camarocut3`: 72, 63, 79, 85, 90), the 300X boss (84, 78, 61, 89), the helicopter (71, 82), the doctor and the heroes. The car drives down the street at the readable `cam5_03-0-1`'s 25 m/s (that camera rides ahead of it looking back), slows to 8 and passes the parking tower on its left (x -62, the clearest line of the street's rubble; its body bone `bady` moved). The six shots follow the video: beside the helicopter (the doctor's close-up inside it has no readable pose), from a rooftop as it crosses toward the tower, low behind the car, the boss's head over the street in the stones it throws up, the car with the boss looming behind, and from inside the garage, the car breaking its barrier. The boss is Cut04's 150X idle twice the size placed beside the street (`copy:...*2@x,y,z,yaw` turns and moves a copied clip's `@Root`), placed and turned for each shot. The helicopter's clips are Cut10's rotor loop without its body bone plus a flight on Bone001 (`copy:...+<path keys>` adds a path clip's curves to a copy, looping the copy's own over its length). The heroes have no readable seated pose: their clips move them out of sight rather than leave them standing in their bind pose.
   - *Stage 5's drive into the city* (Cut01, `lost-clips.tsv` sharedassets101 rows, cabinet video 2
     36:15-36:53): the partial decode of sharedassets101 keeps parts of the lost camera clips. Shot
     1-1 (49) is the original's: its rotation, its positions to 2.1 s (the steady 14.6 m/s carried on)

@@ -442,6 +442,11 @@ public static partial class MonsterEyeRebuild
     /// and width, its bottom on z0), `bind=<scale>,<tx>,<ty>,<tz>` (bone 0's bind pose: the lost
     /// mesh's), `bones=<n>` (identity bind poses after the first), `submeshes=<n>` (the first the
     /// car, the others one degenerate triangle: the renderer's other materials draw nothing).
+    /// `cockpit=<u>,<v>,<u>,<v>` adds the lost interior (`Cockpit`), with the paint's black spot and,
+    /// for the seats, its dark grey one.
+    /// `part=body` leaves the four wheels out, `part=wheels` keeps only them, each on its own bone
+    /// (front left, front right, rear left, rear right: the lost `tire` mesh's), turning round its
+    /// own middle: the `wheels:` part of a path clip places the bones there and rolls them.
     static byte[] CarMesh(string folder, string spec, string name)
     {
         var f = spec.Split(':');
@@ -462,16 +467,138 @@ public static partial class MonsterEyeRebuild
         double y0 = used.Min(i => src.Pos[i][1]), y1 = used.Max(i => src.Pos[i][1]), z0 = used.Min(i => src.Pos[i][2]);
         double s = (fit[1] - fit[0]) / (x1 - x0);
         Func<float[], float[]> place = p => new[] { (float)((p[0] - (x0 + x1) / 2) * s + (fit[0] + fit[1]) / 2), (float)((p[1] - (y0 + y1) / 2) * s), (float)((p[2] - z0) * s + fit[2]) };
+        if (opt.ContainsKey("cockpit")) Cockpit(src, tris, Floats(opt["cockpit"]));
         var pos = src.Pos.Select(place).ToList();
-        var bytes = RigidMeshBytes(folder, name, src, pos, tris, subs, bones, new[] { bind[0], 0, 0, bind[1], 0, bind[0], 0, bind[2], 0, 0, bind[0], bind[3], 0, 0, 0, 1 });
+        string part = opt.ContainsKey("part") ? opt["part"] : "";
+        var bind0 = new[] { bind[0], 0, 0, bind[1], 0, bind[0], 0, bind[2], 0, 0, bind[0], bind[3], 0, 0, 0, 1 };
+        int[] boneOf = null; List<float[]> binds = null;
+        if (part != "")
+        {
+            var wheel = CarWheels(src, tris);
+            tris = Enumerable.Range(0, tris.Count / 3).Where(t => (wheel[tris[3 * t]] >= 0) == (part == "wheels")).SelectMany(t => tris.Skip(3 * t).Take(3)).ToList();
+            if (part == "wheels")
+            {
+                boneOf = wheel.Select(w => Math.Max(w, 0)).ToArray(); bones = 4; binds = new List<float[]>();
+                for (int w = 0; w < 4; w++)
+                {
+                    var of = tris.Distinct().Where(i => wheel[i] == w).Select(i => pos[i]).ToList();
+                    var c = Enumerable.Range(0, 3).Select(a => (of.Min(p => p[a]) + of.Max(p => p[a])) / 2 * bind[0] + bind[1 + a]).ToArray();
+                    // the left wheels' bones have their x to the right (-y), the right ones' to the left (y)
+                    float side = w % 2 == 0 ? 1 : -1;
+                    binds.Add(new[] { 0, -side * bind[0], 0, -side * (bind[2] - c[1]), side * bind[0], 0, 0, side * (bind[1] - c[0]), 0, 0, bind[0], bind[3] - c[2], 0, 0, 0, 1 });
+                    Console.WriteLine("  wheel {0}: middle {1:0.000},{2:0.000},{3:0.000}, radius {4:0.000}", w, c[0], c[1], c[2], (of.Max(p => p[2]) - of.Min(p => p[2])) / 2 * bind[0]);
+                }
+            }
+        }
+        var bytes = RigidMeshBytes(folder, name, src, pos, tris, subs, bones, bind0, boneOf, binds);
         Console.WriteLine("{0}: {1} ({2} of {3} triangles: the roof cut away), {4:0.00} times, {5} bones, {6} sub-meshes", name, f[0] + ":" + f[1], tris.Count / 3, src.Tris.Count / 3, s, bones, subs);
         return bytes;
+    }
+
+    /// The Camaro's lost interior, drawn here in the DB9's axes (x to the rear, y to the left, z up)
+    /// after the cabinet video: the front and rear seats' backs, the dashboard, the windscreen's frame
+    /// (black inside, painted outside) and the wipers. They join `body`, the car's triangles: the
+    /// interior's own texture is lost, `uv` is a black spot of the paint's, then a dark grey one.
+    static void Cockpit(PlainMesh m, List<int> body, float[] uv)
+    {
+        // the source's winding, and its paint (the bonnet's middle)
+        int same = 0;
+        for (int t = 0; t < body.Count; t += 3)
+        {
+            var c = Cross3(Sub3(m.Pos[body[t + 1]], m.Pos[body[t]]), Sub3(m.Pos[body[t + 2]], m.Pos[body[t]]));
+            var n = m.Normal[body[t]]; same += c[0] * n[0] + c[1] * n[1] + c[2] * n[2] > 0 ? 1 : -1;
+        }
+        var paint = m.Uv[body.OrderBy(i => Math.Abs(m.Pos[i][0] + 1.6) + Math.Abs(m.Pos[i][1]) + Math.Abs(m.Pos[i][2] - 0.88)).First()];
+        Action<float[], float[][]> face = (u, p) =>
+        {
+            var n = Cross3(Sub3(p[1], p[0]), Sub3(p[2], p[0]));
+            double l = Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            int at = m.Pos.Count;
+            foreach (var q in p) { m.Pos.Add(q); m.Normal.Add(n.Select(v => (float)(v / l)).ToArray()); m.Uv.Add(u); m.Tangent.Add(new float[] { 1, 0, 0, 1 }); }
+            for (int i = 1; i + 1 < p.Length; i++) body.AddRange(same > 0 ? new[] { at, at + i, at + i + 1 } : new[] { at, at + i + 1, at + i });
+        };
+        // a solid between two outlines of the same number of points, `a` in front of `b`
+        Action<float[], float[][], float[][]> solid = (u, a, b) =>
+        {
+            var mid = Enumerable.Range(0, 3).Select(k => (a.Average(q => q[k]) + b.Average(q => q[k])) / 2).ToArray();
+            var faces = new List<float[][]> { a, b };
+            for (int i = 0; i < a.Length; i++) { int j = (i + 1) % a.Length; faces.Add(new[] { a[i], a[j], b[j], b[i] }); }
+            foreach (var f in faces)
+            {
+                var n = Cross3(Sub3(f[1], f[0]), Sub3(f[2], f[0]));
+                var o = Enumerable.Range(0, 3).Select(k => f.Average(q => q[k]) - mid[k]).ToArray();
+                face(u, n[0] * o[0] + n[1] * o[1] + n[2] * o[2] > 0 ? f : f.Reverse().ToArray());
+            }
+        };
+        Func<float, float, float, float[]> v3 = (x, y, z) => new[] { x, y, z };
+        var seat = uv.Skip(2).ToArray();
+        // the seats' backs, leaning to the rear downwards: half width at each height
+        var outline = new[] { new[] { .20f, .45f }, new[] { .225f, .80f }, new[] { .215f, 1.00f }, new[] { .19f, 1.10f }, new[] { .15f, 1.16f }, new[] { .10f, 1.19f }, new[] { .04f, 1.20f } };
+        foreach (float side in new[] { .4f, -.4f })
+            foreach (bool rear in new[] { false, true })
+            {
+                float at = rear ? 1.42f : .50f, up = rear ? .04f : 0;
+                Func<float, float, float[][]> ring = (x, k) => outline.Select(o => new[] { o[0] * k, .45f + (o[1] - .45f) * (.93f + .07f * k) })
+                    .Select(o => v3(at + x + (o[1] - .8f) * .12f, side + o[0], o[1] + up))
+                    .Concat(outline.Reverse().Select(o => new[] { o[0] * k, .45f + (o[1] - .45f) * (.93f + .07f * k) }).Select(o => v3(at + x + (o[1] - .8f) * .12f, side - o[0], o[1] + up))).ToArray();
+                var rings = new[] { ring(-.075f, .82f), ring(-.045f, 1f), ring(.045f, 1f), ring(.075f, .82f) };
+                for (int i = 0; i < 3; i++) solid(seat, rings[i], rings[i + 1]);
+            }
+        // the dashboard, from the windscreen's foot to the front seats' knees
+        solid(uv, new[] { v3(-.56f, .70f, .90f), v3(-.45f, .70f, .94f), v3(-.28f, .70f, .86f), v3(-.28f, .70f, .55f), v3(-.56f, .70f, .55f) },
+            new[] { v3(-.56f, -.70f, .90f), v3(-.45f, -.70f, .94f), v3(-.28f, -.70f, .86f), v3(-.28f, -.70f, .55f), v3(-.56f, -.70f, .55f) });
+        // the bonnet carried on to it, where the DB9's windscreen was cut away
+        solid(paint, new[] { v3(-.90f, .74f, .905f), v3(-.55f, .74f, .905f), v3(-.55f, .74f, .85f), v3(-.90f, .74f, .85f) },
+            new[] { v3(-.90f, -.74f, .905f), v3(-.55f, -.74f, .905f), v3(-.55f, -.74f, .85f), v3(-.90f, -.74f, .85f) });
+        // the windscreen's frame: a pillar each side and the bar between their tops
+        foreach (bool outer in new[] { false, true })
+        {
+            var u = outer ? paint : uv; float o = outer ? -.03f : 0, d = outer ? .028f : .05f;
+            foreach (float y in new[] { 1f, -1f })
+                solid(u, new[] { v3(-.72f + o, y * .76f, .90f), v3(-.72f + o, y * .68f, .90f), v3(-.72f + o + d, y * .68f, .90f), v3(-.72f + o + d, y * .76f, .90f) },
+                    new[] { v3(-.40f + o, y * .65f, 1.475f), v3(-.40f + o, y * .57f, 1.475f), v3(-.40f + o + d, y * .57f, 1.475f), v3(-.40f + o + d, y * .65f, 1.475f) });
+            solid(u, new[] { v3(-.43f + o, .65f, 1.42f), v3(-.40f + o, .65f, 1.475f), v3(-.40f + o + d, .65f, 1.475f), v3(-.43f + o + d, .65f, 1.42f) },
+                new[] { v3(-.43f + o, -.65f, 1.42f), v3(-.40f + o, -.65f, 1.475f), v3(-.40f + o + d, -.65f, 1.475f), v3(-.43f + o + d, -.65f, 1.42f) });
+        }
+        foreach (float y in new[] { .62f, .02f })
+            solid(uv, new[] { v3(-.62f, y, .912f), v3(-.605f, y, .912f), v3(-.605f, y, .925f), v3(-.62f, y, .925f) },
+                new[] { v3(-.70f, y - .5f, .918f), v3(-.69f, y - .5f, .918f), v3(-.69f, y - .5f, .930f), v3(-.70f, y - .5f, .930f) });
+    }
+
+    static float[] Sub3(float[] a, float[] b) { return new[] { a[0] - b[0], a[1] - b[1], a[2] - b[2] }; }
+    static float[] Cross3(float[] a, float[] b) { return new[] { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] }; }
+
+    /// Which wheel each vertex of the DB9 belongs to (front left, front right, rear left, rear
+    /// right; -1: the body): its connected parts that lie whole in a wheel's place.
+    static int[] CarWheels(PlainMesh m, List<int> tris)
+    {
+        var keys = new Dictionary<string, int>(); var id = new int[m.Pos.Count];
+        for (int i = 0; i < id.Length; i++)
+        {
+            string k = string.Join(",", m.Pos[i].Select(c => Math.Round(c, 4).ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture)));
+            int at; if (!keys.TryGetValue(k, out at)) keys[k] = at = keys.Count;
+            id[i] = at;
+        }
+        var parent = Enumerable.Range(0, keys.Count).ToArray();
+        Func<int, int> find = a => { while (parent[a] != a) a = parent[a] = parent[parent[a]]; return a; };
+        for (int i = 0; i < tris.Count; i += 3)
+            for (int k = 1; k < 3; k++) parent[find(id[tris[i + k]])] = find(id[tris[i]]);
+        var of = Enumerable.Repeat(-1, id.Length).ToArray();
+        foreach (var g in tris.Distinct().GroupBy(i => find(id[i])))
+        {
+            float x0 = g.Min(i => m.Pos[i][0]), x1 = g.Max(i => m.Pos[i][0]), y0 = g.Min(i => m.Pos[i][1]), y1 = g.Max(i => m.Pos[i][1]), z1 = g.Max(i => m.Pos[i][2]);
+            if (x1 - x0 > 0.7f || z1 > 0.7f || (y0 < 0.62f && y1 > -0.62f)) continue;
+            bool front = x1 < -1.05f, rear = x0 > 1.05f;
+            if (!front && !rear) continue;
+            foreach (int i in g) of[i] = (front ? 0 : 2) + (y0 > 0 ? 0 : 1);
+        }
+        return of;
     }
 
     /// Mesh (4.6) bytes of a one-bone (rigid) skinned mesh: `tris` of `src` with positions `pos`, every vertex
     /// on bone 0, `bind0` its bind pose (row-major) and identity ones for the `bones` - 1 others; `subs`
     /// sub-meshes, the first the triangles, the others one degenerate triangle (their materials draw nothing).
-    static byte[] RigidMeshBytes(string folder, string name, PlainMesh src, List<float[]> pos, List<int> tris, int subs, int bones, float[] bind0)
+    static byte[] RigidMeshBytes(string folder, string name, PlainMesh src, List<float[]> pos, List<int> tris, int subs, int bones, float[] bind0, int[] boneOf = null, List<float[]> binds = null)
     {
         var used = tris.Distinct().ToList();
         var min = new double[3]; var max = new double[3];
@@ -487,7 +614,7 @@ public static partial class MonsterEyeRebuild
         m.Int(bones);
         for (int b = 0; b < bones; b++)
         {
-            var e = b == 0 ? bind0 : new float[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+            var e = binds != null ? binds[b] : b == 0 ? bind0 : new float[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
             foreach (float v in e) m.Float(v);
         }
         m.Int(bones);
@@ -500,7 +627,7 @@ public static partial class MonsterEyeRebuild
         for (int i = 3; i < 3 * subs; i++) m.Raw(BitConverter.GetBytes((ushort)used[0]));
         m.Align();
         m.Int(n);
-        for (int i = 0; i < n; i++) m.Float(1).Float(0).Float(0).Float(0).Int(0).Int(0).Int(0).Int(0);
+        for (int i = 0; i < n; i++) m.Float(1).Float(0).Float(0).Float(0).Int(boneOf == null ? 0 : boneOf[i]).Int(0).Int(0).Int(0);
         const int stride = 48;
         m.UInt(1 | 2 | 8 | 32).UInt((uint)n);
         m.Int(6);
@@ -553,6 +680,38 @@ public static partial class MonsterEyeRebuild
             }
         m.Tris.AddRange(keep.Select(v => map[v]));
         Console.WriteLine("{0}: {1} ({2} of {3} triangles in the box), one bone", name, f[0] + ":" + f[1], keep.Count / 3, src.Tris.Count / 3);
+        return RigidMeshBytes(folder, name, m, m.Pos, m.Tris, 1, 1, new float[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 });
+    }
+
+    /// A `slab` mesh row, `<x0>,<z0>,<x1>,<z1>,<top>,<bottom>:uv=<u0>,<u per z>,<v0>,<v per x>`: a flat
+    /// floor piece (its top and its underside, in 2 m cells) on one bone, its texture laid as the
+    /// floor beside it (Scene03's lost roof slab under Jack, Parking tower_2_06).
+    static byte[] SlabMesh(string folder, string spec, string name)
+    {
+        var f = spec.Split(':');
+        var b = Floats(f[0]);
+        var uv = Floats(f[1].Substring(3));
+        int nx = (int)Math.Ceiling((b[2] - b[0]) / 2), nz = (int)Math.Ceiling((b[3] - b[1]) / 2);
+        var m = new PlainMesh();
+        foreach (int side in new[] { 1, -1 })
+        {
+            int first = m.Pos.Count;
+            for (int i = 0; i <= nx; i++)
+                for (int j = 0; j <= nz; j++)
+                {
+                    float x = (float)(b[0] + (b[2] - b[0]) * i / nx), z = (float)(b[1] + (b[3] - b[1]) * j / nz);
+                    m.Pos.Add(new[] { x, (float)(side > 0 ? b[4] : b[5]), z });
+                    m.Normal.Add(new float[] { 0, side, 0 });
+                    m.Uv.Add(new[] { (float)(uv[0] + uv[1] * z), (float)(uv[2] + uv[3] * x) });
+                    m.Tangent.Add(new float[] { 0, 0, 1, side });
+                }
+            for (int i = 0; i < nx; i++)
+                for (int j = 0; j < nz; j++)
+                {
+                    int a = first + i * (nz + 1) + j, c = a + nz + 1;
+                    m.Tris.AddRange(side > 0 ? new[] { a, a + 1, c + 1, a, c + 1, c } : new[] { a, c + 1, a + 1, a, c, c + 1 });
+                }
+        }
         return RigidMeshBytes(folder, name, m, m.Pos, m.Tris, 1, 1, new float[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 });
     }
 

@@ -88,3 +88,36 @@ level112	3146	24	027bdbc2eba69841a8512143	5a2bd3c260a6014234ebd842	the same in t
 level112	4445	24	0ad830c2a70a31429128b9c2	d33100c2fb6a6642e3cc14c3	the same on straight arms, MouthFire3
 level112	3844	24	053324c2306e30428b58aac2	d6cde5c1eacd7742d77d04c3	Cut13 Ef_S5_Cut13_HeatDistort 1 (the scream's heat distortion and radial blur): at the monster's head
 level112	7884	64	0000d041	6666ba41	Cut13 T20a_bossleftloop: the left phase loops from 23.3 s of path 34, not 26 (camera 27 starts 2.7 s earlier on it: no approach shot in the video)
+level120	9281	32	0400000012000000	060000000a000000	Scene03's roof slab Parking tower_2_06 (its mesh is lost, lost-objects.tsv): the deck's own material b_441_Diffuse (sharedassets102:10) instead of the lost mesh's atlas, so the floor goes on under Jack as on the cabinet
+level100	1867	32	0100000009000000	0100000006000000	Stage 5 Cut01: the car's tyres (tire) drawn with the body's material (101:6): the wheels are the DB9's, on its texture
+level102	4042	32	0300000009000000	0300000006000000	the same in Cut03 (Camarocut3)
+level102	4045	32	0300000009000000	0300000006000000	the same in Cut03 (Camaro)
+level100	1715	36	81baf53e82baf53e81baf53e	0000803f0000803f0000803f	Stage 5 Cut01, top view of the car: a falling block (Object001) at its mesh's own size, the cabinet video's
+level100	1731	36	83baf53e82baf53e82baf53e	0000803f0000803f0000803f	Stage 5 Cut01, top view of the car: a falling block (Object002) at its mesh's own size, the cabinet video's
+level100	971	36	f468b23ef668b23ef268b23e	0000803f0000803f0000803f	Stage 5 Cut01, top view of the car: a falling block (Object003) at its mesh's own size, the cabinet video's
+level118	10293	32	00000040	9a99993f	Stage 5 Cut01, the boss's slam: its brown dust cloud lives 1.2 s, the cabinet video's (3 s hid the head coming down after it)
+level118	10298	32	00004040	9a99993f	the same
+level118	10330	32	00004040	9a99993f	the same
+level118	10347	32	00004040	9a99993f	the same
+level118	4653	24	00000000ae0c38c200000000	00000041ae0c38c200000000	Stage 5 Cut01, the boss's roar: its dust 8 m further from the rebuilt camera (it filled the picture for half a second)
+level118	10333	308	00000041	00008040	the same dust: its puffs 4 m, not 8
+level118	10358	308	00000041	00008040	the same dust: its puffs 4 m, not 8
+level100	1867	136	fca1593ff450afbf00d8fab8ee62713faec7d93feeefa93e	000000000000000000000000000080400000804000008040	the car's tyres: their culling box hangs on a wheel that rolls, so it covers the car every way round (the near wheel vanished close to the camera)
+level102	4042	136	03a259bff350af3f0080fab8f162713fadc7d93ff2efa93e	000000000000000000000000000080400000804000008040	the car's tyres: their culling box hangs on a wheel that rolls, so it covers the car every way round (the near wheel vanished close to the camera)
+level102	4045	136	fca1593ff450afbf00d8fab8ee62713faec7d93feeefa93e	000000000000000000000000000080400000804000008040	the car's tyres: their culling box hangs on a wheel that rolls, so it covers the car every way round (the near wheel vanished close to the camera)
+level103	6003	24	dc1b0bc265e68441477cc6c1	dc1b0bc2000048c3477cc6c1	Stage 5 Cut04: Path5_04_Bat01 waits below the scene until its path starts: in the garage it hung in sight before its attack (bat 12, never started, half in the deck beside the car's stop)
+level103	6197	24	86be01c213c58341d73ecec1	86be01c2000048c3d73ecec1	the same, Path5_04_Bat02
+level103	6481	24	98e3b8c1e84b0f414b67c3c1	98e3b8c1000048c34b67c3c1	the same, Path5_04_Bat03
+level103	6155	24	9c429ac1e54a74415b6cbdc1	9c429ac1000048c35b6cbdc1	the same, Path5_04_Bat04
+level103	3569	24	7763c7c0c2aa0e41afa2b9c1	7763c7c0000048c3afa2b9c1	the same, Path5_04_Bat05
+level103	5456	24	08f5b8c0b88440412c2880c1	08f5b8c0000048c32c2880c1	the same, Path5_04_Bat06
+level103	4339	24	088e3840af564b41dde19cc1	088e3840000048c3dde19cc1	the same, Path5_04_Bat07
+level103	3966	24	6982d2bfcd24474137199ec1	6982d2bf000048c337199ec1	the same, Path5_04_Bat08
+level103	4289	24	88d7f73ff2ab45410b8d9cc1	88d7f73f000048c30b8d9cc1	the same, Path5_04_Bat09
+level103	5648	24	2a11c040870f5141d57fa0c1	2a11c040000048c3d57fa0c1	the same, Path5_04_Bat10
+level103	3891	24	21f33c415eb14e41f9b893c1	21f33c41000048c3f9b893c1	the same, Path5_04_Bat11
+level103	4608	24	ebde3c411c224a413cb06bc1	ebde3c41000048c33cb06bc1	the same, Path5_04_Bat12
+level103	*135	*	000100000ad7a33e0000000052b89e3e5c8fc23e	010100000ad7a33e0000000052b89e3e5c8fc23e	Stage 5 Cut04: the bats' hit spheres are triggers (shots still hit them): a swarm bat that has attacked hangs where it is, and the boss's limbs pushed it through the deck
+level103	*114	*	000040410000c040000040410000c04000002041000080bf	000020410000a040000020410000a040000090400000003f	Stage 5 Cut04, the bats' S_Gnaw_2P: the bat stopped 10 m ahead, low, past the railing and hidden under the deck: now 4.5 m ahead as S_Gnaw_1P and nearer the middle, and its flight there arcs up, not 1 m down into the deck
+level103	*114	*	0000c0400000a0400000c0400000a04000009040000080bf	0000c0400000a0400000c0400000a040000090400000003f	the same, S_Gnaw_1P: its flight arcs up
+level103	*114	*	0000204100004040000060410000e0400000004000000000	0000104100004040000040410000e0400000004000000000	Stage 5 Cut04, the bats' S_Bite_2P: bites nearer the middle of the screen, not at its right edge

@@ -488,14 +488,7 @@ public static partial class MonsterEyeRebuild
                 }
                 else if (c[2] == "material" && c[3].StartsWith("lit:"))
                 {
-                    // Material: name, shader, keywords, render queue, _MainTex (a texture of this
-                    // file), no float, _Color white (`lit:<texture>@<grey>`: grey, the lost
-                    // character materials' tint)
-                    var lit_ = c[3].Substring(4).Split('@');
-                    float grey = lit_.Length > 1 ? float.Parse(lit_[1], System.Globalization.CultureInfo.InvariantCulture) : 1;
-                    var data = new Writer().Str(c[4].Length > 0 ? c[4] : "Lost").Int(0).Int((int)lit).Int(0).Int(-1)
-                        .Int(1).Str("_MainTex").Int(0).Int(int.Parse(lit_[0])).Float(1).Float(1).Float(0).Float(0)
-                        .Int(0).Int(1).Str("_Color").Float(grey).Float(grey).Float(grey).Float(1).Bytes();
+                    var data = LitMaterial(c[3], c[4], (int)lit);
                     file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = MaterialClass, ClassId = MaterialClass, Data = data });
                     litMaterials++;
                 }
@@ -620,6 +613,11 @@ public static partial class MonsterEyeRebuild
                     file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = MeshClass, ClassId = MeshClass, Data = MovedMesh(folder, c[3].Substring(6), c[4]) });
                     meshes++;
                 }
+                else if (c[2] == "mesh" && c[3].StartsWith("slab:"))
+                {
+                    file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = MeshClass, ClassId = MeshClass, Data = SlabMesh(folder, c[3].Substring(5), c[4]) });
+                    meshes++;
+                }
                 else if (c[2] == "mesh" && c[3].StartsWith("rigid:"))
                 {
                     file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = MeshClass, ClassId = MeshClass, Data = RigidMesh(folder, c[3].Substring(6), c[4]) });
@@ -628,6 +626,11 @@ public static partial class MonsterEyeRebuild
                 else if (c[2] == "mesh" && c[3].StartsWith("car:"))
                 {
                     file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = MeshClass, ClassId = MeshClass, Data = CarMesh(folder, c[3].Substring(4), c[4]) });
+                    meshes++;
+                }
+                else if (c[2] == "mesh" && c[3].StartsWith("barrier:"))
+                {
+                    file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = MeshClass, ClassId = MeshClass, Data = BarrierMesh(folder, c[3].Substring(8), c[4]) });
                     meshes++;
                 }
                 else if (c[2] == "mesh" && c[3].StartsWith("heli:"))
@@ -848,18 +851,74 @@ public static partial class MonsterEyeRebuild
         }
     }
 
+    /// Material: name, shader, keywords, render queue, _MainTex (a texture of this file), no float,
+    /// _Color white (`lit:<texture>@<grey>`: grey, the lost character materials' tint)
+    static byte[] LitMaterial(string spec, string name, int shader)
+    {
+        var at = spec.Substring(4).Split('@');
+        float grey = at.Length > 1 ? float.Parse(at[1], System.Globalization.CultureInfo.InvariantCulture) : 1;
+        return new Writer().Str(name.Length > 0 ? name : "Lost").Int(0).Int(shader).Int(0).Int(-1)
+            .Int(1).Str("_MainTex").Int(0).Int(int.Parse(at[0])).Float(1).Float(1).Float(0).Float(0)
+            .Int(0).Int(1).Str("_Color").Float(grey).Float(grey).Float(grey).Float(1).Bytes();
+    }
+
     /// Path clip keys joined by " && " (each its own "on:<child path>|"): one clip moving several
     /// children, the events the first's (Cut01's blocks falling one after the other).
     static byte[] PathClips(SerializedFile file, string name, string keys, string events)
     {
         int head = 4 + (System.Text.Encoding.UTF8.GetByteCount(name) + 3) / 4 * 4;
         byte[] data = null;
-        foreach (string k in keys.Split(new[] { " && " }, StringSplitOptions.None))
+        var parts = keys.Split(new[] { " && " }, StringSplitOptions.None).ToList();
+        for (int w = parts.FindIndex(p => p.StartsWith("wheels:")); w >= 0; w = -1)
+        {
+            string rolling = parts[w];
+            parts.RemoveAt(w);
+            parts.InsertRange(w, WheelKeys(parts[0], rolling.Substring(7)));
+        }
+        foreach (string k in parts)
         {
             var d = PathClip(file, name, k, data == null ? events : "").Skip(head).ToArray();
             data = data == null ? d : AddCurves(data, d);
         }
         return new Writer().Str(name).Raw(data).Bytes();
+    }
+
+    /// The heroes' car's wheels rolling along its path (` && wheels:<radius>,<front x>,<rear x>,<y>,<z>`,
+    /// a car mesh's `part=wheels` middles in its body bone's frame): the four tyre bones' own keys,
+    /// 60 a second, turned by the distance the path's first part has covered.
+    static List<string> WheelKeys(string path, string spec)
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        var s = Floats(spec);
+        var at = path.Substring(path.IndexOf('|') + 1).Split(';').Where(k => k.Trim().Length > 0).Select(k =>
+        {
+            int colon = k.IndexOf(':');
+            return new { T = F(k.Substring(0, colon)), P = Floats(k.Substring(colon + 1).Split('>', '@')[0]) };
+        }).ToList();
+        var far = new double[at.Count];
+        for (int i = 1; i < at.Count; i++)
+            far[i] = far[i - 1] + Math.Sqrt(Math.Pow(at[i].P[0] - at[i - 1].P[0], 2) + Math.Pow(at[i].P[2] - at[i - 1].P[2], 2));
+        // the bones as the scene's own (turn_fl at -2.737, 0.85, -0.33 ...), the wheels at their middles
+        var bones = new[] { "bady/turn_fl/tire_fl", "bady/turn_fr/tire_fr", "bady/tire_bl", "bady/tire_br" };
+        var keys = bones.Select(b => new System.Text.StringBuilder("on:" + b + "|")).ToList();
+        double end = at[at.Count - 1].T;
+        int steps = (int)Math.Ceiling((end - at[0].T) * 60 - 1e-3); // (3.9 s is no 235th step)
+        for (int j = 0; j <= steps; j++)
+        {
+            double t = Math.Min(end, at[0].T + j / 60.0);
+            int i = Math.Min(at.Count - 2, Math.Max(0, at.FindLastIndex(k => k.T <= t + 1e-6)));
+            double d = far[i] + (far[i + 1] - far[i]) * Math.Min(1, (t - at[i].T) / Math.Max(1e-6, at[i + 1].T - at[i].T));
+            for (int w = 0; w < 4; w++)
+            {
+                double side = w % 2 == 0 ? 1 : -1, half = side * d / s[0] / 2, sn = Math.Sin(half), cs = Math.Cos(half), r = Math.Sqrt(0.5);
+                double[] p, q;
+                if (w < 2) { p = new[] { -side * (side * s[3] - side * 0.85), side * (s[1] + 2.737), s[4] + 0.33 }; q = new[] { sn, 0, 0, cs }; }
+                // the rear bones hang from the body: a quarter turn, then the roll
+                else { p = new[] { s[2], side * s[3], s[4] }; q = new[] { r * sn, -side * r * sn, -side * r * cs, r * cs }; }
+                keys[w].AppendFormat(c, "{0}{1:0.#####}:{2:0.####},{3:0.####},{4:0.####}@{5:0.######},{6:0.######},{7:0.######},{8:0.######}", j == 0 ? "" : ";", t, p[0], p[1], p[2], q[0], q[1], q[2], q[3]);
+            }
+        }
+        return keys.Select(k => k.ToString()).ToList();
     }
 
     /// A clip of a partial decode with some blocks unknown (`mended:<path id>`): that readable
@@ -3081,8 +3140,8 @@ public static partial class MonsterEyeRebuild
     /// Patterns: `RRGGBB` (plain), `noise:A/B/<cells per UV unit>` (stone, wood: a smooth mix of
     /// two colours), `grass:A/B/<cells>` (the smooth mix speckled pixel by pixel: blades and
     /// leaves seen from above), `checker:A/B/<cells>` (a check of two colours, squares of
-    /// 1/<cells> UV), `stripes:A/B/<cells>` (diagonal bands), `tex:<file>/<path id>/<u0>,<v0>,<u1>,<v1>[/t]`
-    /// (that part of a readable texture, its alpha too; t: u and v swapped). The lost prop atlas of the
+    /// 1/<cells> UV), `stripes:A/B/<cells>` (diagonal bands), `tex:<file>/<path id>/<u0>,<v0>,<u1>,<v1>[/t][/*RRGGBB]`
+    /// (that part of a readable texture, its alpha too; t: u and v swapped; *RRGGBB: tinted, 80 = as it is). The lost prop atlas of the
     /// cafe chairs, tables, red-checkered parasols, planters and kiosk (sharedassets27:47).
     static byte[] UvTexture(string folder, string name, string spec)
     {
@@ -3111,17 +3170,23 @@ public static partial class MonsterEyeRebuild
                 int tw, th;
                 var from = DecodeTexture(folder, args[0], long.Parse(args[1]), out tw, out th);
                 var part = args[2].Split(',').Select(q => double.Parse(q, inv)).ToArray();
+                bool swapped = args.Skip(3).Contains("t");
+                string tinted = args.Skip(3).FirstOrDefault(q => q[0] == '*');
+                var tint = tinted == null ? null : Rgb(tinted.Substring(1));
                 for (int y = (int)Math.Floor(v0 * size); y < Math.Min(size, Math.Ceiling(v1 * size)); y++)
                     for (int x = (int)Math.Floor(u0 * size); x < Math.Min(size, Math.Ceiling(u1 * size)); x++)
                     {
                         double s = ((x + 0.5) / size - u0) / (u1 - u0), t = ((y + 0.5) / size - v0) / (v1 - v0);
-                        if (args.Length > 3)
+                        if (swapped)
                         {
                             double swap = s; s = t; t = swap;
                         }
                         int tx = Math.Max(0, Math.Min(tw - 1, (int)((part[0] + (part[2] - part[0]) * s) * tw)));
                         int ty = Math.Max(0, Math.Min(th - 1, (int)((part[1] + (part[3] - part[1]) * t) * th)));
-                        Array.Copy(from, (ty * tw + tx) * 4, pixels, (y * size + x) * 4, 4);
+                        int to = (y * size + x) * 4;
+                        Array.Copy(from, (ty * tw + tx) * 4, pixels, to, 4);
+                        for (int k = 0; tint != null && k < 3; k++)
+                            pixels[to + k] = (byte)Math.Min(255, pixels[to + k] * tint[k] / 128);
                     }
                 continue;
             }
@@ -3721,6 +3786,50 @@ public static partial class MonsterEyeRebuild
         }
         if (args.Length == 2 && args[0] == "--hurt")
             return HurtPreviews(args[1]);
+        // likewise the garage's barrier (its `barrier:` meshes, material and paint, lost-objects.tsv)
+        if (args.Length == 4 && args[0] == "--barrier")
+        {
+            ToolDir = args[2]; DataDir = Path.Combine(args[1], "MonsterEye_Data");
+            string path = Path.Combine(DataDir, args[3]);
+            var file = SerializedFile.Read(path);
+            if (file.UserInfo != StandInMarker) throw new InvalidDataException(path + ": readable, not replaced by stand-ins");
+            var rows = File.ReadAllLines(Path.Combine(ToolDir, "lost-objects.tsv")).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t'))
+                .Where(c => c[0] == args[3]).ToList();
+            // the lit shader, as another `lit:` material of the file has it (after its name)
+            var other = file.Objects.Single(o => o.PathId == long.Parse(rows.First(c => c[3].StartsWith("lit:") && c[4] != "barrier")[1])).Data;
+            int shader = BitConverter.ToInt32(other, 4 + (BitConverter.ToInt32(other, 0) + 3) / 4 * 4 + 4);
+            foreach (var c in rows.Where(c => c[4].StartsWith("barrier")))
+            {
+                long id = long.Parse(c[1]);
+                int kind = c[2] == "mesh" ? MeshClass : c[2] == "texture" ? TextureClass : MaterialClass;
+                file.Objects.RemoveAll(o => o.PathId == id);
+                file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = kind, ClassId = (short)kind, Data = c[2] == "mesh" ? BarrierMesh(DataDir, c[3].Substring(8), c[4])
+                    : c[2] == "texture" ? StandInTexture(DataDir, c[3], c[4]) : LitMaterial(c[3], c[4], shader) });
+            }
+            file.Objects.Sort((a, b) => a.PathId.CompareTo(b.PathId));
+            Replace(path, p => File.WriteAllBytes(p, file.Write()));
+            return 0;
+        }
+        // likewise the stand-in textures and `slab:` meshes of the ids given (their rows of lost-objects.tsv)
+        if (args.Length == 5 && args[0] == "--objects")
+        {
+            ToolDir = args[2]; DataDir = Path.Combine(args[1], "MonsterEye_Data");
+            string path = Path.Combine(DataDir, args[3]);
+            var file = SerializedFile.Read(path);
+            if (file.UserInfo != StandInMarker) throw new InvalidDataException(path + ": readable, not replaced by stand-ins");
+            var rows = File.ReadAllLines(Path.Combine(ToolDir, "lost-objects.tsv")).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t')).ToList();
+            foreach (string id in args[4].Split(','))
+            {
+                var c = rows.Single(q => q[0] == args[3] && q[1] == id && (q[2] == "texture" || q[3].StartsWith("slab:") || q[3].StartsWith("car:")));
+                int kind = c[2] == "mesh" ? MeshClass : TextureClass;
+                file.Objects.RemoveAll(o => o.PathId == long.Parse(id));
+                file.Objects.Add(new SerializedFile.Obj { PathId = long.Parse(id), TypeId = kind, ClassId = (short)kind, Data = c[2] == "mesh"
+                    ? (c[3].StartsWith("car:") ? CarMesh(DataDir, c[3].Substring(4), c[4]) : SlabMesh(DataDir, c[3].Substring(5), c[4])) : StandInTexture(DataDir, c[3], c[4]) });
+            }
+            file.Objects.Sort((a, b) => a.PathId.CompareTo(b.PathId));
+            Replace(path, p => File.WriteAllBytes(p, file.Write()));
+            return 0;
+        }
         // likewise its generated helicopter (the `heli:` meshes and their paint, lost-objects.tsv)
         if (args.Length == 4 && args[0] == "--heli")
         {
