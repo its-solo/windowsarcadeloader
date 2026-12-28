@@ -29,6 +29,9 @@
 //! The touch panel is the mouse's, or a gamepad touchpad's (`input.touch`): the finger moves the
 //! pointer over the panel, `tap` (the touchpad pressed) clicks it.
 //!
+//! `WAL_DENSHA_LANGUAGE`: the English fan translation of the dump's `english` folder
+//! ([`language`]).
+//!
 //! Credits, what this was learned from:
 //! * the Train Controller Database by marcriera (traincontrollerdb.marcriera.cat/hardware/zkns001):
 //!   the ZUIKI MasCon's handle values;
@@ -292,6 +295,7 @@ pub(crate) fn init() {
             settings(dir, "DefaultGameUserSettings.ini", |ini| picture_settings(ini, size));
         }
         free_play(dir);
+        language(dir);
     }
     screens(exe);
     match unsafe { iat::hook_module(exe, "gdi32.dll", "GetDeviceCaps", get_device_caps as *const () as usize) } {
@@ -303,6 +307,37 @@ pub(crate) fn init() {
     input_filter::init(exe, |_| false);
     // the touch panel is the mouse's
     input_filter::keep_clicks(click_place);
+}
+
+/// The fan translation by Michael Anderson (MikaelTarquin) and others, in the dump's `english`
+/// folder (`wal-game-translation densha` makes it): its files opened in the place of the game's,
+/// which stay as they are. `WAL_DENSHA_LANGUAGE`: `english`, or `original` (Japanese).
+/// `WAL_DENSHA_MELODIES`: the station melodies the translation adds.
+fn language(exe_dir: &std::path::Path) {
+    let value = |name: &str| std::env::var(name).unwrap_or_default().trim().to_ascii_lowercase();
+    if value("WAL_DENSHA_LANGUAGE") != "english" {
+        return;
+    }
+    let Ok(root) = std::path::absolute(exe_dir.join("../../..")) else { return };
+    let english = root.join("english");
+    if !english.join("TG4AC").is_dir() {
+        log!("densha: no translation in {}: Japanese", english.display());
+        return;
+    }
+    let melodies = value("WAL_DENSHA_MELODIES");
+    let game = root.join("TG4AC");
+    wal_payload_common::drive::redirect_folder(&game, &english.join("TG4AC"), |file| {
+        melodies != "off" || !is_melody(file)
+    });
+    if matches!(melodies.as_str(), "classic" | "modern") {
+        wal_payload_common::drive::redirect_folder(&game, &english.join("melodies").join(&melodies), |_| true);
+    }
+}
+
+/// Whether `file` (of the translation's `TG4AC` folder) is a departure announcement table: the
+/// translation's play the station melodies it adds, the game's own do not.
+fn is_melody(file: &str) -> bool {
+    file.replace('/', "\\").to_ascii_lowercase().starts_with("content\\datatables\\launchproduction\\")
 }
 
 /// The game reads `name` of its `Config` folder changed by `change`: a copy in the loader's
@@ -1019,6 +1054,13 @@ mod tests {
         let ini = "ResolutionSizeX=3840\r\nResolutionSizeY=2160\r\nWindowPosX=-1920\r\nWindowPosY=-1080\r\nVersion=5\r\n";
         let want = "ResolutionSizeX=2560\r\nResolutionSizeY=1440\r\nWindowPosX=-1280\r\nWindowPosY=-720\r\nVersion=5\r\n";
         assert_eq!(picture_settings(ini, size), want);
+    }
+
+    #[test]
+    fn melodies_are_the_departure_tables() {
+        assert!(is_melody("Content/DataTables/LaunchProduction/LaunchProductionAnnounce.uasset"));
+        assert!(is_melody("Content\\DataTables\\LaunchProduction\\LaunchProductionUtilityData.uasset"));
+        assert!(!is_melody("Content\\DataTables\\ScoreName.uasset"));
     }
 
     #[test]

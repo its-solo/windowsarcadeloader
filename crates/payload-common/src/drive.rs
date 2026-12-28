@@ -394,6 +394,9 @@ fn find_run_file(path: &[u16]) -> Option<RunFile> {
     if let Some(f) = EXTRA_FILES.lock().unwrap().iter().find(|f| f.run == full).cloned() {
         return Some(f);
     }
+    if let Some(f) = FOLDER_FILES.lock().unwrap().as_ref().and_then(|m| m.get(&full).cloned()) {
+        return Some(f);
+    }
     empty_file(path)
 }
 
@@ -450,16 +453,24 @@ fn empty_file(path: &[u16]) -> Option<RunFile> {
 /// Files the payload itself redirects ([`redirect_file`]).
 static EXTRA_FILES: std::sync::Mutex<Vec<RunFile>> = std::sync::Mutex::new(Vec::new());
 
+/// The files of the folders laid over the game's ([`redirect_folder`]), by the path they replace.
+static FOLDER_FILES: std::sync::Mutex<Option<std::collections::HashMap<Vec<u16>, RunFile>>> = std::sync::Mutex::new(None);
+
+/// No file the payload itself redirects.
+fn no_own_files() -> bool {
+    EXTRA_FILES.lock().unwrap().is_empty() && FOLDER_FILES.lock().unwrap().is_none()
+}
+
 /// No `WAL_RUN_FALLBACK` file and no payload file redirect.
 fn no_files() -> bool {
-    run_files().is_empty() && EXTRA_FILES.lock().unwrap().is_empty() && empty_prefixes().is_empty()
+    run_files().is_empty() && no_own_files() && empty_prefixes().is_empty()
 }
 
 /// The payload's own file redirect of `path` ([`redirect_file`]), for hooks that replace the file
 /// functions of a module (the serial ports' `CreateFile` of Left 4 Dead: Survivors'
 /// `inputsystem.dll`, which also reads the Type X3 key): `None` without one.
 pub fn own_redirect_a(path: *const u8) -> Option<Vec<u8>> {
-    if EXTRA_FILES.lock().unwrap().is_empty() {
+    if no_own_files() {
         return None;
     }
     run_fallback_ansi(path).and_then(|r| r.replaced)
@@ -467,7 +478,7 @@ pub fn own_redirect_a(path: *const u8) -> Option<Vec<u8>> {
 
 /// Wide [`own_redirect_a`].
 pub fn own_redirect_w(path: *const u16) -> Option<Vec<u16>> {
-    if EXTRA_FILES.lock().unwrap().is_empty() {
+    if no_own_files() {
         return None;
     }
     run_fallback_wide(path).and_then(|r| r.replaced)
@@ -511,6 +522,36 @@ pub fn redirect_file(from: &str, to: &str) {
     EXTRA_FILES.lock().unwrap().push(RunFile { run, ansi: ansi_path(to), wide: to.encode_utf16().collect() });
     log!("drive: {from} redirected to {to}");
     init_drives();
+}
+
+/// The files under `over` laid over the game's folder `from` (absolute paths, the same tree):
+/// each opened in the place of the game's (a translation of hundreds of files, the dump's left
+/// as they are), the hooks installed if needed. A later folder's files win over an earlier one's.
+/// Files whose path in `over` `keep` refuses are left out. Returns how many files are replaced.
+pub fn redirect_folder(from: &std::path::Path, over: &std::path::Path, keep: impl Fn(&str) -> bool) -> usize {
+    let mut files = Vec::new();
+    let mut folders = vec![over.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if let Ok(rel) = path.strip_prefix(over)
+                && keep(&rel.to_string_lossy())
+            {
+                let run = normalized(&from.join(rel).to_string_lossy().encode_utf16().collect::<Vec<_>>());
+                let to = path.to_string_lossy();
+                files.push((run, RunFile { run: Vec::new(), ansi: ansi_path(&to), wide: to.encode_utf16().collect() }));
+            }
+        }
+    }
+    let count = files.len();
+    if count > 0 {
+        FOLDER_FILES.lock().unwrap().get_or_insert_default().extend(files);
+        init_drives();
+    }
+    log!("drive: {count} files of {} over {}", over.display(), from.display());
+    count
 }
 
 fn run_fallback_wide(p: *const u16) -> Option<Redirected<u16>> {

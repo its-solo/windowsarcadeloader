@@ -1447,6 +1447,16 @@ Profile `nesica/densha-de-go`, `WAL_NESICA_GAME=densha` (`densha.rs`), `payload_
   game's LED test. The seat's vibration does not go through the board.
 * **Touch panel**: the mouse (its messages' points mapped to the panel's place in the picture,
   `input_filter::keep_clicks`), or a PS4 / PS5 pad's touchpad (`input.touch`; pressed: a click).
+* **Language** (`WAL_DENSHA_LANGUAGE`, option Language: `english` default, `original`): the fan
+  translation by MikaelTarquin and others
+  (github.com/mikaeltarquin/Densha-de-Go-AC-2017-English-Translation, GPL-3.0, for 5.80.02), in the
+  dump's `english` folder: its files are opened in the place of the game's
+  (`drive::redirect_folder`), which stay as they are; without the folder the game is in Japanese.
+  The folder is made from the game's files and the translation's patches (`src/patches.7z`):
+  `wal-game-translation densha build <game dir> <patches dir> <game dir>/english` (needs
+  `xdelta3`). `WAL_DENSHA_MELODIES`: the station melodies it adds (`default`, `classic`, `modern`,
+  stereo; `off`: the game's own door bell). A dump translated by the translation's own installer
+  is English whatever the option.
 * **Exit**: Esc only (`exit_combo: []`): Share and Options are coin and Enter.
 * **NOTICE: do not enable NESiCA online**: there is no Taito server and the loader emulates none
   for this game. NESiCA is not available. The dump ships `DisableNESYS=True`; with it off the game reads the

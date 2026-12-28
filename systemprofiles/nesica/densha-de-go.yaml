@@ -8,7 +8,7 @@
 # controller (one lever: emergency brake, B8-B1, neutral, P1-P5) with a button under the
 # thumb, two horn pedals, the test panel, coins and a NESiCA
 # reader. Its I/O board library (dll\ArrowheadUSBIO.dll) is the payload's (densha.rs).
-# Options: free play, each screen's resolution, the screen layout, the lever's axis.
+# Options: language, station melodies, free play, each screen's resolution, the screen layout, the lever's axis.
 #
 # NOTICE: do not enable NESiCA online (DisableNESYS=False in the game's DefaultGame.ini). There is
 # no Taito server and the loader emulates none for this game: the mission list stays empty.
@@ -35,10 +35,32 @@ env:
   WAL_DENSHA_SCREENS: cockpit
   # the game's free play, written into its hardware save: 1 on, 0 off
   WAL_FREEPLAY: "1"
+  # english: the fan translation in the dump's english folder; original: the game's Japanese
+  WAL_DENSHA_LANGUAGE: english
+  # the station melodies the translation adds: default, classic, modern, off
+  WAL_DENSHA_MELODIES: default
   # one screen's size (WxH, 16:9): 960x540 to 3840x2160, e.g. 1280x720, 1920x1080, 2560x1440; "" the dump's own
   WAL_DENSHA_RESOLUTION: ""
 
 options:
+  - title: Language
+    options:
+      - key: WAL_DENSHA_LANGUAGE
+        label: Language
+        kind: choice
+        choices: [english, original]
+        description: >-
+          english: the fan translation by MikaelTarquin and others (menus, messages, train
+          displays), when the game's folder has it (its english folder). original: the game's
+          Japanese.
+      - key: WAL_DENSHA_MELODIES
+        label: Station melodies
+        kind: choice
+        choices: [default, classic, modern, "off"]
+        description: >-
+          The departure melodies the translation adds (English only). default: the classic ones,
+          with the new Kanda and Ikebukuro ones. classic: those before 2023. modern: the new
+          Tokyo, Shinjuku, Kanda and Ikebukuro ones. off: the game's own door bell.
   - title: Credits
     options:
       - key: WAL_FREEPLAY
