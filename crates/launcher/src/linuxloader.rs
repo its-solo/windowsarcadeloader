@@ -139,6 +139,28 @@ fn library_path(profile: &Profile, game: &Path, dump: &Path, loader: &Path, inhe
     dirs.join(":")
 }
 
+/// The folders of a library path the host's programs can run with: one whose `libc.so.6` would be
+/// the first found is left out, the cabinet's own glibc (Orange County Choppers' `lib`: 2.3.2),
+/// with which the Linux loader itself does not start. Kept after a system folder that has one
+/// (Batocera's `/lib32`).
+fn without_cabinet_libc(library_path: &str) -> String {
+    let mut libc = false;
+    let kept: Vec<&str> = library_path
+        .split(':')
+        .filter(|d| {
+            if libc || !Path::new(d).join("libc.so.6").exists() {
+                return true;
+            }
+            libc = ["/lib", "/lib32", "/usr/lib", "/usr/lib32"].iter().any(|system| Path::new(d).starts_with(system));
+            if !libc {
+                eprintln!("launcher: {d} left out of the library path: it has a C library of its own");
+            }
+            libc
+        })
+        .collect();
+    kept.join(":")
+}
+
 /// `{lib:NAME}` in a command: NAME's path in the first `library_path` folder holding it (a
 /// system library preloaded by its path, not found through the game's own RPATH first); NAME
 /// alone when none has it.
@@ -306,7 +328,10 @@ pub fn run(profile: &Profile, opts: &RunOptions, script: Option<crate::script::S
         root
     };
     let loader_dir = bin.parent().unwrap_or(exe_dir);
-    let library_path = library_path(profile, exe_dir, dump_root, loader_dir, game_env.get("LD_LIBRARY_PATH").map(String::as_str));
+    let mut library_path = library_path(profile, exe_dir, dump_root, loader_dir, game_env.get("LD_LIBRARY_PATH").map(String::as_str));
+    if cfg!(target_os = "linux") && !own_command {
+        library_path = without_cabinet_libc(&library_path);
+    }
     let mut cmd = if own_command {
         // a game the Linux loader does not run: the profile's command
         let place = |v: &str| {
@@ -468,6 +493,23 @@ mod tests {
         std::fs::write(dir.join("libX.so.1"), b"").unwrap();
         let path = format!("/nonexistent:{}", dir.display());
         assert_eq!(library_files("a:{lib:libX.so.1}:{lib:libY.so}", &path), format!("a:{}:libY.so", dir.join("libX.so.1").display()));
+    }
+
+    #[test]
+    fn cabinet_libc_left_out() {
+        let root = std::env::temp_dir().join("wal-cabinet-libc");
+        let (cabinet, plain) = (root.join("lib"), root.join("game"));
+        std::fs::create_dir_all(&cabinet).unwrap();
+        std::fs::create_dir_all(&plain).unwrap();
+        std::fs::write(cabinet.join("libc.so.6"), b"").unwrap();
+        let path = format!("{}:{}", plain.display(), cabinet.display());
+        assert_eq!(without_cabinet_libc(&path), plain.display().to_string());
+        assert_eq!(without_cabinet_libc(""), "");
+        // after the system's own, as on Batocera
+        if let Some(system) = ["/lib32", "/lib", "/usr/lib"].iter().find(|d| Path::new(d).join("libc.so.6").exists()) {
+            let path = format!("{system}:{path}");
+            assert_eq!(without_cabinet_libc(&path), path);
+        }
     }
 
     #[test]
