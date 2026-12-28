@@ -18,7 +18,7 @@ linuxloader:
     # (relative to csneo2/linux: ld.so splits the list on spaces too, a rom name has some)
     # the system's GLU and OpenAL by their path: by name, hlds_amd's RPATH finds csneo2/lib's stub
     # GLU first (no mipmaps built: "Cache_Alloc: decals/shot_all.tga is size 0")
-    - "{loader}/libcsneo_display.so:../lib/libSDL-1.2.so.0:../shim/libCg.so:../shim/libCgGL.so:{lib:libGLU.so.1}:{lib:libopenal.so.1}"
+    - "{loader}/ll-deps/libcsneo_display.so:../lib/libSDL-1.2.so.0:../shim/libCg.so:../shim/libCgGL.so:{lib:libGLU.so.1}:{lib:libopenal.so.1}"
     - --library-path
     - "{library_path}"
     - "{exe}"

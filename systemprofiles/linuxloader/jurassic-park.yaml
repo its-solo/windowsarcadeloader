@@ -12,8 +12,6 @@ env:
   WAL_CROSSHAIR: "1"
 
 linuxloader:
-  # PhysX 2.8.1, installed on the cabinet's system: the Linux loader's copies when the dump has none
-  library_path_last: ["{loader}/ll-deps"]
   ini:
     Display:
       # a wide picture: stretched over a 4:3 screen unless KEEP ASPECT RATIO is on

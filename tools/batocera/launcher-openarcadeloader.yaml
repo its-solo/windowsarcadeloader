@@ -18,7 +18,7 @@ squashfs_saves: /userdata/saves
 # 32-bit modules.
 linuxloader:
   bin: linuxloader/linuxloader
-  library_path: ["/lib32/pulseaudio", "/lib32", "/lib32/extralibs", "{game}/lib", "/lib", "/usr/lib", "linuxloader"]
+  library_path: ["/lib32/pulseaudio", "/lib32", "/lib32/extralibs", "{game}/lib", "/lib", "/usr/lib", "linuxloader/ll-deps"]
   env:
     LIBGL_DRIVERS_PATH: "/lib32/dri:/usr/lib/dri"
     SPA_PLUGIN_DIR: "/lib32/spa-0.2:/usr/lib/spa-0.2"
