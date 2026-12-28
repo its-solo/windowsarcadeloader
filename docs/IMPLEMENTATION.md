@@ -705,7 +705,9 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   naming a gun (Retro Shooter: 0483:575x is a generic id); mice fill the other players. Absolute reports (0..65535) aim directly, with
   the off-screen debounce; relative ones move over `mouse_screen`; `mouse_wrap` trackball.
   `guns_grab` has no Windows equivalent.
-* `fsutil.rs`: run directory links: folders are junctions, files symlinks (Developer Mode or
+* `fsutil.rs`: run directory links: folders are junctions (symlinks when the dump is on a
+  network share, which Windows' junctions do not reach: Developer Mode or administrator, else the
+  launcher stops and says so, issue #69), files symlinks (Developer Mode or
   administrator) else hard links (a file with several names counts as a link) else copies (DLLs,
   programs, files up to 64 MB), else skipped: the launcher passes those files to the payload
   (`WAL_RUN_FALLBACK=<run file>=<dump file>|...`), whose drive redirect opens the dump's file for

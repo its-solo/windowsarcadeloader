@@ -1,12 +1,14 @@
 //! Links of the run directory to the game's files, on each platform.
 //!
-//! Linux: symlinks. Windows: a folder is a junction (no privilege needed, any local volume); a
-//! file is a symlink when Windows allows it (Developer Mode or an administrator), else a hard
-//! link (same volume only), else a copy (DLLs and programs, which Windows' loader must find, and
-//! files up to 64 MB), else nothing: [`Linked::Skipped`], the payload opens it in the dump
-//! instead (`WAL_RUN_FALLBACK`: a dump on another drive, a SquashFS image's mount, without
-//! Developer Mode). A hard link cannot be told from the game's own files by its type:
-//! [`is_link`] takes a file with several names for a link (a file the game creates has one).
+//! Linux: symlinks. Windows: a folder is a junction (no privilege needed, any local volume), or
+//! a symlink when it is on a network share (Windows makes a junction to a share but never
+//! follows it; Developer Mode or an administrator, else an error saying so); a file is a
+//! symlink when Windows allows it (Developer Mode or an administrator), else a hard link (same
+//! volume only), else a copy (DLLs and programs, which Windows' loader must find, and files up
+//! to 64 MB), else nothing: [`Linked::Skipped`], the payload opens it in the dump instead
+//! (`WAL_RUN_FALLBACK`: a dump on another drive, a SquashFS image's mount, without Developer
+//! Mode). A hard link cannot be told from the game's own files by its type: [`is_link`] takes a
+//! file with several names for a link (a file the game creates has one).
 
 use std::fs;
 use std::path::Path;
@@ -48,7 +50,7 @@ const MAX_COPY: u64 = 64 << 20;
 #[cfg(windows)]
 pub fn link(src: &Path, dst: &Path) -> Result<Linked> {
     if src.is_dir() {
-        win::junction(src, dst).with_context(|| format!("linking folder {}", dst.display()))?;
+        win::link_folder(src, dst).with_context(|| format!("linking folder {}", dst.display()))?;
         return Ok(Linked::Yes);
     }
     if win::symlink_file(src, dst).is_ok() || fs::hard_link(src, dst).is_ok() {
@@ -73,7 +75,7 @@ pub fn is_link(path: &Path) -> bool {
 
 #[cfg(windows)]
 pub fn remove_link(path: &Path) -> Result<()> {
-    // a junction is a folder: removed as one (its target untouched)
+    // a junction or a folder's symlink is a folder: removed as one (its target untouched)
     let junction = fs::symlink_metadata(path).is_ok_and(|m| {
         use std::os::windows::fs::MetadataExt;
         m.file_attributes() & 0x10 != 0
@@ -87,10 +89,11 @@ mod win {
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_WRITE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_PRIVILEGE_NOT_HELD, GENERIC_WRITE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, CreateFileW, CreateSymbolicLinkW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
         FILE_SHARE_READ, FILE_SHARE_WRITE, GetFileInformationByHandle, OPEN_EXISTING, SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE,
+        SYMBOLIC_LINK_FLAG_DIRECTORY,
     };
     use windows_sys::Win32::System::IO::DeviceIoControl;
     use windows_sys::Win32::System::Ioctl::FSCTL_SET_REPARSE_POINT;
@@ -128,11 +131,31 @@ mod win {
         }
     }
 
-    /// A junction `dst` (made here, an empty folder) to the folder `src`
+    /// `dst`, a link to the folder `src`: a junction, or a symlink for a folder on a network
+    /// share (a mapped drive's too: its canonical path is the share's). A junction there is
+    /// made without an error, but its folder cannot be opened: black screen (issue #69).
+    pub fn link_folder(src: &Path, dst: &Path) -> anyhow::Result<()> {
+        let target = plain(&std::fs::canonicalize(src)?);
+        if !target.starts_with(r"\\") {
+            return Ok(junction(&target, dst)?);
+        }
+        let flags = SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
+        if unsafe { CreateSymbolicLinkW(wide(dst).as_ptr(), wide(Path::new(&target)).as_ptr(), flags) } {
+            return Ok(());
+        }
+        let e = std::io::Error::last_os_error();
+        if e.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD as i32) {
+            anyhow::bail!(
+                "the game is on a network share ({target}): Windows links its folders only with Developer Mode on \
+                 (Windows Settings, search \"developer\") or as administrator; turn it on, or copy the game to a local disk"
+            );
+        }
+        Err(e.into())
+    }
+
+    /// A junction `dst` (made here, an empty folder) to the local folder `target`
     /// (`FSCTL_SET_REPARSE_POINT`, `IO_REPARSE_TAG_MOUNT_POINT`).
-    pub fn junction(src: &Path, dst: &Path) -> std::io::Result<()> {
-        let target = std::fs::canonicalize(src)?;
-        let target = plain(&target);
+    fn junction(target: &str, dst: &Path) -> std::io::Result<()> {
         let substitute: Vec<u16> = format!(r"\??\{target}").encode_utf16().collect();
         let print: Vec<u16> = target.encode_utf16().collect();
         // MountPointReparseBuffer: SubstituteNameOffset/Length, PrintNameOffset/Length, PathBuffer
@@ -177,5 +200,37 @@ mod win {
             let _ = std::fs::remove_dir(dst);
         }
         result
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// A folder linked, read through its link, and unlinked with its files untouched.
+    fn round_trip(base: &Path) {
+        let name = format!("wal-fsutil-{}", std::process::id());
+        let (src, dst) = (base.join(&name), std::env::temp_dir().join(format!("{name}-link")));
+        fs::create_dir_all(src.join("sub")).unwrap();
+        fs::write(src.join("sub").join("a.txt"), "x").unwrap();
+        link(&src, &dst).unwrap();
+        assert!(is_link(&dst));
+        assert_eq!(fs::read_to_string(dst.join("sub").join("a.txt")).unwrap(), "x");
+        remove_link(&dst).unwrap();
+        assert!(fs::symlink_metadata(&dst).is_err());
+        assert!(src.join("sub").join("a.txt").exists());
+        fs::remove_dir_all(&src).unwrap();
+    }
+
+    #[test]
+    fn local_folder() {
+        round_trip(&std::env::temp_dir());
+    }
+
+    /// `WAL_TEST_SHARE`: a writable folder of a network share (issue #69).
+    #[test]
+    #[ignore = "needs a network share"]
+    fn network_folder() {
+        round_trip(Path::new(&std::env::var("WAL_TEST_SHARE").unwrap()));
     }
 }
