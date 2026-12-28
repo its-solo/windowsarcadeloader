@@ -41,7 +41,7 @@ use capture::InputEvent;
 
 /// `userprofiles/` file of the games' dumps: `<system>/<game>: <folder or SquashFS image>`.
 const GAMEDIRS: &str = "gamedirs.yaml";
-/// `userprofiles/` file of the GUI's global settings (`no_bezel`).
+/// `userprofiles/` file of the GUI's global settings ([`Settings`]).
 const SETTINGS: &str = "settings.yaml";
 const LOG_LINES: usize = 400;
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -204,7 +204,8 @@ struct App {
     root: PathBuf,
     games: Vec<Game>,
     filter: String,
-    /// Only the games whose dump folder is set and holds their `.windowsloader` file.
+    /// Only the games whose dump folder is set and holds their `.windowsloader` file, saved in
+    /// [`SETTINGS`].
     installed_only: bool,
     /// Launch with debug logs (`--debug`), this session only.
     debug_logs: bool,
@@ -317,7 +318,7 @@ impl App {
         };
         drop(profiles);
         games.sort_by_key(|g| g.name.to_lowercase());
-        let no_bezel = read_settings(&root).no_bezel;
+        let Settings { no_bezel, installed_only } = read_settings(&root);
         let gamedirs = read_gamedirs(&root).unwrap_or_else(|e| {
             status = format!("{e:#}");
             BTreeMap::new()
@@ -356,7 +357,7 @@ impl App {
             root,
             games,
             filter: String::new(),
-            installed_only: false,
+            installed_only,
             debug_logs: false,
             no_bezel,
             selected: None,
@@ -1235,6 +1236,15 @@ impl App {
         }
     }
 
+    /// The global settings, saved when one is changed.
+    fn save_settings(&mut self) {
+        let settings = Settings { no_bezel: self.no_bezel, installed_only: self.installed_only };
+        self.status = match write_settings(&self.root, &settings) {
+            Ok(()) => format!("saved {}", self.root.join(USER_PROFILES).join(SETTINGS).display()),
+            Err(e) => format!("{e:#}"),
+        };
+    }
+
     // ---- UI ----
 
     fn game_list(&mut self, ui: &mut egui::Ui) {
@@ -1245,7 +1255,9 @@ impl App {
         let installed: Vec<bool> =
             (0..self.games.len()).map(|i| matches!(self.dump_state(i), DumpState::Ready { .. })).collect();
         ui.horizontal(|ui| {
-            ui.checkbox(&mut self.installed_only, "Installed only");
+            if ui.checkbox(&mut self.installed_only, "Installed only").changed() {
+                self.save_settings();
+            }
             let count = installed.iter().filter(|i| **i).count();
             ui.weak(format!("{count} / {} installed", self.games.len()));
         });
@@ -1465,11 +1477,7 @@ impl App {
                             .on_hover_text("Every game: its bezel artwork replaced by black (saved)")
                             .changed()
                         {
-                            let settings = Settings { no_bezel: self.no_bezel };
-                            self.status = match write_settings(&self.root, &settings) {
-                                Ok(()) => format!("saved {}", self.root.join(USER_PROFILES).join(SETTINGS).display()),
-                                Err(e) => format!("{e:#}"),
-                            };
+                            self.save_settings();
                         }
                     }
                 }
@@ -2753,6 +2761,8 @@ impl eframe::App for App {
 struct Settings {
     #[serde(default)]
     no_bezel: bool,
+    #[serde(default)]
+    installed_only: bool,
 }
 
 fn read_settings(root: &Path) -> Settings {
