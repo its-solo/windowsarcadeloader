@@ -10,8 +10,9 @@
 system: arcadepc
 name: The House of the Dead 2 Remake
 
-# Unity's own log beside the game
-args: [-logFile, Player.log]
+# Unity's own log beside the game; Direct3D 11: the game picks Direct3D 12 by itself, where the
+# payload draws nothing (no Sinden frame, menu pointer, bezel nor shader: issue #103)
+args: [-logFile, Player.log, -force-d3d11]
 
 # Unity reads pads through Windows.Gaming.Input, else XInput (xinput1_4.dll first): both
 # disabled, it loads the payload (xinput1_3.dll) at start.

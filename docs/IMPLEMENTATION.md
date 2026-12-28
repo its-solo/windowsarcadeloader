@@ -7189,10 +7189,14 @@ snow.exe is a new build. The profile is Arctic Thunder's (environment settings o
 #### The House of the Dead 2: Remake
 
 MegaPixel Studio's 2025 PC remake (`THE HOUSE OF THE DEAD 2 Remake.exe`, Unity 2022.3 HDRP, Mono,
-64-bit, DXVK). Board `hotd2` (`hotd2.rs`, x64 build installed as `xinput1_3.dll`). The PC game plays
+64-bit). Board `hotd2` (`hotd2.rs`, x64 build installed as `xinput1_3.dll`). The PC game plays
 with the mouse and pads through Unity's Input System; its crosshairs move by the mouse's or the
 sticks' motion.
 
+- **Direct3D 11** (`-force-d3d11` in the profile's `args`). Left to itself the game picks Direct3D 12
+  (`Player.log`), whose back buffers the payload does not draw in: no Sinden frame (issue #103), menu
+  dot, bezel nor shader. Sign in a log: `dxgi: native presentation hook enabled` without a
+  `sinden: back buffer` line.
 - **Pads.** Unity reads pads with Windows.Gaming.Input, else XInput: the profile disables
   `windows.gaming.input` and `xinput1_4`, so it loads the payload. `pads.rs` (with
   `reload_on_left_trigger`) gives one pad, player 2's: trigger = right trigger, a shot off the
