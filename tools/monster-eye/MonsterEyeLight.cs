@@ -23,14 +23,14 @@ public static partial class MonsterEyeRebuild
 
     /// A scene to bake: the light of the open sky and of the sun on a white surface (set after the
     /// cabinet video 2, 877 s: the road in shade, the right-hand house fronts and pavement in the
-    /// sun); `Lift`: the sun's height, times the scene light's. At its own 29 degrees it reaches
+    /// sun; the square, 1027-1049 s: the fronts in the shade a clear grey brown); `Lift`: the sun's height, times the scene light's. At its own 29 degrees it reaches
     /// only the top metre of the street's houses, on the cabinet the pavement below them.
     sealed class LightScene { public string Level; public double Sky, Sun, Bounce, Lift; }
 
     static readonly LightScene[] LightScenes =
     {
         new LightScene { Level = "level25", Sky = 0.65, Sun = 4.2, Bounce = 0.3, Lift = 1.5 },
-        new LightScene { Level = "level26", Sky = 1.1, Sun = 3.4, Bounce = 0.3, Lift = 1 },
+        new LightScene { Level = "level26", Sky = 4.6, Sun = 2.8, Bounce = 0.3, Lift = 1 },
     };
 
     /// Triangles in a bounding volume tree.
@@ -233,7 +233,9 @@ public static partial class MonsterEyeRebuild
 
     sealed class LightRenderer { public SerializedFile.Obj Obj; public LightMesh Mesh; public float[] World, Normal; public int Map; public float[] Place; public bool Active, Leaf; }
 
-    static void Lightmaps(string folder)
+    /// `only`: that level's maps alone baked again over the last ones (a changed strength), from its
+    /// `original` file, the level itself left as it is.
+    static void Lightmaps(string folder, string only = null, string original = null)
     {
         const short TransformClass = 4, MaterialType = 21, MeshRendererClass = 23, MeshFilterClass = 33, LightClass = 108, LightmapSettingsClass = 157;
         var files = new Dictionary<string, Dictionary<long, SerializedFile.Obj>>();
@@ -257,15 +259,15 @@ public static partial class MonsterEyeRebuild
             SerializedFile.Obj found;
             return objects.TryGetValue(id, out found) ? found : null;
         };
-        foreach (var scene in LightScenes)
+        foreach (var scene in LightScenes.Where(s => only == null || s.Level == only))
         {
             string levelPath = Path.Combine(folder, scene.Level);
             SerializedFile level;
-            try { level = SerializedFile.Read(levelPath); } catch (Exception) { continue; }
+            try { level = SerializedFile.Read(original ?? levelPath); } catch (Exception) { continue; }
             var settings = level.Objects.Single(o => o.ClassId == LightmapSettingsClass);
             int maps = BitConverter.ToInt32(settings.Data, 8);
             var slots = Enumerable.Range(0, maps).Select(i => new { File = BitConverter.ToInt32(settings.Data, 12 + 16 * i), Id = (long)BitConverter.ToInt32(settings.Data, 16 + 16 * i), Far = (long)BitConverter.ToInt32(settings.Data, 24 + 16 * i) }).ToList();
-            if (slots.Any(s => s.File == 0 || find(level.Externals[s.File - 1].Path, s.Id) != null))
+            if (only == null && slots.Any(s => s.File == 0 || find(level.Externals[s.File - 1].Path, s.Id) != null))
                 continue; // baked already
             var byId = level.Objects.ToDictionary(o => o.PathId);
             Func<int, long, string, SerializedFile.Obj> get = (file, id, from) =>
@@ -312,6 +314,19 @@ public static partial class MonsterEyeRebuild
             var sun = level.Objects.Where(o => o.ClassId == LightClass && BitConverter.ToInt32(o.Data, 12) == 1).Select(o => world(transformOf[BitConverter.ToInt32(o.Data, 4)])).First();
             sun[6] *= scene.Lift;
             double sl = Math.Sqrt(sun[2] * sun[2] + sun[6] * sun[6] + sun[10] * sun[10]), sx = -sun[2] / sl, sy = -sun[6] / sl, sz = -sun[10] / sl;
+            // what moves in the scenes (Dynamic_Object) throws no shadow: the square's holds a box as
+            // large as the square itself, and the pavilion's pieces lie where the whole one stands
+            Func<SerializedFile.Obj, bool> moving = t =>
+            {
+                for (; ; )
+                {
+                    var go = byId[BitConverter.ToInt32(t.Data, 4)].Data; int p = 8 + 12 * BitConverter.ToInt32(go, 0);
+                    if (System.Text.Encoding.UTF8.GetString(go, p + 4, BitConverter.ToInt32(go, p)).StartsWith("Dynamic_Object")) return true;
+                    long father = BitConverter.ToInt32(t.Data, 56 + 8 * BitConverter.ToInt32(t.Data, 48));
+                    if (father == 0 || !byId.ContainsKey(father)) return false;
+                    t = byId[father];
+                }
+            };
             var filter = level.Objects.Where(o => o.ClassId == MeshFilterClass).GroupBy(o => BitConverter.ToInt32(o.Data, 4)).ToDictionary(g => g.Key, g => g.First());
             var meshes = new Dictionary<string, LightMesh>();
             var list = new List<LightRenderer>();
@@ -369,7 +384,7 @@ public static partial class MonsterEyeRebuild
                     }
                 }
                 var w = world(transformOf[go]);
-                r.Active = drawn && actives[transformOf[go].PathId];
+                r.Active = drawn && actives[transformOf[go].PathId] && !moving(transformOf[go]);
                 int n = mesh.Pos.Length / 3;
                 r.World = new float[3 * n]; r.Normal = new float[3 * n];
                 // normals by the cofactor matrix (mirrored and uneven scales)
@@ -544,7 +559,7 @@ public static partial class MonsterEyeRebuild
                 for (int k = 0; k < 4; k++) BitConverter.GetBytes(place[k]).CopyTo(d, 12 + 4 * k);
             }
             level.DataAlign = BigEndian(File.ReadAllBytes(levelPath), 12);
-            Replace(levelPath, p => File.WriteAllBytes(p, level.Write()));
+            if (only == null) Replace(levelPath, p => File.WriteAllBytes(p, level.Write()));
             Console.WriteLine("{0}: {1} lightmaps baked, {2} texels, mean light {3:0.00}; {4} meshes given a second UV set; {5} renderers on one texel ({6} without a mesh); {7} triangles", scene.Level, maps, best.Length, mean, copies, alone.Count, unread, tree.Tri.Count / 9);
         }
     }

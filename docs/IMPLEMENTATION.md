@@ -9884,6 +9884,24 @@ is not on the image. The playable copy is rebuilt from what is readable:
     threaten, charge, attack, jump and flinch clips for those paths to choose from.
     The forward kinematics of the clips on the boss's bind pose stand, walk, strike, jump and
     collapse like the medium scorpion.
+    Its path rows (`lost-clips.tsv` 11:29-32, 11:50-51) rear the whole body up about the centre of
+    its head after the cabinet's video (up to 35 degrees in the factory, about 15 in the street): the face,
+    mouth and belly towards the bus. The rings follow, they sit on its bones. Cut 26's path is the
+    game's own.
+    Cut 22-23 (16:72 the camera, 16:75 the boss, 16:76 the bus, 16:78-99 the wasps) leaves the
+    square round the red corner building, the camera looking back: the boss from the side, turning,
+    its claws raised (1047-1052 s). In cut 25 it drops up to 45 m behind the bus (1077-1085 s), and
+    the gate's board (11:40, level16 `Cht_Board`, 25 m along the street's width) has rotations of its
+    own instead of a look: with a look at the bus it was seen edge-on. It tumbles foot first, ornate
+    face, underside, then the back with the blue sign. The head is tilted 14 degrees up
+    (`BossHeadTilt`) under a low shell; the square's pavilion roof falls in small tiled pieces, on
+    the bones of the lost roof's own fragments. The ground is at -31.4 from the street to the
+    factory: its path stays on it (it was 0.6 to 1.1 m under), 1.5 m higher when it rears.
+    Its skins are darkened to the medium scorpion's (`BossSkin.Tone`, sharedassets3:47).
+    *Its dust, the smoke and the fire* (`placed-objects.tsv`): every scene effect of these cuts has
+    a trigger that fires; what the video shows besides (dust under the boss, black smoke columns
+    over the square and the arcade, a burning front) is placed: the dust as a child of the boss
+    (`x,y,z@<game object>`), its particles left behind in the world.
   - *AND and OR* (`monoscripts.tsv` 315 / 498): `TriggerAndLogic` and `TriggerOrLogic` have the
     same layout and were taken for each other. 315 is AND (a once-only "How to Play" page: its
     animation event AND its counter at 0; `Invoke BossHP Test` AND `Boss HP <= 80%`), 498 is OR
@@ -9926,6 +9944,10 @@ is not on the image. The playable copy is rebuilt from what is readable:
     tangent) whatever their offsets say: put after the tangents, the whole road took one texel.
     The bake needs the ORIGINAL level25 and level26 (`LightmapIndexes()` erases the indexes of lost
     maps): rebuild from an untouched copy of the game, not over a folder built before this step.
+    Objects under `Dynamic_Object*` cast no baked shadow (a 81 m box that only moves in a cut darkened
+    the square). `--light <game> <level> <original level>` bakes one scene alone. A material whose
+    `_SpecMap` is lost reads white there, all reflection, and draws black: the fountain, the
+    factory's walls and electric boxes, the debris have a low one now (`lost_S_*`).
   - *The bus's boss loop* (Stage 1-1, cut 21-2): with AND and OR put right, the boss goes on only
     when its claw is hit, which stayed above the picture. It charges the left claw now
     (`retarget-clips.tsv` 11:90) and the camera (`cam1-1_21-2_battle`) looks up at it.
@@ -9957,7 +9979,12 @@ is not on the image. The playable copy is rebuilt from what is readable:
       marked the player as seen by the motion camera (`IsDualCameraSetFail`). 31_1 leads to
       cut 32, 31_2 straight to cut 33. A run jumped to a cut has none of the earlier cut's state.
     - Meshes: the scorpion boss (`boss:`, `MonsterEyeBoss.cs`, from the medium scorpion on the
-      boss's skeleton), broken floor and pavilion (`shards:`, `faces:`, `MonsterEyeShards.cs`),
+      boss's skeleton, rounded, spines along the tail, thin crystals; the head made whole in
+      `MonsterEyeBossSkin.cs` after the cabinet's close-ups, with the `bossskin:` textures of head
+      and hide: scales, highlights, the eyes' glow and a little of their own colour in the shade),
+      broken floor and pavilion (`shards:`, `faces:`, `MonsterEyeShards.cs`; pavilion faces without
+      texture coordinates are laid over the slabs of e401 and the wood and tiles of arch_D, mirrored
+      pieces move with the bone on their own side),
       the tour bus (`bus:real`, `bus:lying`, `MonsterEyeBus.cs`) and its painted texture (shared
       texels: the inside first, the outer skin over it).
     - `LightmapIndexes()`: a scene without a lightmap table keeps its renderers' indexes only when

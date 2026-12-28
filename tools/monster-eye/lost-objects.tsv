@@ -59,7 +59,9 @@ sharedassets2.assets	178	shader	surface	Hunter Basic/Bumped Specular Map	name fr
 sharedassets2.assets	179	shader	surface-cutout-fill	Transparent/Cutout/Hair	name from mainData's ScriptMapper; 10 materials use it
 sharedassets2.assets	1180	shader	surface-fill	MonsterEye/Character	the heroes' bodies and faces: surface with a fill of the unlit side
 sharedassets2.assets	180	shader	sharedassets54.assets:410	HunterGeneral/TMDShader NM SC S EM RF	name from mainData's ScriptMapper; 32 materials use it; the game's SC S EM RF compiled: all but the normal map (no NM sibling with S, EM and RF without AC)
-sharedassets11.assets	2	material	invisible		lost material of 79 MeshRenderer, 352 SkinnedMeshRenderer
+sharedassets11.assets	1200	shader	surface	Lost/sharedassets11.assets 1200	Chinatown's lanterns' stand-in shader
+sharedassets11.assets	2	material	shaded:1200:1201:808080:0	stage1-1_chinatown_lantern	lost material of 79 MeshRenderer, 352 SkinnedMeshRenderer: Chinatown's strings of red lanterns (streets and square)
+sharedassets11.assets	1201	texture	uv:256:4A1410;0,0,0.62,0.89=noise:D8281C/A01410/9;0,0,0.62,0.08=C89030;0,0.82,0.62,0.89=C89030;0,0.4,0.62,0.5=noise:E0A840/C82018/7;0.62,0,1,0.52=noise:C82018/E0A030/40;0.62,0.53,1,0.9=C89030;0,0.9,1,1=2A1C18	stage1-1_chinatown_lantern	lost lantern texture, after the cabinet's video: red paper, gold rims, red and gold tassels
 sharedassets15.assets	1200	shader	surface	Lost/sharedassets15.assets 1200	the tour bus's stand-in shader
 sharedassets15.assets	2	material	shaded:1200:4:808080:0	tourBus	lost material of 50 MeshRenderer: the tour bus, on its painted texture
 sharedassets16.assets	59	mesh	bus:real	tourbus_body	lost mesh of the tour bus: the cabinet's own bus, readable in Stage 1-1 Cut31 (sharedassets21:2), in this frame
@@ -71,6 +73,7 @@ sharedassets16.assets	66	mesh	bus:none	Mesh002	lost mesh of the tour bus, its dr
 sharedassets16.assets	67	mesh	bus:none	interior02	lost mesh of the tour bus, its seats (behind the dark windows: one empty triangle)
 sharedassets16.assets	68	mesh	bus:none	interior01	lost mesh of the tour bus, its interior (behind the dark windows: one empty triangle)
 sharedassets16.assets	1200	shader	surface	Lost/sharedassets16.assets 1200	the scorpion boss's stand-in shader
+sharedassets16.assets	1201	shader	sharedassets47.assets:17	Lost/sharedassets16.assets 1201	the scorpion boss's skin: the game's TMDShader NM SC S EM RF CS AC (normal, specular, glow and reflection maps)
 sharedassets16.assets	57	mesh	boss:level15:ScorpionBossMesh	ScorpionBossMesh	lost model of the scorpion boss: the medium scorpion on its skeleton
 sharedassets16.assets	60	mesh	boss:level15:ScorpionBossLArm1	ScorpionBossLArm1	lost model of its left claw torn off
 sharedassets16.assets	61	mesh	boss:level15:ScorpionBossTail_Mesh	ScorpionBossTail_Mesh	lost model of its tail cut off
@@ -90,11 +93,11 @@ sharedassets16.assets	12	material	invisible		lost material of 17 ParticleSystemR
 sharedassets16.assets	13	material	invisible		lost material of 32 ParticleSystemRenderer
 sharedassets16.assets	14	material	invisible		lost material of 24 ParticleSystemRenderer
 sharedassets16.assets	15	material	invisible		lost material of 16 ParticleSystemRenderer
-sharedassets16.assets	16	material	shaded:1200:38:808080:0	ScorpionBossBody	lost material of the scorpion boss
-sharedassets16.assets	17	material	shaded:1200:35:A0A0A0:0	ScorpionBossCrystals	lost material of the scorpion boss
-sharedassets16.assets	18	material	shaded:1200:55:808080:0	ScorpionBossHead	lost material of the scorpion boss
-sharedassets16.assets	19	material	shaded:1200:29:808080:0	ScorpionBossLegs	lost material of the scorpion boss
-sharedassets16.assets	20	material	shaded:1200:24:808080:0	ScorpionBossPincer	lost material of the scorpion boss
+sharedassets16.assets	16	material	monster:1201:38,24,35,1212,1214,171:FFFFFF	ScorpionBossBody	lost material of the scorpion boss
+sharedassets16.assets	17	material	monster:1201:1215,1216,35,1217,1218,171:C0C0C0	ScorpionBossCrystals	lost material of the scorpion boss
+sharedassets16.assets	18	material	monster:1201:55,1211,35,1213,1219,171:FFFFFF	ScorpionBossHead	lost material of the scorpion boss
+sharedassets16.assets	19	material	monster:1201:38,24,35,1212,1214,171:FFFFFF	ScorpionBossLegs	lost material of the scorpion boss
+sharedassets16.assets	20	material	monster:1201:38,24,35,1212,1214,171:FFFFFF	ScorpionBossPincer	lost material of the scorpion boss
 sharedassets16.assets	21	material	invisible		lost material of 2 MeshRenderer
 sharedassets16.assets	22	material	invisible		lost material of 6 MeshRenderer
 sharedassets16.assets	23	material	invisible		lost material of 12 MeshRenderer
@@ -373,11 +376,19 @@ sharedassets26.assets	84	texture	dot	Ef_Billboard_light_yellow	lost effect textu
 sharedassets26.assets	90	texture	smoke	EF_Smoke_05	lost smoke texture (its materials' name): null drew white squares, the dot glowing white balls under the additive smoke shaders
 sharedassets27.assets	82	texture	dot	Ef_trail_11	lost effect texture (its materials' name): null, its particles were white squares
 sharedassets15.assets	4	texture	bus:1024	TourBus_Diff	lost texture of the tour bus: painted on its own unwrapping after the cabinet's video (BusTexture)
-sharedassets16.assets	24	texture	twotone:sharedassets3.assets:47:1024:3C3036:7A2A1C	ScorpionBossPincer	lost texture of the scorpion boss: the medium scorpion's, whose UVs its model has (MonsterEyeBoss.cs), in the video's colours
-sharedassets16.assets	29	texture	twotone:sharedassets3.assets:47:1024:34303A:7A2E20	ScorpionBossLegs	lost texture of the scorpion boss: the medium scorpion's, whose UVs its model has (MonsterEyeBoss.cs), in the video's colours
-sharedassets16.assets	35	texture	color:7CE0F0	ScorpionBossCrystals	lost scorpion boss texture: crystal blue
-sharedassets16.assets	38	texture	twotone:sharedassets3.assets:47:1024:382E34:8A2A1C	ScorpionBossBody	lost texture of the scorpion boss: the medium scorpion's, whose UVs its model has (MonsterEyeBoss.cs), in the video's colours
-sharedassets16.assets	55	texture	twotone:sharedassets3.assets:47:1024:6A2620:B04A28	ScorpionBossHead	lost texture of the scorpion boss: the medium scorpion's, whose UVs its model has (MonsterEyeBoss.cs), in the video's colours
+sharedassets16.assets	24	texture	bossskin:body:normal:2048	ScorpionBossPincer	lost scorpion boss texture: its hide's normal map, the medium scorpion's with the pebbles
+sharedassets16.assets	35	texture	color:808080	ScorpionBossCrystals	lost scorpion boss texture: its highlights' colour
+sharedassets16.assets	38	texture	bossskin:body:diffuse:2048	ScorpionBossBody	lost texture of the scorpion boss: the medium scorpion's UVs, its creases, a pebbled hide after the video (MonsterEyeBossSkin.cs); its legs and claws use it too
+sharedassets16.assets	55	texture	bossskin:head:diffuse:2048	ScorpionBossHead	lost texture of the scorpion boss's generated head
+sharedassets16.assets	1211	texture	bossskin:head:normal:2048	ScorpionBossNormal	the scorpion boss's head: normal map
+sharedassets16.assets	1212	texture	bossskin:body:specular:1024	ScorpionBossSpecular	the scorpion boss's hide: highlights
+sharedassets16.assets	1213	texture	bossskin:head:specular:1024	ScorpionBossHeadSpecular	the scorpion boss's head: highlights
+sharedassets16.assets	1214	texture	bossskin:body:emissive:512	ScorpionBossGlow	the scorpion boss's hide: a little of its colour in the shade
+sharedassets16.assets	1215	texture	opaque:sharedassets3.assets:49:D8FFFF	ScorpionBossCrystals	the scorpion boss's crystals: the medium scorpion scene's Crystal_Diffuse
+sharedassets16.assets	1216	texture	sharedassets3.assets:48	ScorpionBossCrystalsNormal	the scorpion boss's crystals: Crystal_Normal
+sharedassets16.assets	1217	texture	color:40A0FF	ScorpionBossCrystalsSpecular	the scorpion boss's crystals: highlights
+sharedassets16.assets	1218	texture	color:50C8E005	ScorpionBossCrystalsGlow	the scorpion boss's crystals: their glow
+sharedassets16.assets	1219	texture	bossskin:head:emissive:512	ScorpionBossHeadGlow	the scorpion boss's head: the eyes' glow, a little of its colour in the shade
 sharedassets2.assets	49	texture	hero:Bruce	Bruce_Diffuse	lost character texture (Bruce's skin and hair): the sheet of his lofted body (HeroSheet, after the cabinet video: an open yellow shirt whose palm print turns teal at the bottom, camouflage cargo shorts, sandals), the face cell painted from the video's frames, his sunglasses' black, the straw hat and its band
 sharedassets2.assets	64	texture	hero:Jack:sharedassets61.assets:14	Jack_Diffuse	lost character texture: Jack_Diffuse (readable in sharedassets61, on the left: his face and readable arms) beside the sheet his lofted body is painted on (right; HeroSheet: the white shirt, the pinstriped vest, the bag's strap, trousers and boots)
 sharedassets2.assets	69	texture	strands:786348/B7A581/3C3022/B2A17A	Betty_hair	lost hair texture: strands of her dark blonde, lighter ends and a light band (cabinet video), gaps alpha tested
@@ -754,6 +765,8 @@ sharedassets27.assets	1203	texture	uv:512:6A4A30;0,0,1,1=noise:54381F/86603C/40	
 sharedassets27.assets	1204	texture	uv:256:2E5A24;0,0,1,1=grass:24481C/4E8038/30	s_406_D	Chinatown (Stage 1-1): lost, painted: leaves
 sharedassets24.assets	67	texture	mips:sharedassets24.assets:1614120:1024x1024+12:1024:relief=C8843C/1.2	firework_D	the firecracker crates (Stage 1-1, 307 renderers), their colour lost: painted on their normal map
 sharedassets24.assets	73	texture	color:202020	firework_RGB	their lost gloss map: dull
+sharedassets24.assets	54	texture	color:303030	lost_S_54	the factory (Stage 1-1): lost specular map (factory1-1_02_d): low (a null map drew it black)
+sharedassets24.assets	66	texture	color:303030	lost_S_66	the factory (Stage 1-1): lost specular map (Electric_box): low
 sharedassets2.assets	505	prefab	sharedassets3.assets:327	Scorpion_small01_ragdoll	the small scorpions' lost death ragdoll (without it the dead stayed, not hittable, and Cut02 never ended): the readable one without colliders
 sharedassets2.assets	3002	material	particle:3000:3001:B4B4B470	EF_Smoke_04_dust	Stage 3 cut 08's dust as the rocks fall on the track (patches.tsv, level67 1025): thick and grey, then brown, as in the cabinet's video (me2 1499.4-1505 s)
 sharedassets2.assets	3001	texture	sharedassets3.assets:20	smoke1	the dust's texture: the readable smoke1 (a grey puff)
@@ -788,6 +801,7 @@ sharedassets27.assets	68	texture	uv:512:857A6C;0,0,1,1=noise:766B5E/968A7B/14	f2
 sharedassets27.assets	50	texture	uv:512:857A6C;0,0,1,1=noise:766B5E/968A7B/14	f25_b9_D	Chinatown (Stage 1-1): lost, painted: plaster
 sharedassets27.assets	33	texture	uv:512:9A4030;0,0,1,1=noise:8A3628/AC4E3C/30	cht_awning_D	Chinatown (Stage 1-1): lost, painted: awning cloth
 sharedassets27.assets	55	texture	color:303030	lost_S_55	Chinatown (Stage 1-1): lost specular map: low (a null map reads white: full reflection)
+sharedassets27.assets	51	texture	color:303030	lost_S_51	Chinatown (Stage 1-1): lost specular map of the fountain (e401): low (a null map reads white: it drew black)
 sharedassets27.assets	52	texture	color:303030	lost_S_52	Chinatown (Stage 1-1): lost specular map: low (a null map reads white: full reflection)
 sharedassets27.assets	35	texture	color:303030	lost_S_35	Chinatown (Stage 1-1): lost specular map: low (a null map reads white: full reflection)
 sharedassets27.assets	26	texture	color:303030	lost_S_26	Chinatown (Stage 1-1): lost specular map: low (a null map reads white: full reflection)
@@ -797,10 +811,12 @@ sharedassets27.assets	81	texture	color:303030	lost_S_81	Chinatown (Stage 1-1): l
 sharedassets27.assets	66	texture	color:303030	lost_S_66	Chinatown (Stage 1-1): lost specular map: low (a null map reads white: full reflection)
 sharedassets27.assets	62	texture	color:000000	lost_E_62	Chinatown (Stage 1-1): lost emission map: none (null draws white)
 sharedassets27.assets	72	texture	color:000000	lost_E_72	Chinatown (Stage 1-1): lost emission map: none (null draws white)
+sharedassets27.assets	76	texture	color:5A554E0A	lost_E_76	Chinatown (Stage 1-1): lost emission map of the fountain: a little of its stone (no lightmap on it)
 sharedassets26.assets	1140	material	particle:1101:1143:B8B8B8B8	EF_Smoke_06	Stage 4-1, the collapsed hall: its blue haze (12 Ef_SmokeScene03blue, blue by their own colours; material 7, lost, elsewhere left invisible), on a puff without an edge (1143): its own opacity is 5 %, the stand-in smoke did not show (patches.tsv, level97)
 sharedassets26.assets	1142	texture	leaves:1024:0C1408/7C8E48:8/0.45;0.484,0.475,0.751,0.742;0.75,0.479,1,0.739;0,0.482,0.478,0.989	L4_Tree_Diffuse	Stage 4-1's planter bushes: 64 with leaves half the size and darker between them, as in the cabinet's video
 sharedassets26.assets	1141	material	shaded:334:1142:5E6A50:0.5	L4_Tree	Stage 4-1's planter bushes (material 44 there, patches.tsv: level97-99); 44 stays Chinatown's vines'
 sharedassets26.assets	1143	texture	haze	EF_Smoke_06	the puff of Stage 4-1's blue haze (1140)
+sharedassets26.assets	106	texture	color:303030	lost_S_106	Chinatown (Stage 1-1): lost specular map (g_debris): low
 sharedassets2.assets	130	mesh	crowd:sharedassets31.assets:27:4~0.973,2~1.054,14~0.933,16~1.167,9~0.798,8,10~1.054,11~1.179,12~0.833,17,18,5~0.798,0,-1,13,-1,-1,-1,3~1.179,1~1.054,15~1.167,6~0.833,7,19,20,-1,-1,-1,-1	Npc_f03	a visitor's lost mesh (Stage 1-2's opening, Chinatown's opening): the readable woman on its bones, its own limb lengths
 sharedassets2.assets	3126	texture	outfit:sharedassets31.assets:22:25,18,428,300=9CB4D0;25,300,428,341=9CB4D0;478,52,615,390=^C89838;640,20,910,360=^C89838;870,485,1002,855=D8A030;708,668,810,975=D8A030;92,560,340,772=34527E;25,341,428,490=9CB4D0;490,455,700,590=9CB4D0;430,850,670,992=2A2C34;430,700,670,850=2A2C34;40,798,285,998=34527E	Npc_f03	a visitor's lost clothes: light blue jacket, jeans, dark boots in the cabinet's video
 sharedassets2.assets	132	mesh	crowd:sharedassets31.assets:27:4,8,9,5,2,15~1.017,19,20,16~1.017,17,18,3,6~0.892,1,7,0,14,11,10,12~0.892,13	Npc_f08	a visitor's lost mesh (Stage 1-2's opening, Chinatown's opening): the readable woman on its bones, its own limb lengths

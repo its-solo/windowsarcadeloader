@@ -102,42 +102,64 @@ public static partial class MonsterEyeRebuild
         var m = new Shards();
         double cx = 0, cz = 0;
         var centre = Floats(f[6]); cx = centre[0]; cz = centre[1];
+        // a mirrored piece moves with the bone on its own side (on the original's, a pillar stayed before the boss)
+        Func<int, int> across = b => Enumerable.Range(0, worlds.Count).OrderBy(i => Len(new[] { worlds[i][3] - (2 * cx - worlds[b][3]), worlds[i][7] - worlds[b][7], worlds[i][11] - (2 * cz - worlds[b][11]) })).First();
         foreach (var c in faces)
         {
             var o = Outline(c.P, c.N);
             if (o.Count < 3) continue;
             var pts = o.Select(i => c.P[i]).ToList(); var uv = o.Select(i => c.Uv[i]).ToList();
+            // coordinates lost (zero): the slabs of e401 for the stone, the red wood of arch_D for the rest
+            if (uv.All(q => Math.Abs(q[0]) + Math.Abs(q[1]) < 1e-6)) uv = PieceUv(pts, c.N, c.Sub == 0 ? new[] { 0.02, 0.315, 0.17, 0.365 } : new[] { 0.665, 0.73, 0.88, 0.94 });
             m.Face(pts, c.N, c.Bone, null, c.Sub, uv);
-            m.Face(pts.Select(q => new[] { 2 * cx - q[0], q[1], 2 * cz - q[2] }).ToList(), new[] { -c.N[0], c.N[1], -c.N[2] }, c.Bone, null, c.Sub, uv);
+            m.Face(pts.Select(q => new[] { 2 * cx - q[0], q[1], 2 * cz - q[2] }).ToList(), new[] { -c.N[0], c.N[1], -c.N[2] }, across(c.Bone), null, c.Sub, uv);
         }
         // the roof: eaves, a ridge along x, turned-up corners; each slope in three pieces
         double eave = centre[2], ridge = eave + 2.1, hx = 8.6, hz = 5.2, rx = 4.2;
         var high = Enumerable.Range(0, worlds.Count).Where(b => worlds[b][7] > eave - 0.5 && !faces.Any(c => c.Bone == b)).ToList();
         if (high.Count == 0) high.Add(0);
-        int piece = 0;
         Func<double, double, double> up = (x, z) => 0.5 * Math.Pow(Math.Abs(x) / hx, 6) * Math.Pow(Math.Abs(z) / hz, 6);
         Action<double[], double[], double[], double[]> slope = (e0, e1, t0, t1) =>
         {
-            for (int k = 0; k < 3; k++)
+            for (int k = 0; k < 6; k++) for (int j = 0; j < 3; j++)
             {
-                double a = k / 3.0, b = (k + 1) / 3.0;
-                Func<double[], double[], double, double[]> mix = (q0, q1, t) => new[] { cx + q0[0] + (q1[0] - q0[0]) * t, 0, cz + q0[1] + (q1[1] - q0[1]) * t };
-                var pts = new List<double[]> { mix(e0, e1, a), mix(e0, e1, b), mix(t0, t1, b), mix(t0, t1, a) };
-                for (int i = 0; i < 4; i++) pts[i][1] = i < 2 ? eave + up(pts[i][0] - cx, pts[i][2] - cz) : ridge;
-                if (Len(Sub(pts[2], pts[3])) < 1e-6) pts.RemoveAt(3);
+                double a = k / 6.0, b = (k + 1) / 6.0;
+                // along the eave t, up the slope r of three
+                Func<double, int, double[]> at = (t, r) =>
+                {
+                    double x0 = e0[0] + (e1[0] - e0[0]) * t, z0 = e0[1] + (e1[1] - e0[1]) * t, x1 = t0[0] + (t1[0] - t0[0]) * t, z1 = t0[1] + (t1[1] - t0[1]) * t, low0 = eave + up(x0, z0);
+                    return new[] { cx + x0 + (x1 - x0) * r / 3, low0 + (ridge - low0) * r / 3, cz + z0 + (z1 - z0) * r / 3 };
+                };
+                var pts = new List<double[]> { at(a, j), at(b, j), at(b, j + 1), at(a, j + 1) };
+                // the glazed tiles of arch_D, their ridges down the slope
+                var tiles = new List<float[]> { new[] { 0.18f, 0.46f }, new[] { 0.18f, 0.80f }, new[] { 0.10f, 0.80f }, new[] { 0.10f, 0.46f } };
+                if (Len(Sub(pts[2], pts[3])) < 1e-6) { pts.RemoveAt(3); tiles.RemoveAt(3); tiles[2][1] = 0.63f; }
                 var n = Cross(Sub(pts[1], pts[0]), Sub(pts[2], pts[0])); n = Scale(n, (n[1] < 0 ? -1 : 1) / Len(n));
-                int bone = high[piece++ * 7 % high.Count];
-                m.Face(pts, n, bone, q => new[] { (float)((q[0] + q[2]) / 3), (float)(q[1] / 2) }, 1);
+                // the nearest of the lost roof's own fragments: small pieces, on the ground where they fell
+                double mx = pts.Average(q => q[0]), mz = pts.Average(q => q[2]);
+                int bone = high.OrderBy(i => Math.Abs(worlds[i][3] - mx) + Math.Abs(worlds[i][11] - mz)).First();
+                m.Face(pts, n, bone, null, 1, tiles);
                 var low = pts.Select(q => new[] { q[0], q[1] - 0.18, q[2] }).ToList();
-                m.Face(low, Scale(n, -1), bone, q => new[] { (float)((q[0] + q[2]) / 3), (float)(q[1] / 2) }, 1);
+                m.Face(low, Scale(n, -1), bone, null, 1, PieceUv(low, n, new[] { 0.665, 0.73, 0.88, 0.94 }));
+                if (j > 0) continue;
                 var side = new[] { n[0], 0, n[2] }; side = Scale(side, 1 / Math.Max(1e-6, Len(side)));
-                m.Face(new List<double[]> { pts[0], pts[1], low[1], low[0] }, side, bone, q => new[] { (float)((q[0] + q[2]) / 3), (float)(q[1] / 2) }, 1);
+                m.Face(new List<double[]> { pts[0], pts[1], low[1], low[0] }, side, bone, null, 1, new List<float[]> { new[] { 0.01f, 0.46f }, new[] { 0.01f, 0.80f }, new[] { 0.05f, 0.80f }, new[] { 0.05f, 0.46f } });
             }
         };
         double[] A = { -hx, -hz }, B = { hx, -hz }, C = { hx, hz }, D = { -hx, hz }, L = { -rx, 0 }, R = { rx, 0 };
         slope(A, B, L, R); slope(D, C, L, R); slope(A, D, L, L); slope(B, C, R, R);
         Console.WriteLine("{0}: {1} known vertices of {2}, {3} faces", name, good, src.Pos.Count, faces.Count);
         return m.Bytes(folder, rig, worlds, name, "the square's pavilion");
+    }
+
+    /// A flat face laid over a part of a texture (u0,v0,u1,v1), three metres of it at most stretched.
+    static List<float[]> PieceUv(List<double[]> pts, double[] n, double[] part)
+    {
+        bool flat = Math.Abs(n[1]) > 0.7; bool alongX = Math.Abs(n[2]) >= Math.Abs(n[0]);
+        Func<double[], double[]> on = q => flat ? new[] { q[0], q[2] } : new[] { alongX ? q[0] : q[2], q[1] };
+        var a = pts.Select(on).ToList(); double u = a.Min(q => q[0]), v = a.Min(q => q[1]);
+        double w = Math.Max(3, a.Max(q => q[0]) - u), h = Math.Max(1, a.Max(q => q[1]) - v);
+        return a.Select(q => new[] { (float)(part[0] + (part[2] - part[0]) * (q[0] - u) / w), (float)(part[1] + (part[3] - part[1]) * (q[1] - v) / h) }).ToList();
     }
 
     sealed class FlatFace

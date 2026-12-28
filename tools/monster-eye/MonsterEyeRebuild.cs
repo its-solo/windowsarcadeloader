@@ -409,6 +409,56 @@ public static partial class MonsterEyeRebuild
     /// The marker of the files LostFiles writes (the serialized file's user information).
     const string StandInMarker = "MonsterEyeRebuild stand-in";
 
+    static string ShaderTemplate(string folder, string standins, string name, string shaderName)
+    {
+        int colon = name.IndexOf(':');
+        if (colon < 0)
+            return string.Join("\n", File.ReadAllLines(Path.Combine(standins, name + ".shader"))
+                .Where(l => !l.TrimStart().StartsWith("//"))).Replace("%NAME%", shaderName) + "\n";
+        long id = long.Parse(name.Substring(colon + 1));
+        var data = SerializedFile.Read(Path.Combine(folder, name.Substring(0, colon))).Objects
+            .Single(o => o.PathId == id && o.ClassId == ShaderClass).Data;
+        // Shader: name, then the script (both 4-byte aligned strings)
+        int at = 4 + (BitConverter.ToInt32(data, 0) + 3) / 4 * 4;
+        string script = System.Text.Encoding.UTF8.GetString(data, at + 4, BitConverter.ToInt32(data, at));
+        int line = script.IndexOf('\n');
+        if (!script.StartsWith("Shader \"") || line < 0)
+            throw new InvalidDataException(name + ": not a shader script");
+        return "Shader \"" + shaderName + "\" {" + script.Substring(line);
+    }
+
+    static byte[] ShaderObject(string name, string script)
+    {
+        return new Writer().Str(name.Replace("/", " - ")).Str(script).Str("").Int(0).Bool(true).Align().Bytes();
+    }
+
+    /// Material: name, a shader of this file (a stand-in shader row), keywords, render queue,
+    /// _MainTex (a texture of this file), _Cutoff, _Color (`shaded:<shader path id>:<texture path
+    /// id>:<RRGGBB colour>:<cutoff>`: the lost foliage materials, on their readable sibling's
+    /// shader and tint)
+    static byte[] ShadedMaterial(string spec, string name)
+    {
+        var c = spec.Substring(7).Split(':'); var rgb = Rgb(c[2]);
+        return new Writer().Str(name.Length > 0 ? name : "Lost").Int(0).Int(int.Parse(c[0])).Int(0).Int(-1)
+            .Int(1).Str("_MainTex").Int(0).Int(int.Parse(c[1])).Float(1).Float(1).Float(0).Float(0)
+            .Int(1).Str("_Cutoff").Float(F(c[3]))
+            .Int(1).Str("_Color").Float(rgb[0] / 255f).Float(rgb[1] / 255f).Float(rgb[2] / 255f).Float(1).Bytes();
+    }
+
+    /// Material on one of the game's TMDShaders (a shader row of this file), all of this file:
+    /// `monster:<shader>:<_MainTex>,<_BumpMap>,<_SpecCMap>,<_SpecMap>,<_EmmiMap>,<_CubeMap>:<RRGGBB
+    /// colour>`; its floats scorpion_m's (sharedassets3:17).
+    static byte[] MonsterMaterial(string spec, string name)
+    {
+        var c = spec.Substring(8).Split(':');
+        var maps = c[1].Split(',').Select(int.Parse).ToArray(); var rgb = Rgb(c[2]);
+        var names = new[] { "_MainTex", "_BumpMap", "_SpecCMap", "_SpecMap", "_EmmiMap", "_CubeMap" };
+        var w = new Writer().Str(name).Int(0).Int(int.Parse(c[0])).Int(0).Int(-1).Int(maps.Length);
+        for (int t = 0; t < maps.Length; t++) w.Str(names[t]).Int(0).Int(maps[t]).Float(1).Float(1).Float(0).Float(0);
+        w.Int(5).Str("_CutOffVal").Float(1).Str("_Debug_R").Float(0).Str("_Debug_G").Float(0).Str("_Debug_B").Float(0).Str("_sssToggle").Float(1);
+        return w.Int(1).Str("_Color").Float(rgb[0] / 255f).Float(rgb[1] / 255f).Float(rgb[2] / 255f).Float(1).Bytes();
+    }
+
     /// lost-objects.tsv: encrypted asset files replaced by a file of stand-ins for the objects
     /// readable files reference in them: shaders (standins/<template>.shader, the shader's name
     /// in place of %NAME%) and materials (lost with their textures: a material of a shader that
@@ -418,25 +468,6 @@ public static partial class MonsterEyeRebuild
     /// sibling with the same programs and properties), under the lost shader's name.
     static void LostFiles(string folder, string table, string standins)
     {
-        Func<string, string, string> template = (name, shaderName) =>
-        {
-            int colon = name.IndexOf(':');
-            if (colon < 0)
-                return string.Join("\n", File.ReadAllLines(Path.Combine(standins, name + ".shader"))
-                    .Where(l => !l.TrimStart().StartsWith("//"))).Replace("%NAME%", shaderName) + "\n";
-            long id = long.Parse(name.Substring(colon + 1));
-            var data = SerializedFile.Read(Path.Combine(folder, name.Substring(0, colon))).Objects
-                .Single(o => o.PathId == id && o.ClassId == ShaderClass).Data;
-            // Shader: name, then the script (both 4-byte aligned strings)
-            int at = 4 + (BitConverter.ToInt32(data, 0) + 3) / 4 * 4;
-            string script = System.Text.Encoding.UTF8.GetString(data, at + 4, BitConverter.ToInt32(data, at));
-            int line = script.IndexOf('\n');
-            if (!script.StartsWith("Shader \"") || line < 0)
-                throw new InvalidDataException(name + ": not a shader script");
-            return "Shader \"" + shaderName + "\" {" + script.Substring(line);
-        };
-        Func<string, string, byte[]> shader = (name, script) =>
-            new Writer().Str(name.Replace("/", " - ")).Str(script).Str("").Int(0).Bool(true).Align().Bytes();
         var rows = File.ReadAllLines(table).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t'));
         foreach (var group in rows.GroupBy(c => c[0]))
         {
@@ -460,7 +491,7 @@ public static partial class MonsterEyeRebuild
                 long id = long.Parse(c[1]);
                 if (c[2] == "shader")
                 {
-                    file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = ShaderClass, ClassId = ShaderClass, Data = shader(c[4], template(c[3], c[4])) });
+                    file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = ShaderClass, ClassId = ShaderClass, Data = ShaderObject(c[4], ShaderTemplate(folder, standins, c[3], c[4])) });
                     shaders++;
                 }
                 else if (c[2] == "material" && c[3] == "invisible")
@@ -494,16 +525,13 @@ public static partial class MonsterEyeRebuild
                 }
                 else if (c[2] == "material" && c[3].StartsWith("shaded:"))
                 {
-                    // Material: name, a shader of this file (a stand-in shader row), keywords, render
-                    // queue, _MainTex (a texture of this file), _Cutoff, _Color
-                    // (`shaded:<shader path id>:<texture path id>:<RRGGBB colour>:<cutoff>`: the
-                    // lost foliage materials, on their readable sibling's shader and tint)
-                    var s_ = c[3].Substring(7).Split(':');
-                    var rgb = Rgb(s_[2]);
-                    var data = new Writer().Str(c[4].Length > 0 ? c[4] : "Lost").Int(0).Int(int.Parse(s_[0])).Int(0).Int(-1)
-                        .Int(1).Str("_MainTex").Int(0).Int(int.Parse(s_[1])).Float(1).Float(1).Float(0).Float(0)
-                        .Int(1).Str("_Cutoff").Float(F(s_[3]))
-                        .Int(1).Str("_Color").Float(rgb[0] / 255f).Float(rgb[1] / 255f).Float(rgb[2] / 255f).Float(1).Bytes();
+                    var data = ShadedMaterial(c[3], c[4]);
+                    file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = MaterialClass, ClassId = MaterialClass, Data = data });
+                    shadedMaterials++;
+                }
+                else if (c[2] == "material" && c[3].StartsWith("monster:"))
+                {
+                    var data = MonsterMaterial(c[3], c[4]);
                     file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = MaterialClass, ClassId = MaterialClass, Data = data });
                     shadedMaterials++;
                 }
@@ -695,7 +723,7 @@ public static partial class MonsterEyeRebuild
             if (skyMaterials > 0)
             {
                 const string name = "Hidden/MonsterEye/Sky stand-in";
-                file.Objects.Add(new SerializedFile.Obj { PathId = sky, TypeId = ShaderClass, ClassId = ShaderClass, Data = shader(name, template("skybox", name)) });
+                file.Objects.Add(new SerializedFile.Obj { PathId = sky, TypeId = ShaderClass, ClassId = ShaderClass, Data = ShaderObject(name, ShaderTemplate(folder, standins, "skybox", name)) });
                 for (int f = 0; f < faces.Length; f++)
                     file.Objects.Add(new SerializedFile.Obj { PathId = sky - 1 - f, TypeId = TextureClass, ClassId = TextureClass, Data = SkyTexture("Sky_" + faces[f], faces[f]) });
                 materials += skyMaterials;
@@ -704,14 +732,14 @@ public static partial class MonsterEyeRebuild
             if (litMaterials > 0)
             {
                 const string name = "Hidden/MonsterEye/Lit stand-in";
-                file.Objects.Add(new SerializedFile.Obj { PathId = lit, TypeId = ShaderClass, ClassId = ShaderClass, Data = shader(name, template("surface", name)) });
+                file.Objects.Add(new SerializedFile.Obj { PathId = lit, TypeId = ShaderClass, ClassId = ShaderClass, Data = ShaderObject(name, ShaderTemplate(folder, standins, "surface", name)) });
                 materials += litMaterials;
             }
             materials += shadedMaterials;
             if (materials - litMaterials - skyMaterials - shadedMaterials > 0)
             {
                 const string name = "Hidden/MonsterEye/Lost material";
-                file.Objects.Add(new SerializedFile.Obj { PathId = hidden, TypeId = ShaderClass, ClassId = ShaderClass, Data = shader(name, template("invisible", name)) });
+                file.Objects.Add(new SerializedFile.Obj { PathId = hidden, TypeId = ShaderClass, ClassId = ShaderClass, Data = ShaderObject(name, ShaderTemplate(folder, standins, "invisible", name)) });
             }
             if (file.Objects.GroupBy(o => o.PathId).Any(g => g.Count() > 1))
                 throw new InvalidDataException(group.Key + ": a path ID used twice");
@@ -1746,9 +1774,24 @@ public static partial class MonsterEyeRebuild
                 // the root's Transform: its place, no father
                 int transform = BitConverter.ToInt32(file.Objects.Single(o => o.PathId == id).Data, 12);
                 byte[] t = file.Objects.Single(o => o.PathId == transform).Data;
-                var place = Floats(c[4]).Concat(Floats(c[3])).ToArray();
+                var spot = c[3].Split('@');
+                var place = Floats(c[4]).Concat(Floats(spot[0])).ToArray();
                 for (int k = 0; k < 7; k++) Array.Copy(BitConverter.GetBytes(place[k]), 0, t, 8 + 4 * k, 4);
-                Array.Copy(new byte[8], 0, t, 52 + 8 * BitConverter.ToInt32(t, 48), 8);
+                int father = 52 + 8 * BitConverter.ToInt32(t, 48);
+                Array.Copy(new byte[8], 0, t, father, 8);
+                if (spot.Length > 1)
+                {
+                    // `x,y,z@<game object>`: a child of that one, the place its own
+                    var over = file.Objects.Single(o => o.PathId == BitConverter.ToInt32(file.Objects.Single(q => q.PathId == int.Parse(spot[1])).Data, 12));
+                    Array.Copy(BitConverter.GetBytes((int)over.PathId), 0, t, father + 4, 4);
+                    int n = BitConverter.ToInt32(over.Data, 48);
+                    if (!Enumerable.Range(0, n).Any(k => BitConverter.ToInt32(over.Data, 56 + 8 * k) == transform))
+                    {
+                        var grown = over.Data.Take(52 + 8 * n).Concat(new byte[4]).Concat(BitConverter.GetBytes(transform)).Concat(over.Data.Skip(52 + 8 * n)).ToArray();
+                        Array.Copy(BitConverter.GetBytes(n + 1), 0, grown, 48, 4);
+                        over.Data = grown;
+                    }
+                }
                 foreach (string change in c[5].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     var f = change.Split('@', '=');
@@ -2807,7 +2850,7 @@ public static partial class MonsterEyeRebuild
 
     /// A skinned mesh (4.6) from world-space vertices, bind poses from the bones' world matrices.
     static byte[] SkinnedMeshBytes(string folder, string name, List<long> bones, List<double[]> worlds, double[] rendererWorld,
-        List<double[]> verts, List<double[]> normals, List<float[]> uvs, List<int[]> skinIndex, List<float[]> skinWeight, List<int> tris, string what, double height, int subMeshes = 1, List<int> counts = null)
+        List<double[]> verts, List<double[]> normals, List<float[]> uvs, List<int[]> skinIndex, List<float[]> skinWeight, List<int> tris, string what, double height, int subMeshes = 1, List<int> counts = null, List<double[]> tangents = null)
     {
         if (verts.Count > 65535)
             throw new InvalidDataException(name + ": too many vertices");
@@ -2866,9 +2909,10 @@ public static partial class MonsterEyeRebuild
         {
             var v = local[i]; var n = localNormals[i];
             var t = Math.Abs(n[1]) < 0.9 ? Cross(n, new double[] { 0, 1, 0 }) : Cross(n, new double[] { 1, 0, 0 });
+            if (tangents != null) t = Dir(toRenderer, tangents[i]);
             t = Scale(t, 1 / Len(t));
             m.Float((float)v[0]).Float((float)v[1]).Float((float)v[2]).Float((float)n[0]).Float((float)n[1]).Float((float)n[2])
-                .Float(uvs[i][0]).Float(uvs[i][1]).Float((float)t[0]).Float((float)t[1]).Float((float)t[2]).Float(1);
+                .Float(uvs[i][0]).Float(uvs[i][1]).Float((float)t[0]).Float((float)t[1]).Float((float)t[2]).Float(tangents == null ? 1 : (float)tangents[i][3]);
         }
         m.Align();
         var tail = MeshTail(SerializedFile.Read(Path.Combine(folder, "sharedassets61.assets")).Objects.Single(o => o.PathId == 16 && o.ClassId == MeshClass).Data);
@@ -2942,6 +2986,10 @@ public static partial class MonsterEyeRebuild
             return StrandTexture(name, standIn.Substring(8));
         if (standIn.StartsWith("parts:"))
             return PartsTexture(folder, name, standIn.Substring(6));
+        if (standIn.StartsWith("opaque:"))
+            return OpaqueTexture(folder, standIn.Substring(7), name);
+        if (standIn.StartsWith("bossskin:"))
+            return BossSkinTexture(folder, standIn.Substring(9), name);
         if (standIn.StartsWith("twotone:"))
             return TwoToneTexture(folder, standIn.Substring(8), name);
         if (standIn.StartsWith("bus:"))
@@ -3755,6 +3803,13 @@ public static partial class MonsterEyeRebuild
             LostClips(DataDir, Path.Combine(ToolDir, "lost-clips.tsv"), args[3]);
             return 0;
         }
+        // Chinatown's baked light, one level's, from its original file (LightScenes changed)
+        if (args.Length == 4 && args[0] == "--light")
+        {
+            DataDir = Path.Combine(args[1], "MonsterEye_Data");
+            Lightmaps(DataDir, args[2], args[3]);
+            return 0;
+        }
         // likewise its interface atlases (lost-objects.tsv's `atlas` rows)
         if (args.Length == 4 && args[0] == "--hud")
         {
@@ -3810,9 +3865,11 @@ public static partial class MonsterEyeRebuild
             Replace(path, p => File.WriteAllBytes(p, file.Write()));
             return 0;
         }
-        // likewise the stand-in textures and `slab:` meshes of the ids given (their rows of lost-objects.tsv)
+        // likewise the stand-in textures and `slab:` meshes of the ids given (their rows of lost-objects.tsv; the
+        // partials folder, for a `faces:` mesh, in ME_PARTIALS)
         if (args.Length == 5 && args[0] == "--objects")
         {
+            PartialsDir = Environment.GetEnvironmentVariable("ME_PARTIALS");
             ToolDir = args[2]; DataDir = Path.Combine(args[1], "MonsterEye_Data");
             string path = Path.Combine(DataDir, args[3]);
             var file = SerializedFile.Read(path);
@@ -3820,11 +3877,21 @@ public static partial class MonsterEyeRebuild
             var rows = File.ReadAllLines(Path.Combine(ToolDir, "lost-objects.tsv")).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t')).ToList();
             foreach (string id in args[4].Split(','))
             {
-                var c = rows.Single(q => q[0] == args[3] && q[1] == id && (q[2] == "texture" || q[3].StartsWith("slab:") || q[3].StartsWith("car:")));
-                int kind = c[2] == "mesh" ? MeshClass : TextureClass;
+                // (an ID without a row: taken out)
+                var c = rows.SingleOrDefault(q => q[0] == args[3] && q[1] == id);
                 file.Objects.RemoveAll(o => o.PathId == long.Parse(id));
-                file.Objects.Add(new SerializedFile.Obj { PathId = long.Parse(id), TypeId = kind, ClassId = (short)kind, Data = c[2] == "mesh"
-                    ? (c[3].StartsWith("car:") ? CarMesh(DataDir, c[3].Substring(4), c[4]) : SlabMesh(DataDir, c[3].Substring(5), c[4])) : StandInTexture(DataDir, c[3], c[4]) });
+                if (c == null) continue;
+                short kind = c[2] == "mesh" ? MeshClass : c[2] == "texture" ? TextureClass : c[2] == "material" ? MaterialClass : ShaderClass;
+                string[] at = c[3].Split(':');
+                byte[] made = c[2] == "texture" ? StandInTexture(DataDir, c[3], c[4])
+                    : c[2] == "shader" ? ShaderObject(c[4], ShaderTemplate(DataDir, Path.Combine(ToolDir, "standins"), c[3], c[4]))
+                    : c[2] == "material" && at[0] == "monster" ? MonsterMaterial(c[3], c[4])
+                    : c[2] == "material" && at[0] == "shaded" ? ShadedMaterial(c[3], c[4])
+                    : at[0] == "car" ? CarMesh(DataDir, c[3].Substring(4), c[4]) : at[0] == "slab" ? SlabMesh(DataDir, c[3].Substring(5), c[4])
+                    : at[0] == "boss" ? BossMesh(DataDir, at[1], at[2], long.Parse(id), c[4]) 
+                    : at[0] == "faces" && PartialsDir != null ? FacesMesh(DataDir, at, long.Parse(id), c[4]) : null;
+                if (made == null) throw new InvalidDataException(args[3] + ":" + id + ": " + c[3] + " needs a full build");
+                file.Objects.Add(new SerializedFile.Obj { PathId = long.Parse(id), TypeId = kind, ClassId = kind, Data = made });
             }
             file.Objects.Sort((a, b) => a.PathId.CompareTo(b.PathId));
             Replace(path, p => File.WriteAllBytes(p, file.Write()));
