@@ -7,7 +7,10 @@
 //! (Boomslangnz, GPL-3.0-or-later).
 
 use crate::common::{Site, matches, write};
-use wal_payload_common::log;
+use std::ffi::c_void;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use wal_payload_common::{iat, log};
+use windows_sys::Win32::Foundation::RECT;
 
 // Game-level HASP check: failure sends level loading into the spin at 0x12fb710.
 const CABINET_CHECK: Site = (0x1384dc0, &[0x55, 0x8b, 0xec, 0x51, 0xa1, 0x44, 0x0c, 0xa7, 0x01]);
@@ -16,6 +19,51 @@ const CABINET_MODE: usize = 0x1a70c44;
 // This build's own FFB debug display reads the same float identified by FFB Arcade Plugin.
 const FORCE_READ: Site = (0x146b422, &[0xf3, 0x0f, 0x10, 0x05, 0x24, 0xf5, 0xab, 0x01]);
 const FORCE: usize = 0x1abf524; // image base 0x12d0000 + RVA 0x7ef524
+
+// The calibration defaults of an axis (`CLocalSettingsAxis`'s field table: min, max, dead zone,
+// calibration needed), used for every value RuntimeData\LocalSettings.txt does not hold: 10,
+// 245, 126, 129 and "needed" for the cabinet's old board.
+const AXIS_DEFAULTS: &[(usize, u32, u32)] = &[
+    (0x1a68b60, 0x0a, 0),
+    (0x1a68b90, 0xf5, 4095),
+    (0x1a68bc0, 0x7e, 2047),
+    (0x1a68bf0, 0x81, 2047),
+    (0x1a68c20, 1, 0),
+];
+
+/// The wheel and gas pedal calibrated from the first start: the emulated board's range (12
+/// bits, centred) as the calibration's defaults. A calibration made in the test menu is saved
+/// in LocalSettings.txt and wins.
+fn calibrate() {
+    if !AXIS_DEFAULTS.iter().all(|&(at, cabinet, _)| unsafe { *(at as *const u32) } == cabinet) {
+        log!("batman: unexpected calibration defaults, left alone");
+        return;
+    }
+    for &(at, _, ours) in AXIS_DEFAULTS {
+        write(at, &ours.to_le_bytes());
+    }
+    log!("batman: wheel and gas pedal calibrated by default (0-4095)");
+}
+
+/// The game's main window (its `HWND`), known before it first reads its client size.
+const WINDOW: usize = 0x1c452d8;
+/// The only size it draws its picture at.
+const PICTURE: (i32, i32) = (1360, 768);
+
+static CLIENT_RECT: AtomicUsize = AtomicUsize::new(0);
+
+/// `GetClientRect` of the game's window: its picture's size, whatever the window's (screen-sized
+/// on Windows, with a Sinden border or a bezel). The game keeps the height read when it makes
+/// the window and places its test menu from it: above the picture on a larger window (cut at
+/// 1920x1080, a black screen at 3840x2160).
+unsafe extern "system" fn client_rect(window: *mut c_void, rect: *mut RECT) -> i32 {
+    let orig: unsafe extern "system" fn(*mut c_void, *mut RECT) -> i32 = unsafe { std::mem::transmute(CLIENT_RECT.load(Ordering::Relaxed)) };
+    let ok = unsafe { orig(window, rect) };
+    if ok != 0 && !rect.is_null() && !window.is_null() && window as usize == unsafe { *(WINDOW as *const usize) } {
+        unsafe { *rect = RECT { left: 0, top: 0, right: PICTURE.0, bottom: PICTURE.1 } };
+    }
+    ok
+}
 
 fn wheel_force() -> f32 {
     use windows_sys::Win32::System::{Diagnostics::Debug::ReadProcessMemory, Threading::GetCurrentProcess};
@@ -78,6 +126,11 @@ pub(crate) fn init(name: &str) -> bool {
     write(CABINET_MODE, &3u32.to_le_bytes());
     write(CABINET_CHECK.0, &[0xb8, 1, 0, 0, 0, 0xc3]);
     log!("batman: cabinet dongle check emulated (mode 3), level-loading spin avoided");
+    calibrate();
+    if let Some(orig) = unsafe { iat::hook("user32.dll", "GetClientRect", client_rect as *const () as usize) } {
+        CLIENT_RECT.store(orig, Ordering::Relaxed);
+        log!("batman: the window's size read as its picture's ({}x{})", PICTURE.0, PICTURE.1);
+    }
     let force: fn() -> f32 = if matches(FORCE_READ) {
         log!("batman: force feedback from wheel force at image+0x7ef524, scale 1/1.2");
         wheel_force

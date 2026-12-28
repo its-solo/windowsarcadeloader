@@ -2545,6 +2545,13 @@ returned failure. Both the check and its caller are verified before the check is
 with success and cabinet mode `0x1a70c44` set to 3 (the primary cabinet dongle mode).
 Mode 2 is a service dongle and draws a green SERVICE overlay; it is not used. Level loading
 now starts (user-confirmed); the green overlay is gone with mode 3 (screenshot verified).
+The wheel and gas pedal are calibrated from the first start: the payload replaces the axis
+defaults of the game's settings table (`0x1a68b60`: 10, 245, 126, 129, "needed") by the
+emulated board's 0-4095 centred at 2047; a calibration saved in `RuntimeData\LocalSettings.txt`
+wins. `GetClientRect` of its window answers 1360x768 whatever the window's size: the game
+places its test menu from the height read when it makes the window, a screen-sized one (Windows)
+put the menu above the picture (cut at 1920x1080, a black screen at 3840x2160, where an
+uncalibrated game stopped on its "Calibration required" message: issue #70).
 Force feedback reads the game's float at image +`0x7ef524` (`0x1abf524` in this build),
 normalized by 1.2 and clamped to full scale; positive pushes left. The address and scale
 come from [FFB Arcade Plugin's Batman implementation](https://github.com/Boomslangnz/FFBArcadePlugin/blob/master/Game%20Files/Batman.cpp),
