@@ -121,3 +121,15 @@ level103	*135	*	000100000ad7a33e0000000052b89e3e5c8fc23e	010100000ad7a33e0000000
 level103	*114	*	000040410000c040000040410000c04000002041000080bf	000020410000a040000020410000a040000090400000003f	Stage 5 Cut04, the bats' S_Gnaw_2P: the bat stopped 10 m ahead, low, past the railing and hidden under the deck: now 4.5 m ahead as S_Gnaw_1P and nearer the middle, and its flight there arcs up, not 1 m down into the deck
 level103	*114	*	0000c0400000a0400000c0400000a04000009040000080bf	0000c0400000a0400000c0400000a040000090400000003f	the same, S_Gnaw_1P: its flight arcs up
 level103	*114	*	0000204100004040000060410000e0400000004000000000	0000104100004040000040410000e0400000004000000000	Stage 5 Cut04, the bats' S_Bite_2P: bites nearer the middle of the screen, not at its right edge
+resources.assets	2646	28	d0caaec1	00409cc5	The credits line's INSERT <n> COIN(S): the number of coins out of sight, player 1
+resources.assets	2657	28	d0caaec1	00409cc5	the same, player 2
+resources.assets	2932	24	0000fcc1	0000003f	the same: the text alone in the middle of its line
+resources.assets	2929	24	0000f4c1	0000003f	the same: the text alone in the middle of its line
+resources.assets	2870	24	88f705c2	0000003f	the same: the text alone in the middle of its line
+resources.assets	2880	24	88f705c2	0000003f	the same: the text alone in the middle of its line
+resources.assets	3040	36	00001f43	00007043	PRESS (S) TO START / TO CONTINUE on one line: its widget as wide as the text (MonsterEyeHud.cs)
+resources.assets	2628	36	00002143	00008c43	PRESS (S) TO START / TO CONTINUE on one line: its widget as wide as the text (MonsterEyeHud.cs)
+resources.assets	2635	36	00001f43	00007043	PRESS (S) TO START / TO CONTINUE on one line: its widget as wide as the text (MonsterEyeHud.cs)
+resources.assets	3043	36	00002143	00008c43	PRESS (S) TO START / TO CONTINUE on one line: its widget as wide as the text (MonsterEyeHud.cs)
+resources.assets	2635	28	00002841	0000f040	the same: player 2's as high as player 1's
+resources.assets	3043	28	00002841	0000f040	the same: player 2's as high as player 1's

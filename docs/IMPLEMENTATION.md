@@ -8961,9 +8961,11 @@ is not on the image. The playable copy is rebuilt from what is readable:
     (`DejaVuSans-Bold.ttf`, `NotoSansCJK-Bold.ttc` and `-Regular.ttc`; not in the repo), which
     build.sh adds to fontconfig (`MONSTEREYE_FONTS`: another folder; libgdiplus has no metrics
     for a private font collection; a font row's fifth field narrows its Latin glyphs). The
-    credits line's texts (`PRESS (S) / TO START`, `FREE PLAY`, `PLEASE WAIT`) sit in their
-    sprites' top, above the line that crosses their widgets 16 px over the bottom, as on the
-    cabinet. A sprite not in the catalogue stays transparent (each atlas's first sprite,
+    credits line's texts (`PRESS (S) TO START`, `INSERT COIN(S)`, `FREE PLAY`, `PLEASE WAIT`) sit
+    above the line that crosses their widgets 16 px over the bottom, as on the cabinet. Two are not
+    the cabinet's: `INSERT COIN(S)` has no number of coins (its widgets are out of sight) and
+    `PRESS (S) TO START` / `TO CONTINUE` are on one line, not two (wider widgets; `patches.tsv`,
+    resources.assets). A sprite not in the catalogue stays transparent (each atlas's first sprite,
     `Lost`).
     Slot 481 was `WeaknessHitframeWaitForHUDTracker` (a guess by GameObject names): its 42
     field-less components are `TimeLineSetVisibleAllBehavior`, the targets of the UI timelines'

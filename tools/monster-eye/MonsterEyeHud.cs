@@ -436,30 +436,22 @@ public static partial class MonsterEyeRebuild
         // sharedassets131:146..147: the credits line (UICredit) and the coin page's numbers
         var credits = new List<HudSprite>();
         credits.AddRange(Digits("", 46, 40, Color.White, Rgb(205, 215, 230), Rgb(15, 25, 45, 220), 2, 1.05f));
-        // INSERT <n> COIN(S): the number (its own widgets) stands in the gap
-        credits.Add(S("Credits_Text_CoinStart", 247, 41, (g, w, h) =>
-        {
-            Text(g, "INSERT", new RectangleF(2, 9, 96, h - 18), Color.White, Rgb(205, 215, 230), Rgb(15, 25, 45, 220), 1.8f, Latin, 1.1f, -1);
-            Text(g, "COIN(S)", new RectangleF(158, 9, w - 160, h - 18), Color.White, Rgb(205, 215, 230), Rgb(15, 25, 45, 220), 1.8f, Latin, 1.1f, 1);
-        }));
-        credits.Add(S("Credits_Text_CoinContinue", 248, 41, (g, w, h) =>
-        {
-            Text(g, "INSERT", new RectangleF(2, 9, 96, h - 18), Color.White, Rgb(205, 215, 230), Rgb(15, 25, 45, 220), 1.8f, Latin, 1.1f, -1);
-            Text(g, "COIN(S)", new RectangleF(160, 9, w - 162, h - 18), Color.White, Rgb(205, 215, 230), Rgb(15, 25, 45, 220), 1.8f, Latin, 1.1f, 1);
-        }));
-        Action<string, int, int, string> press = (name, w0, h0, then) => credits.Add(S(name, w0, h0, (g, w, h) =>
-        {
-            // both rows above the credits line, which crosses the widget 16 px over its bottom
-            float rows = h - 20;
-            Text(g, "PRESS", new RectangleF(w * 0.18f, 1, w * 0.46f, rows * 0.47f), Color.White, Rgb(205, 215, 230), Rgb(15, 25, 45, 220), 1.4f, Latin, 1.1f, 1);
-            StartButton(g, new RectangleF(w * 0.66f, 0, rows * 0.5f, rows * 0.5f));
-            Text(g, then, new RectangleF(w * 0.1f, rows * 0.53f, w * 0.8f, rows * 0.45f), Color.White, Rgb(205, 215, 230), Rgb(15, 25, 45, 220), 1.4f, Latin, 1.1f);
-        }));
-        press("Credits_Text_ButtonStart", 159, 57, "TO START");
-        press("Credits_Text_ButtonContinue", 161, 61, "TO CONTINUE");
         // above the credits line (16 px over the widgets' bottom), as the cabinet draws them
         Func<string, int, int, string, HudSprite> above = (name, w0, h0, text) => S(name, w0, h0, (g, W, H) =>
             Text(g, text, new RectangleF(3, 1, W - 6, H - 21), Color.White, Rgb(205, 215, 230), Rgb(15, 25, 45, 220), Math.Max(1.5f, H / 22f), Latin, 1.1f));
+        // without the number of coins the cabinet shows (patches.tsv: its widgets are out of sight)
+        credits.Add(above("Credits_Text_CoinStart", 247, 41, "INSERT COIN(S)"));
+        credits.Add(above("Credits_Text_CoinContinue", 248, 41, "INSERT COIN(S)"));
+        // PRESS (S) TO START on one line (two on the cabinet): the widgets are widened (patches.tsv)
+        Action<string, int, int, float, string> press = (name, w0, h0, words, then) => credits.Add(S(name, w0, h0, (g, w, h) =>
+        {
+            float top = h - 40, x = (w - words - 108) / 2;
+            Text(g, "PRESS", new RectangleF(x, top, 72, 20), Color.White, Rgb(205, 215, 230), Rgb(15, 25, 45, 220), 1.86f, Latin, 1.1f, 1);
+            StartButton(g, new RectangleF(x + 79, top - 1, 22, 22));
+            Text(g, then, new RectangleF(x + 108, top, words, 20), Color.White, Rgb(205, 215, 230), Rgb(15, 25, 45, 220), 1.86f, Latin, 1.1f, -1);
+        }));
+        press("Credits_Text_ButtonStart", 240, 57, 112, "TO START");
+        press("Credits_Text_ButtonContinue", 280, 61, 156, "TO CONTINUE");
         credits.Add(above("Credits_Text_PlzWait", 129, 41, "PLEASE WAIT"));
         credits.Add(Words("Credits_Text_Coins", 104, 41, "CREDIT", 0.25f));
         credits.Add(above("Credits_Text_FreePlay", 136, 41, "FREE PLAY"));
