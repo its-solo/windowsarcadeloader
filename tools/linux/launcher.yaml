@@ -3,3 +3,19 @@
 # directory. The runner (GE-Proton) is in wine-runners/, the prefixes in wine-prefix/.
 
 payloads_dir: payloads
+
+# An update replaces this file: your own settings go in launcher.local.yaml, next to it (the same
+# keys, over these).
+
+linuxloader:
+  env:
+    # ALSA (the host's 32-bit PipeWire or PulseAudio plugin behind it, see README.txt) is in every
+    # SDL the games ship; several have no PulseAudio driver ("Audio target not available")
+    SDL_AUDIODRIVER: alsa
+    # SDL3's own name (the loader's /dev/dsp), even when a game's SDL 1.2 needs SDL_AUDIODRIVER: dsp
+    SDL_AUDIO_DRIVER: alsa
+    # Only if the 32-bit GL drivers or PipeWire modules are not found where the distribution put
+    # them (example: Debian / Ubuntu), in launcher.local.yaml:
+    # LIBGL_DRIVERS_PATH: "/usr/lib/i386-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri"
+    # SPA_PLUGIN_DIR: "/usr/lib/i386-linux-gnu/spa-0.2:/usr/lib/x86_64-linux-gnu/spa-0.2"
+    # PIPEWIRE_MODULE_DIR: "/usr/lib/i386-linux-gnu/pipewire-0.3:/usr/lib/x86_64-linux-gnu/pipewire-0.3"

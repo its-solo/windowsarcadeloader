@@ -169,7 +169,8 @@ steps. The board's output becomes the FFB outputs above (on change, every second
 Layers, deep-merged in order (maps key by key, scalars/lists replaced):
 
 1. `src/defaults.yaml` (compiled in; the reference for every key)
-2. `<root>/launcher.yaml` (optional, machine wide)
+2. `<root>/launcher.yaml` (optional, machine wide), then `<root>/launcher.local.yaml` (optional,
+   the user's own over it, in no package: an update keeps it)
 3. `<root>/systemprofiles/<system>/<gameid>.yaml` (template)
 4. `<root>/userprofiles/<system>/<gameid>.yaml` (user overrides, optional)
 
@@ -505,7 +506,8 @@ GE-Proton's GitHub release into `runners_dir`, SHA-256 checked, unpacked aside t
 interrupted download resumes. A release unpacked as it is (Wine tree in `files/`) is accepted
 too. Batocera: `runner_install: false`, its runner stays in `/userdata/system/wine/custom`. The
 Linux package has the same `launcher.yaml` for every system: off Batocera (no `/userdata/system`)
-its `/userdata` folders, runner and that setting are ignored (`config.rs`, `machine_settings`). A
+its `/userdata` folders, runner and that setting are ignored, and the Linux loader's `/lib32`
+folders and `XDG_RUNTIME_DIR: /var/run` (`config.rs`, `machine_settings`). A
 new default runner needs its `RELEASES` entry.
 
 GE-Proton11-17 (default runner 2026-12-06 to 2026-12-16) was the plain GitHub release

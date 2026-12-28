@@ -157,6 +157,61 @@ fn library_files(v: &str, library_path: &str) -> String {
     out
 }
 
+/// The host's libraries the runtimes leave out (they go with its drivers and sound server).
+const HOST_LIBS: [&str; 2] = ["libGL.so.1", "libasound.so.2"];
+
+/// What a game's program (`elf`: its first bytes) needs of the host and `ldconfig -p`'s list lacks:
+/// its GL and ALSA libraries, for a 32-bit one those of 32-bit; none for another file. The ALSA
+/// plugin of PipeWire or PulseAudio, next to that libasound, is looked for with `exists`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn missing_host_libs(elf: &[u8], ldconfig: &str, exists: &dyn Fn(&Path) -> bool) -> Vec<String> {
+    let bits = match elf.get(..5) {
+        Some(b"\x7fELF\x01") => 32,
+        Some(b"\x7fELF\x02") => 64,
+        _ => return Vec::new(),
+    };
+    // "libGL.so.1 (libc6,x86-64) => /usr/lib/libGL.so.1"; 32-bit: "(libc6)"
+    let found = |name: &str| {
+        ldconfig.lines().find_map(|line| {
+            let (lib, path) = line.trim().split_once(" => ")?;
+            let (lib, flags) = lib.split_once(' ')?;
+            let line_bits = if flags.contains("x86-64") { 64 } else { 32 };
+            (lib == name && line_bits == bits && !flags.contains("x32")).then(|| PathBuf::from(path))
+        })
+    };
+    let mut missing: Vec<String> = HOST_LIBS.iter().filter(|n| found(n).is_none()).map(|n| format!("{bits}-bit {n}")).collect();
+    if let Some(dir) = found("libasound.so.2").as_deref().and_then(Path::parent)
+        && !["pipewire", "pulse"].iter().any(|p| exists(&dir.join(format!("alsa-lib/libasound_module_pcm_{p}.so"))))
+    {
+        missing.push(format!("{bits}-bit ALSA plugin of PipeWire or PulseAudio (no sound)"));
+    }
+    missing
+}
+
+/// The host's missing libraries in the game's log, before it starts (nothing without `ldconfig`;
+/// Batocera has its own in /lib32).
+#[cfg(target_os = "linux")]
+fn check_host_libs(exe: &Path) {
+    use std::io::Read;
+    if crate::config::on_batocera() {
+        return;
+    }
+    let mut elf = [0; 5];
+    if std::fs::File::open(exe).and_then(|mut f| f.read_exact(&mut elf)).is_err() {
+        return;
+    }
+    // (/sbin: not in a user's PATH on Debian)
+    let Some(list) = ["ldconfig", "/sbin/ldconfig"]
+        .iter()
+        .find_map(|p| Command::new(p).arg("-p").output().ok().filter(|o| o.status.success() && !o.stdout.is_empty()))
+    else {
+        return;
+    };
+    for lib in missing_host_libs(&elf, &String::from_utf8_lossy(&list.stdout), &|p| p.exists()) {
+        eprintln!("launcher: this system lacks: {lib}; packages in README.md, \"Linux desktop prerequisites\"");
+    }
+}
+
 /// The game's processes killed: its process group (Linux), its process tree (Windows).
 fn kill_tree(child: &Child, signal: &str) {
     #[cfg(unix)]
@@ -335,6 +390,8 @@ pub fn run(profile: &Profile, opts: &RunOptions, script: Option<crate::script::S
         println!("cd {:?} && {:?}", cmd.get_current_dir().unwrap_or(exe_dir), argv);
         return Ok(());
     }
+    #[cfg(target_os = "linux")]
+    check_host_libs(&exe);
     std::fs::create_dir_all(&run_dir).with_context(|| format!("creating {}", run_dir.display()))?;
     std::fs::write(&ini_file, ini).with_context(|| format!("writing {}", ini_file.display()))?;
 
@@ -411,6 +468,20 @@ mod tests {
         std::fs::write(dir.join("libX.so.1"), b"").unwrap();
         let path = format!("/nonexistent:{}", dir.display());
         assert_eq!(library_files("a:{lib:libX.so.1}:{lib:libY.so}", &path), format!("a:{}:libY.so", dir.join("libX.so.1").display()));
+    }
+
+    #[test]
+    fn host_libraries() {
+        let list = "\tlibasound.so.2 (libc6,x86-64) => /usr/lib/libasound.so.2\n\
+                    \tlibasound.so.2 (libc6) => /usr/lib32/libasound.so.2\n\
+                    \tlibGL.so.1 (libc6,x86-64) => /usr/lib/libGL.so.1\n";
+        let plugin = |p: &Path| p == Path::new("/usr/lib/alsa-lib/libasound_module_pcm_pipewire.so");
+        assert!(missing_host_libs(b"\x7fELF\x02", list, &plugin).is_empty());
+        let missing = missing_host_libs(b"\x7fELF\x01", list, &plugin);
+        assert_eq!(missing.len(), 2);
+        assert_eq!(missing[0], "32-bit libGL.so.1");
+        assert!(missing[1].contains("ALSA plugin"));
+        assert!(missing_host_libs(b"#!/bin/sh", "", &plugin).is_empty());
     }
 
     #[test]

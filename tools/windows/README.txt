@@ -15,4 +15,5 @@ Requirements:
   Filters, OpenAL, DirectPlay, .NET 1.1) in runtimes\: downloaded at the first start, or
   already there in the full package (open-arcade-loader-win64-full.zip, for offline PCs).
 
-Settings: launcher.yaml (this folder), per game: userprofiles/<system>/<game>.yaml.
+Settings: launcher.local.yaml (this folder, yours to create: the keys of launcher.yaml, over them; an
+update replaces launcher.yaml only), per game: userprofiles/<system>/<game>.yaml.

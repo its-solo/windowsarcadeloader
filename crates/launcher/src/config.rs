@@ -810,11 +810,7 @@ impl Profile {
         let root = std::path::absolute(root)?;
         let mut value = defaults_value();
         let mut sources = Vec::new();
-        let global = root.join("launcher.yaml");
-        if global.exists() {
-            merge(&mut value, machine_settings(read_yaml(&global)?, on_batocera()));
-            sources.push(global);
-        }
+        merge_machine(&mut value, &root, &mut sources)?;
         merge(&mut value, serde_yaml_ng::from_str("{system: none}")?);
         let mut profile: Profile = serde_yaml_ng::from_value(value)?;
         keyboard_follows_gamepad(&mut profile.input);
@@ -840,13 +836,31 @@ impl Profile {
     }
 }
 
-fn on_batocera() -> bool {
+pub fn on_batocera() -> bool {
     cfg!(unix) && Path::new("/userdata/system").is_dir()
+}
+
+/// The machine's settings over `value`: `launcher.yaml` (the package's, replaced by an update),
+/// then `launcher.local.yaml` (the user's own, in no package), each optional.
+fn merge_machine(value: &mut Value, root: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
+    let package = root.join("launcher.yaml");
+    if package.exists() {
+        merge(value, machine_settings(read_yaml(&package)?, on_batocera()));
+        sources.push(package);
+    }
+    let local = root.join("launcher.local.yaml");
+    if local.exists() {
+        merge(value, read_yaml(&local)?);
+        sources.push(local);
+    }
+    Ok(())
 }
 
 /// `launcher.yaml`'s settings. The Linux package is Batocera's too and has its `launcher.yaml`:
 /// on another system its `/userdata` folders are left out (the defaults' own, next to the
-/// launcher), with the runner and `runner_install: false` that go with Batocera's.
+/// launcher), with the runner and `runner_install: false` that go with Batocera's, and the Linux
+/// loader's `/lib32` folders and `/var/run` (its sound and GL modules, its sockets: elsewhere the
+/// host's 32-bit libraries know their own).
 fn machine_settings(mut settings: Value, batocera: bool) -> Value {
     if let (false, Some(map)) = (batocera, settings.as_mapping_mut()) {
         let there = |map: &Mapping, key: &str| map.get(key).and_then(Value::as_str).is_some_and(|v| v.starts_with("/userdata/"));
@@ -857,6 +871,15 @@ fn machine_settings(mut settings: Value, batocera: bool) -> Value {
         }
         if there(map, "squashfs_saves") {
             map.remove("squashfs_saves");
+        }
+        if let Some(linuxloader) = map.get_mut("linuxloader").and_then(Value::as_mapping_mut) {
+            let batocera_path = |v: &Value| v.as_str().is_some_and(|v| v == "/lib32" || v.starts_with("/lib32/"));
+            if linuxloader.get("library_path").and_then(Value::as_sequence).is_some_and(|dirs| dirs.iter().any(batocera_path)) {
+                linuxloader.remove("library_path");
+            }
+            if let Some(env) = linuxloader.get_mut("env").and_then(Value::as_mapping_mut) {
+                env.retain(|_, v| !batocera_path(v) && v.as_str() != Some("/var/run"));
+            }
         }
     }
     settings
@@ -900,11 +923,7 @@ impl Layers {
         }
         let mut base = defaults_value();
         let mut sources = Vec::new();
-        let global = root.join("launcher.yaml");
-        if global.exists() {
-            merge(&mut base, machine_settings(read_yaml(&global)?, on_batocera()));
-            sources.push(global);
-        }
+        merge_machine(&mut base, root, &mut sources)?;
         if template.exists() {
             merge(&mut base, read_yaml(&template)?);
             sources.push(template);
@@ -1015,6 +1034,11 @@ mod tests {
         let defaults: Value = defaults_value();
         assert_eq!(Some(desktop.runner.as_str()), defaults.get("runner").and_then(Value::as_str));
         assert_eq!(desktop.payloads_dir, Path::new("payloads"));
+        // the Linux loader's: Batocera's 32-bit folders and sockets there only, ALSA everywhere
+        assert_eq!(batocera.linuxloader.library_path[0], "/lib32/pulseaudio");
+        assert_eq!(batocera.linuxloader.env["XDG_RUNTIME_DIR"], "/var/run");
+        assert_eq!(desktop.linuxloader.library_path[0], "runtimes/linux32");
+        assert_eq!(desktop.linuxloader.env.keys().collect::<Vec<_>>(), ["SDL_AUDIODRIVER", "SDL_AUDIO_DRIVER"]);
         // a user's own folder is kept
         let own = machine_settings(serde_yaml_ng::from_str("{runners_dir: /opt/wine, runner_install: false}").unwrap(), false);
         assert_eq!(own.as_mapping().unwrap().len(), 2);
@@ -1028,6 +1052,17 @@ mod tests {
         assert_eq!(expand_env("-res={WAL_RESOLUTION}", &env), "-res=1280x720");
         assert_eq!(expand_env("{OTHER}", &env), "{OTHER}");
         assert_eq!(expand_env("-screen-width", &env), "-screen-width");
+    }
+
+    #[test]
+    fn local_settings_over_the_package() {
+        let root = tmp("local");
+        std::fs::write(root.join("launcher.yaml"), "{payloads_dir: a, squashfs_saves: b}").unwrap();
+        std::fs::write(root.join("launcher.local.yaml"), "{squashfs_saves: c}").unwrap();
+        let p = Profile::without_game(&root).unwrap();
+        assert_eq!((p.payloads_dir.as_path(), p.squashfs_saves.as_path()), (Path::new("a"), Path::new("c")));
+        assert_eq!(p.sources.len(), 2);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     fn tmp(name: &str) -> PathBuf {

@@ -4,6 +4,8 @@
 # values replaced):
 #   1. this file
 #   2. <root>/launcher.yaml                         (optional, machine wide settings)
+#      <root>/launcher.local.yaml                   (optional, the user's own over it: in no
+#                                                    package, an update keeps it)
 #   3. <root>/systemprofiles/<system>/<game>.yaml   (game template)
 #   4. <root>/userprofiles/<system>/<game>.yaml     (user overrides, optional)
 # Relative paths are relative to <root>.

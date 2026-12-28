@@ -6,6 +6,7 @@
 /userprofiles
 __pycache__/
 /launcher.yaml
+/launcher.local.yaml
 /tools/regression/results
 /tools/regression/roms-index.json
 /saves
