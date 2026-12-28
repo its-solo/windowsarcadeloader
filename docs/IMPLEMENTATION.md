@@ -8964,6 +8964,14 @@ is not on the image. The playable copy is rebuilt from what is readable:
     (`WAL_MONSTEREYE_STAGE` is only the stage the countdown's end enters). Values are read on
     Unity's main thread (`AcquireCoinStates`): `StageManager`/`ScoreManager` through
     `SingletonClass`1`'s static, `PlayerManager.GetPlayer`, `SelectStage.HasPlayedStage`.
+    The select screen (`monstereye_select.rs`) follows the cabinet's: tilted photo cards on a
+    dark table with the travellers' tickets; the card under the gun of a player in the game grows
+    12 %, glows and shows its stage's three photos in turn (1.5 s each), the others darken; the
+    card shot fills the picture. Its pictures are the game folder's `select/` (not in the
+    repository, made from the cabinet's video: `table.jpg` 1920x1080 with title and tickets,
+    `letter.jpg`, `ocean|forest|adam|china|station` + `1..3.jpg`, `stamp-<card>.png` over the whole
+    card), a missing one is drawn plain. `d3d9_quads` turns the sampler's sRGB decoding off: this
+    linear Unity game left it on and the payload's pictures came out dark.
     Fonts: the prefix's Arial Bold and Times.
   - *Weak points* (`monstereye_hud.rs`, slot 449): the big monsters' attacks are broken by
     shooting their weak points (`WeaknessHitframe`), which the game marks with
@@ -8974,14 +8982,6 @@ is not on the image. The playable copy is rebuilt from what is readable:
     tested against, Unity's screen from the bottom): green, yellow under 3 s left and red under
     1 s (`RemainSeconds`, the game's thresholds). The log says when their number changes. The
     groups open from scene triggers: the boss clips' `_TriggerConditionMeet` animation events
-    The select screen (`monstereye_select.rs`) follows the cabinet's: tilted photo cards on a
-    dark table with the travellers' tickets; the card under the gun of a player in the game grows
-    12 %, glows and shows its stage's three photos in turn (1.5 s each), the others darken; the
-    card shot fills the picture. Its pictures are the game folder's `select/` (not in the
-    repository, made from the cabinet's video: `table.jpg` 1920x1080 with title and tickets,
-    `letter.jpg`, `ocean|forest|adam|china|station` + `1..3.jpg`, `stamp-<card>.png` over the whole
-    card), a missing one is drawn plain. `d3d9_quads` turns the sampler's sRGB decoding off: this
-    linear Unity game left it on and the payload's pictures came out dark.
     (`/cut03/Trigger11_ShowWP1st`) reach `TriggerEvent` (slot 449: 35 field-less components on
     the bosses' paths and every MainCamera), which had no class: only the groups shown by the
     monster's own `_ShowWeaknessHitframeGroup` events opened (one ring on the rat's hand, none
@@ -9514,6 +9514,8 @@ is not on the image. The playable copy is rebuilt from what is readable:
     broken) into the loop at 25 shared by phases 2 and 3 (bite, V attack, weak points 6-7 then
     4-5). A clip's events are written in time order: Unity fires a legacy clip's events from a
     sorted list, one listed after a later one never fires (only a crossfade's replay did).
+    Debug: `WAL_MONSTEREYE_SKIP=Cut17:20,Cut22:45` leaves a cut after that many seconds in it, the
+    next one entered as in a game (a jump skips what the cuts before it changed in the scenery).
     Debug: `WAL_MONSTEREYE_CUT=Cut06` jumps to a cut once the stage plays
     (`StageManager.JumpCut`); `WAL_MONSTEREYE_PROBE=<name>,...` logs those game objects every
     second (position, Animation clip and playing, disabled behaviours);
@@ -9524,8 +9526,6 @@ is not on the image. The playable copy is rebuilt from what is readable:
     broken weak point (enabled still, `IsHittable` only while `HP > 0`) and reloads 24 key
     reads in every 240.
   - *Stage 1-2 and 4-1 after the cabinet's video*: the deck camera's stands were found from the
-    Debug: `WAL_MONSTEREYE_SKIP=Cut17:20,Cut22:45` leaves a cut after that many seconds in it, the
-    next one entered as in a game (a jump skips what the cuts before it changed in the scenery).
     video's frames: the bearings of parasols, tables, banners and the planter (level54, planter
     at 4.2,0, radius 2.6) under the clips' 40 degree view give one position each (x,z,heading):
     10.2,0,270 the planter; 9,1.5,157 the sea railing; 8.75,5,172 the drinks kiosk; 4,4,121 the
@@ -10000,16 +10000,6 @@ is not on the image. The playable copy is rebuilt from what is readable:
   - *Stage 4-1's glass roof*: its material reflects a lost cube map nine times over; the shared
     stand-in (`Blurry Cube`) drew stretched rock over the sky. It has its own, smooth and pale
     (`lost-objects.tsv` `cubemap` `plain:<RRGGBB>`, sharedassets26:1199).
-  - *Darker scenes* (slot 322, `pins.tsv`): the stages' `SceneEnter` triggers are
-    `DeluxEffectTriggerAction`s (64 bytes, the guess there was `Bouyancy`); they apply the
-    scene's post-effect preset (`Resources/Common/DeluxeEffectPrefebListData`, by camera and
-    trigger names). Without them every stage ran on the camera's default bloom and tone
-    mapping, about twice as bright as the cabinet. The surface stand-ins are lit now (vertex
-    lights, ambient and lightmaps: fixed-function VertexLit passes) instead of unlit.
-  - *Chinatown whole* (Stage 1-1, cuts 01-34, cabinet video 2 812-1229 s): the camera of nearly
-    every cut was lost, and the game skips a cut whose camera clip is missing. `lost-clips.tsv`
-    holds them again, set shot by shot after the video around the actors whose clips are readable
-    and the scene's own effects (their names give frame numbers), with the events that run the
   - *Stage 4-1's flower boss* (Cut15 to Cut23), after the cabinet video. The big spores burst into
     five small ones by their paths' `_ActiveCombatPath` events, which only `CameraEvent` declares:
     slots 828 and 835 were swapped (`pins.tsv`), so no path of the game launched another, changed
@@ -10023,7 +10013,7 @@ is not on the image. The playable copy is rebuilt from what is readable:
     in Cut21 (level94) and Jack in level20 on private copies of lost materials, chrome, given the
     shared ones; the hall's teal smoke (level99:7992), thinner than on the cabinet, denser (rate 6 to
     10, more opaque, a little bluer). The hall's ceiling, girders and lamps share the skewers' lost material
-    (sharedassets2:44), which had the scorpion's texture: a plain dark metal now. 
+    (sharedassets2:44), which had the scorpion's texture: a plain dark metal now.
   - *Insects' wings* (`patches.tsv`): the wasps', flies' and Stage 3's two beetles' (sharedassets14:15,
     57:5, 64:3, 84:5, 86:3) were invisible, the same `_Cutoff` of 1 in the lost hair shader (which
     blended them, with a rainbow reflection). They use the blending stand-in sharedassets2:169, and
@@ -10033,6 +10023,16 @@ is not on the image. The playable copy is rebuilt from what is readable:
     worked out from their neighbours and the wasp's, fly's and bat's same emitters; two materials
     are choices (the splash 24:27, the sparks 24:22). The fish's `_Color` is raised (they were
     almost black).
+  - *Darker scenes* (slot 322, `pins.tsv`): the stages' `SceneEnter` triggers are
+    `DeluxEffectTriggerAction`s (64 bytes, the guess there was `Bouyancy`); they apply the
+    scene's post-effect preset (`Resources/Common/DeluxeEffectPrefebListData`, by camera and
+    trigger names). Without them every stage ran on the camera's default bloom and tone
+    mapping, about twice as bright as the cabinet. The surface stand-ins are lit now (vertex
+    lights, ambient and lightmaps: fixed-function VertexLit passes) instead of unlit.
+  - *Chinatown whole* (Stage 1-1, cuts 01-34, cabinet video 2 812-1229 s): the camera of nearly
+    every cut was lost, and the game skips a cut whose camera clip is missing. `lost-clips.tsv`
+    holds them again, set shot by shot after the video around the actors whose clips are readable
+    and the scene's own effects (their names give frame numbers), with the events that run the
     scenes. Row syntax added: `~from,to,speed,times,dx,dy,dz` (a window of a copied clip played
     `times` times, its top bones moved on by the step: cut 30's run), extra path keys after
     `copy:`, `lying:` (paths for the exporter's z-up buses).
