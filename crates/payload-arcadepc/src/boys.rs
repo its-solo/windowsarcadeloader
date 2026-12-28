@@ -253,6 +253,41 @@ fn replace_is_boys() {
     log!("boys: EnvConfig not found");
 }
 
+/// `HDCamera.stopNaNs`'s new code: `ldc.i4.1; ret`.
+const TRUE: [u8; 2] = [0x17, 0x2A];
+
+/// HDRP's "Stop NaNs" pass on every camera (the game's have it off): a pixel that is not a
+/// number (a hit's effect) otherwise spreads to the whole 3D picture in
+/// the post-processing, black for a frame under the HUD (issue #104). Seen in the mode the game
+/// takes for a GeForce RTX 2060 or better (`CaseQuality`: DLSS), not in its FSR mode (the
+/// others). The getter's code is changed before the first picture, while Mono has not compiled it.
+fn stop_nans() {
+    use wal_payload_common::mono::mono;
+    for _ in 0..60_000 {
+        std::thread::sleep(Duration::from_millis(2));
+        let Some(m) = mono() else { continue };
+        if !m.attach() {
+            continue;
+        }
+        let image = m.image("Unity.RenderPipelines.HighDefinition.Runtime");
+        if image.is_null() {
+            continue;
+        }
+        let camera = m.class(image, "UnityEngine.Rendering.HighDefinition", "HDCamera");
+        match m.il_code(m.method(camera, "get_stopNaNs", 0)) {
+            Some(il) if il.len() >= TRUE.len() => {
+                let body = il.len() - TRUE.len();
+                il[..body].fill(0x00);
+                il[body..].copy_from_slice(&TRUE);
+                log!("boys: HDRP stops the NaN pixels on every camera");
+            }
+            _ => log!("boys: HDCamera.stopNaNs not found"),
+        }
+        return;
+    }
+    log!("boys: HDRP not found");
+}
+
 fn resolve(name: &str, module: &str) -> Option<usize> {
     let f = |f: usize| Some(f);
     match module {
@@ -302,6 +337,7 @@ pub fn init() {
     }
     mono_imports::hook(resolve);
     std::thread::spawn(replace_tracking);
+    std::thread::spawn(stop_nans);
     log!("boys: board (BoysUSB), gun camera (JHCap2)");
 }
 

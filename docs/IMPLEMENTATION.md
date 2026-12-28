@@ -6046,6 +6046,15 @@ logs; its `TopData.db` (SQLite) holds the settings and the guns' aim calibration
   X 250 750 500 250 750, Y 750 750 500 250 250) maps it unchanged.
 - **Dongle.** The developer's switch `C:\Boys` (`HASP.EnvConfig.IsBoys`: no retool request,
   unlimited time): the payload creates it.
+- **Black frames (issue #104).** The game takes its upscaler from the graphics card's name
+  (`CaseQuality`: a number of 2000 or more like `x0x0`: DLSS and 60 fps; else FSR3 and 35 fps). In
+  the DLSS mode one NaN pixel (a hit's effect, on some cards) blackens the whole 3D picture for a
+  frame, the HUD kept. The payload makes `HDCamera.stopNaNs` true (its IL, before Mono compiles
+  it): HDRP's "Stop NaNs" pass on every camera. Checked on Batocera
+  (RTX 2070 SUPER, the bats' stage, every frame measured): 20 black frames in 45 s of play
+  without it, none with it. Tests:
+  `StreamingAssets/Config/ConfigDebug.ini`: `QualityCam` 2 DLSS, 3 FSR; `StageFix Stage_2_2` the
+  bats; `FastPass`.
 
 #### Dinosaur Era
 
