@@ -676,6 +676,10 @@ fn custom_bezel(wine: &mut wine::Wine, env: &std::collections::BTreeMap<String, 
     let path = wine.windows_path(image);
     wine.set_env("WAL_BEZEL", &path);
     wine.set_env("WAL_BEZEL_FIT", "0");
+    // a transparent middle: its glass, its curved corners over the picture too
+    if bezels::clear_middle(image) {
+        wine.set_env("WAL_BEZEL_OVER", &path);
+    }
     if env.contains_key("WAL_D3D9_ASPECT") || env.contains_key("WAL_D3D9_BEZEL") || env.contains_key("WAL_RINGEDGE_MAIMAI_BEZEL") {
         wine.set_env("WAL_D3D9_BEZEL", &path);
         if env.contains_key("WAL_RINGEDGE_MAIMAI_BEZEL") {
@@ -1069,7 +1073,9 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
     for (k, v) in &profile.env {
         wine.set_env(k, &screen_placeholders(v, screen, &profile.env));
     }
-    if let Some(image) = user_bezel(profile, opts)? {
+    let bezel = user_bezel(profile, opts)?;
+    let bezel_over = bezel.as_deref().is_some_and(bezels::clear_middle);
+    if let Some(image) = bezel {
         custom_bezel(&mut wine, &profile.env, &image);
     } else if opts.no_bezel {
         no_bezel(&mut wine, &profile.env);
@@ -1098,7 +1104,9 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
     // Linux: the shader chain draws at the window's size, a 640x480 fullscreen device's window
     // was stretched by gamescope outside the game (KOF '98 UM: the CRT ran 1:1): the window made a
     // borderless one over the screen, as on native Windows (`win/host.rs`)
-    if !cfg!(windows) && config::shader_on(&profile.env) && !profile.env.contains_key("WAL_D3D_BORDERLESS") {
+    // (a bezel over the picture: the same, but where the window has its size already: the
+    // Sinden frame's, the profile's, gamescope's)
+    if !cfg!(windows) && (config::shader_on(&profile.env) || (bezel_over && border.is_none() && !profile.gamescope.enabled && !profile.env.contains_key("WAL_WINDOW_SIZE"))) && !profile.env.contains_key("WAL_D3D_BORDERLESS") {
         wine.set_env("WAL_D3D_BORDERLESS", "1");
     }
     wine.set_env("WAL_SINDEN_BORDER", if border.is_some() { "1" } else { "0" });

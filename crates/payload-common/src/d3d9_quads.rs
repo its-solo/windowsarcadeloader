@@ -34,7 +34,9 @@ const TEX_UNLOCK_RECT: usize = 20;
 const SB_CAPTURE: usize = 4;
 const SB_APPLY: usize = 5;
 const D3DFMT_A8R8G8B8: u32 = 21;
+const D3DPOOL_DEFAULT: u32 = 0;
 const D3DPOOL_MANAGED: u32 = 1;
+const D3DUSAGE_DYNAMIC: u32 = 0x200;
 const D3DSBT_ALL: u32 = 1;
 const D3DTEXF_LINEAR: u32 = 2;
 const D3DFVF_XYZRHW_TEX1: u32 = 0x104;
@@ -82,7 +84,10 @@ pub unsafe fn texture(dev: P, image: &Image) -> P {
     unsafe {
         let create: unsafe extern "system" fn(P, u32, u32, u32, u32, u32, u32, *mut P, P) -> i32 = std::mem::transmute(method(dev, DEV_CREATE_TEXTURE));
         let mut tex: P = std::ptr::null_mut();
-        if create(dev, image.w, image.h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &mut tex, std::ptr::null_mut()) < 0 || tex.is_null() {
+        // (a Direct3D 9Ex device has no managed pool: a dynamic texture of the default one)
+        if (create(dev, image.w, image.h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &mut tex, std::ptr::null_mut()) < 0 || tex.is_null())
+            && (create(dev, image.w, image.h, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &mut tex, std::ptr::null_mut()) < 0 || tex.is_null())
+        {
             return std::ptr::null_mut();
         }
         if !update_texture(tex, image) {
@@ -203,12 +208,17 @@ unsafe fn prepare(dev: P, w: u32, h: u32) {
 
 /// Draws `tex` over `x, y, w, h` (in [`draw_over`]).
 pub unsafe fn quad(dev: P, tex: P, (x, y, w, h): (f32, f32, f32, f32)) {
+    unsafe { quad_part(dev, tex, [x, y, w, h], [0.0, 0.0, 1.0, 1.0]) }
+}
+
+/// Draws the part of `tex` at `l, t, r, b` (texture coordinates) over `x, y, w, h`.
+pub unsafe fn quad_part(dev: P, tex: P, [x, y, w, h]: [f32; 4], [l, t, r, b]: [f32; 4]) {
     let (x0, y0, x1, y1) = (x - 0.5, y - 0.5, x + w - 0.5, y + h - 0.5);
     let v: [f32; 24] = [
-        x0, y0, 0.0, 1.0, 0.0, 0.0, //
-        x1, y0, 0.0, 1.0, 1.0, 0.0, //
-        x0, y1, 0.0, 1.0, 0.0, 1.0, //
-        x1, y1, 0.0, 1.0, 1.0, 1.0,
+        x0, y0, 0.0, 1.0, l, t, //
+        x1, y0, 0.0, 1.0, r, t, //
+        x0, y1, 0.0, 1.0, l, b, //
+        x1, y1, 0.0, 1.0, r, b,
     ];
     unsafe {
         let set_texture: unsafe extern "system" fn(P, u32, P) -> i32 = std::mem::transmute(method(dev, DEV_SET_TEXTURE));

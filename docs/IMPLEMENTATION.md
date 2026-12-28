@@ -5691,7 +5691,17 @@ SpiderZSoft's Top Gun ("BiuBiuGun", Unity 2019.3, Mono, 32-bit: the x86 payload
   run time), fitted on the screen, is shown by four strip windows around the game's window
   (following it), none over the picture: a full-screen window behind the game was stacked
   above it by GNOME (black screen). Top Gun: `Layer.png` (the original dump's ReShade layer,
-  its Gemini watermark removed); Quick Shot: `Overlays/Bezel.png` (the repack's).
+  its Gemini watermark removed); Quick Shot: `Overlays/Bezel.png` (the repack's). An image that
+  cannot be loaded: black strips.
+- **Bezel over the picture (`WAL_BEZEL_OVER=<image.png>`, `bezel_over.rs`, issue #75).** Set by the
+  launcher with the user's own bezel (`--bezel`, `bezels_dir`) when the PNG's middle is transparent.
+  The strips keep the parts beside the picture; the part of the same image over it is blended at
+  the window's resolution, after the shader chain: glass, reflections, curved corners. The window
+  and the aim do not change. Direct3D 9 only for now, in the letterbox's swap chain, used for it
+  without an aspect too. Linux: `WAL_D3D_BORDERLESS=1` with it, as with a shader (a full screen
+  window left no strips), not with the Sinden frame. In the Sinden frame, only over a picture whose
+  aspect is known. Never when the image's opening would hide more than a tenth of a side of the
+  picture (Lethal Enforcers 3's and Gashaaaan's art for the 2.67:1 picture, stretched by default).
 - **Fonts.** The settings menu's texts use Unity's built-in `Arial.ttf`, the system's Arial:
   the registry names `arial.ttf` in `C:\windows\Fonts`, which held none (invisible texts). The
   launcher links the runner's fonts (`share/fonts`, as Proton installs them) there at each

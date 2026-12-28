@@ -308,6 +308,14 @@ unsafe fn overlay_reset(dev: P) {
     border_reset();
     letterbox_reset();
     crate::shader_d3d9::reset();
+    unsafe { crate::bezel_over::reset9() };
+    // (its state block holds the game's resources: `Reset` refused)
+    if let Some((_, tex, states)) = LETTERBOX_BEZEL.lock().unwrap().take() {
+        unsafe {
+            release(tex as P);
+            release(states as P);
+        }
+    }
     crate::rotate_d3d9::reset();
     let f = OVERLAY_RESET.load(Ordering::Relaxed);
     if f != 0 {
@@ -394,7 +402,7 @@ pub fn init() {
     POW2.store(pow2, Ordering::Relaxed);
     let multithreaded = std::env::var("WAL_D3D9_MULTITHREADED").is_ok_and(|v| v == "1");
     MULTITHREADED.store(multithreaded, Ordering::Relaxed);
-    if crate::border::config().is_none() && !crate::shader::active() && secs.is_none() && size.is_none() && windowed_size.is_none() && aspect.is_none() && source.is_none() && max_fps.is_none() && !force && !query_fix && !update_texture_fix && !lock_slack && !trace && !pow2 && !multithreaded && !borderless() {
+    if crate::border::config().is_none() && !crate::shader::active() && !crate::bezel_over::active() && secs.is_none() && size.is_none() && windowed_size.is_none() && aspect.is_none() && source.is_none() && max_fps.is_none() && !force && !query_fix && !update_texture_fix && !lock_slack && !trace && !pow2 && !multithreaded && !borderless() {
         return;
     }
     // the game and the DLLs of its directory (engines creating the device themselves), also
@@ -893,6 +901,7 @@ unsafe extern "system" fn present_ex(dev: P, src: P, dst: P, window: P, dirty: P
     if let Some(chain) = unsafe { crate::rotate_d3d9::compose(dev, window, DEVICE_WINDOW.load(Ordering::Relaxed) as P) } {
         return unsafe { present_overlay(dev, chain) };
     }
+    let (src, dst) = if crate::bezel_over::active() { whole_picture(src, dst) } else { (src, dst) };
     let framed = unsafe { framed_destination(dst) };
     if (dst.is_null() || framed.is_some())
         && let Some(chain) = unsafe { letterbox(dev, src, window, framed) }
@@ -1059,7 +1068,8 @@ unsafe fn override_size_at(params: P, windowed_index: usize) {
     }
     // the Sinden frame, the shader chain: drawn in the letterbox's additional swap chain, which
     // a fullscreen device refuses (DXVK: D3DERR_INVALIDCALL, Contra: Evolution's Reset)
-    if crate::border::config().is_some() || crate::shader::active() {
+    // (so is a bezel over the picture, Direct3D 9 only)
+    if crate::border::config().is_some() || crate::shader::active() || (windowed_index == D3D9_WINDOWED && crate::bezel_over::active()) {
         unsafe { make_windowed(params,windowed_index) };
     }
     if borderless() && unsafe { *p.add(windowed_index) } == 0 && let Some((w, h)) = *BORDERLESS_SIZE.lock().unwrap() {
@@ -1950,6 +1960,7 @@ unsafe extern "system" fn present(dev: P, src: P, dst: P, window: P, dirty: P) -
     if let Some(chain) = unsafe { crate::rotate_d3d9::compose(dev, window, DEVICE_WINDOW.load(Ordering::Relaxed) as P) } {
         return unsafe { present_overlay(dev, chain) };
     }
+    let (src, dst) = if crate::bezel_over::active() { whole_picture(src, dst) } else { (src, dst) };
     let framed = unsafe { framed_destination(dst) };
     if (dst.is_null() || framed.is_some())
         && let Some(chain) = unsafe { letterbox(dev, src, window, framed) }
@@ -2231,7 +2242,7 @@ unsafe fn letterbox(dev: P, src: P, window: P, picture: Option<(u32, u32)>) -> O
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, SW_HIDE, ShowWindow};
     let aspect = *ASPECT.lock().unwrap();
-    if aspect.is_none() && crate::border::config().is_none() && !crate::shader::active() { return None; }
+    if aspect.is_none() && crate::border::config().is_none() && !crate::shader::active() && !crate::bezel_over::active() { return None; }
     if LETTERBOX_FAILED.load(Ordering::Relaxed) {
         return None;
     }
@@ -2246,7 +2257,8 @@ unsafe fn letterbox(dev: P, src: P, window: P, picture: Option<(u32, u32)>) -> O
     }
 
     let desktop_aspect=crate::desktop::size().filter(|_| crate::border::config().is_some()).map(|(w,h)|(w as u32,h as u32));
-    let (aw, ah) = aspect.or(picture).or(desktop_aspect).unwrap_or((cw as u32, ch as u32));
+    let known = aspect.or(picture).or(desktop_aspect);
+    let (aw, ah) = known.unwrap_or((cw as u32, ch as u32));
     let overlay = letterbox_window(hwnd);
     if overlay.is_null() {
         LETTERBOX_FAILED.store(true, Ordering::Relaxed);
@@ -2296,16 +2308,21 @@ unsafe fn letterbox(dev: P, src: P, window: P, picture: Option<(u32, u32)>) -> O
     let mut source = [0i32; 4];
     let src = source_rect(src, &mut source);
     let mut rect = fit(cw, ch, aw, ah);
+    let mut frame = None;
     unsafe {
         fill(dev, target, std::ptr::null(), 0xFF00_0000);
         if let Some((outer,bx,by,rgb))=crate::border::outer_geometry(cw as u32,ch as u32) {
             let (ox,oy)=crate::border::outline(cw as u32,ch as u32);
             for strip in crate::border::strips(cw,ch,bx,by,ox,oy) { fill(dev,target,strip.as_ptr(),0xff000000|rgb); }
             border_bezel9(dev,target,outer);
+            frame=Some(outer);
             let [x,y,r,b]=outer;
             rect=[x+rect[0]*(r-x)/cw,y+rect[1]*(b-y)/ch,x+rect[2]*(r-x)/cw,y+rect[3]*(b-y)/ch];
         }
-        letterbox_bezel(dev, target, cw, ch);
+        // (in the Sinden frame already, its backdrop: over the whole window it hid the frame)
+        if crate::border::backdrop().is_none() {
+            letterbox_bezel(dev, target, cw, ch);
+        }
         if crate::border::config().is_some() {
             let (fw, fh) = (cw as f32, ch as f32);
             *FRAMED_PICTURE.lock().unwrap() = Some([rect[0] as f32 / fw, rect[2] as f32 / fw, rect[1] as f32 / fh, rect[3] as f32 / fh]);
@@ -2314,6 +2331,11 @@ unsafe fn letterbox(dev: P, src: P, window: P, picture: Option<(u32, u32)>) -> O
         let hr = if crate::shader_d3d9::draw(dev, back, src as *const i32, target, rect) { 0 } else { stretch(dev, back, src as *const i32, target, rect.as_ptr(), D3DTEXF_LINEAR) };
         if hr < 0 && !LETTERBOX_STRETCH_LOGGED.swap(true, Ordering::Relaxed) {
             log!("d3d9: letterbox StretchRect failed: {hr:#x}");
+        }
+        // a bezel with a glass or curved corners: over the picture (not one stretched in the
+        // Sinden frame, its aspect unknown: the bezel's sides would hide the picture's)
+        if frame.is_none() || known.is_some() {
+            crate::bezel_over::draw9(dev, target, hwnd, rect, frame);
         }
         release(back);
         release(target);
@@ -2452,6 +2474,12 @@ fn source_rect(src: P, rect: &mut [i32; 4]) -> P {
     }
     *rect = r;
     rect.as_mut_ptr().cast()
+}
+
+/// A present of the whole picture without its rectangles, for the letterbox (a bezel over it);
+/// with the Sinden frame, the destination stays ([`framed_destination`]).
+fn whole_picture(src: P, dst: P) -> (P, P) {
+    if crate::border::config().is_some() { (src, dst) } else { whole_window(src, dst) }
 }
 
 /// `Present` rectangles, dropped with `WAL_D3D9_WINDOWED_SIZE` (logged the first time).

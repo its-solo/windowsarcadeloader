@@ -488,6 +488,10 @@ pub fn init() {
             }
             run(image);
         }
-        None => log!("bezel: cannot load {path}"),
+        // black strips all the same (the desktop showed beside a 4:3 game)
+        None => {
+            log!("bezel: cannot load {path}, black");
+            run(std::ptr::null_mut());
+        }
     });
 }

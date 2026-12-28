@@ -46,6 +46,7 @@ pub mod memdiff;
 pub mod crypto;
 #[cfg(windows)]
 pub mod bezel;
+pub mod bezel_over;
 // the Sinfonia CHC-C310 card printer (chcusb / fwdlusb libraries)
 #[cfg(windows)]
 pub mod chcusb;
