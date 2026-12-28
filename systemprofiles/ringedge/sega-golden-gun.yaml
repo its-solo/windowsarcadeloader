@@ -41,6 +41,11 @@ env:
   # English (ENG_ banks, the US parental advisory screen; the opening movie keeps its Chinese
   # and English subtitles), the dump's default 01: Chinese; the keychip's region set to the same
   WAL_RINGEDGE_REGION: "02"
+  # the movies' two half size chroma planes were copied with the full size plane's row length
+  # (1280 bytes in a 640 wide texture): past the texture's end on the last row, a crash at the
+  # player select on some PCs (issue #82). The row length halved too (mov edi,edi -> shr edi,1)
+  WAL_PATCHES: "0x19d5ee:D1EF"
+  WAL_PATCHES_EXE: RingGunR_RingWide.exe
 
 options:
   - title: Game
