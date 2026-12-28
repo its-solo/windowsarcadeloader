@@ -10,6 +10,9 @@ env:
   WAL_KEEP_ASPECT_RATIO: "0"
 
 linuxloader:
+  # its FMOD, which the cabinet's run_game.sh copies from utils/ to /usr/lib, and PhysX 2.8.1
+  # and libtheora, installed on the cabinet's system: the Linux loader's copies when the dump has none
+  library_path_last: ["{game}/utils", "{loader}/ll-deps"]
   ini:
     Display:
       # a wide picture: stretched over a 4:3 screen unless KEEP ASPECT RATIO is on

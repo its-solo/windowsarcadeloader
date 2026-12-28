@@ -6,6 +6,8 @@ system: linuxloader
 name: "Tippin' Bloks"
 
 linuxloader:
+  # PhysX 2.8.1, installed on the cabinet's system: the Linux loader's copies when the dump has none
+  library_path_last: ["{loader}/ll-deps"]
   ini:
     Display:
       # a vertical game turned upright: its own shape, the bezel or black beside it
