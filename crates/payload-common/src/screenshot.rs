@@ -2800,6 +2800,25 @@ mod d3d8 {
         unsafe { orig(dev, w, h, levels, usage, format, pool, out) }
     }
 
+    const DEV_SET_VERTEX_SHADER: usize = 76;
+
+    /// `WAL_D3D8_FVF`: the vertex format of a new (or reset) device, for a game that draws
+    /// before it sets one. Psychic Force 2012's HD side panels are drawn first in each frame,
+    /// before any scene set theirs: with no format at all, AMD's Windows driver crashed on a
+    /// null pointer (issue #91).
+    unsafe fn default_fvf(dev: P) {
+        let Some(fvf) = std::env::var("WAL_D3D8_FVF").ok().and_then(|v| {
+            let v = v.trim();
+            v.strip_prefix("0x").map_or_else(|| v.parse().ok(), |h| u32::from_str_radix(h, 16).ok())
+        }) else {
+            return;
+        };
+        let set: unsafe extern "system" fn(P, u32) -> HRESULT =
+            unsafe { std::mem::transmute(*(*(dev as *const *const usize)).add(DEV_SET_VERTEX_SHADER)) };
+        let hr = unsafe { set(dev, fvf) };
+        log!("d3d8: vertex format {fvf:#x} set on the new device ({hr:#x})");
+    }
+
     pub unsafe extern "system" fn create8(sdk: u32) -> P {
         let orig: unsafe extern "system" fn(u32) -> P = unsafe { std::mem::transmute(ORIG_CREATE8.load(Ordering::Relaxed)) };
         let d3d = unsafe { orig(sdk) };
@@ -2898,6 +2917,7 @@ mod d3d8 {
             unsafe {
                 patch(*out, DEV_PRESENT, present as *const () as usize, &ORIG_PRESENT);
                 patch(*out, DEV_RESET, reset as *const () as usize, &ORIG_RESET);
+                default_fvf(*out);
                 if SOFTWARE_DYNAMIC.load(Ordering::Relaxed) {
                     patch(*out, DEV_CREATE_TEXTURE, create_texture as *const () as usize, &ORIG_CREATE_TEXTURE);
                 }
@@ -2922,7 +2942,11 @@ mod d3d8 {
         unsafe { override_size_at(params, WINDOWED) };
         unsafe { crate::rotate_d3d8::prepare(params, super::FOCUS_WINDOW.load(Ordering::Relaxed) as P) };
         let orig: unsafe extern "system" fn(P, P) -> HRESULT = unsafe { std::mem::transmute(original(dev, DEV_RESET, &ORIG_RESET)) };
-        unsafe { orig(dev, params) }
+        let hr = unsafe { orig(dev, params) };
+        if hr >= 0 {
+            unsafe { default_fvf(dev) };
+        }
+        hr
     }
 
     unsafe extern "system" fn present(dev: P, src: P, dst: P, window: P, dirty: P) -> HRESULT {

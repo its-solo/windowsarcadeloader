@@ -888,6 +888,9 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   falls back to can be much larger than the original: Crimzon Clover 0.28). Logs each font.
 * `sdl`: `WAL_SDL_FULLSCREEN=1` adds `SDL_FULLSCREEN` to the game's `SDL_SetVideoMode` calls
   (SDL 1.2, Exception).
+* `WAL_D3D8_FVF=<format>`: the vertex format (`SetVertexShader`) given to a new or reset
+  Direct3D 8 device, for a game drawing before it sets one (Psychic Force 2012: 0x144; its first
+  frame's side panels had none, AMD's Windows driver crashed on a null pointer, issue #91).
 * `WAL_D3D9_QUERY_FIX=1`: `IDirect3DQuery9::GetData` goes through a scratch buffer and
   copies back only the requested size. KOF '98 UMFE / 2002 UM poll an event query with
   `GetData(&byte, 1, FLUSH)` on the first byte of their stack frame; DXVK writes the whole

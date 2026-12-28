@@ -19,6 +19,10 @@ env:
   WAL_PATCHES: "0xA79BB:06"
   # only in game2.exe (TestMode.exe loads the payload too)
   WAL_PATCHES_EXE: game2.exe
+  # The HD side panels are drawn before anything sets a vertex format in the first frame: AMD's
+  # Windows driver crashed there (issue #91). The format the game gives them from the second
+  # frame on: XYZRHW | DIFFUSE | TEX1.
+  WAL_D3D8_FVF: "0x144"
 
 # Control names (the GUI's mapping rows).
 controls:
