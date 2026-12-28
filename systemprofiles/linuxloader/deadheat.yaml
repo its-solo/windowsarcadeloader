@@ -28,8 +28,10 @@ input:
       KEY_RIGHT: lx
       KEY_UP: accel
       KEY_DOWN: brake
-      KEY_PAGEUP: up
-      KEY_PAGEDOWN: down
+      KEY_PAGEUP: b3
+      KEY_PAGEDOWN: b4
+      KEY_HOME: up
+      KEY_END: down
       # the numpad: the PIN keypad
       KEY_KP0: kp0
       KEY_KP1: kp1
@@ -49,16 +51,21 @@ input:
       KEY_KP6: none
       KEY_KP0: none
 
-# the virtual sticks' inputs -> the Linux loader's actions (its controls.ini names)
+# the virtual sticks' inputs -> the Linux loader's actions (its controls.ini names): the board's
+# player 1 buttons 1 Enter, 3 brake (a switch: the pedal presses it too), 4 nitrous, 5 view; the
+# gears (R1 / L1, a wheel's paddles) are player 2's up and down.
 native_map:
   lx: Steer
   accel: Gas
   brake: Brake
-  up: GearUp
-  down: GearDown
-  b1: ViewChange
-  b2: MusicChange
-  b3: Boost
+  up: Up
+  down: Down
+  b1: Button5
+  b2: Button4
+  b3: GearUp
+  b4: GearDown
+  b5: Button1
+  b6: Button3
   left: none
   right: none
 
@@ -66,11 +73,14 @@ controls:
   lx: Wheel
   accel: Gas
   brake: Brake
-  up: Gear up
-  down: Gear down
+  up: Menu up
+  down: Menu down
   b1: View change
-  b2: Music change
-  b3: Boost
+  b2: Nitrous
+  b3: Gear up
+  b4: Gear down
+  b5: Enter
+  b6: Brake (button)
   left: none
   right: none
   kp0: Keypad 0
