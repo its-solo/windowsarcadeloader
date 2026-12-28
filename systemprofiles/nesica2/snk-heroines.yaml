@@ -14,6 +14,10 @@ env:
   WAL_NESICA_NESYS_HOST: card_id=7020392010281502,ms=127.0.0.1,ss=127.0.0.1
   # 1080p (the cabinet setting); 0 = 720p.
   WAL_NXL2_SETTINGS: Resolution=1
+  # Windows: its window created at that size, not the screen's. The game makes its back buffer
+  # the window's size and draws 1920x1080 in it: a quarter of a 4K screen (issue #77). The
+  # window covers the screen from the first frame, the picture scaled to it.
+  WAL_WINDOW_SIZE: none
 
 # Buttons (keyboard test, user): b1 light attack, b2 heavy attack, b4 guard, b5 item, b6 secret
 # technique; b3 dream finish (assumed: the last of the six, nothing seen without a full meter).
