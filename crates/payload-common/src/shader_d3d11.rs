@@ -10,6 +10,10 @@
 //! passed by, `dxgi_size::own`). The game's own `Present` still runs (its pacing, its frame
 //! latency waits) under the child window. The game's pipeline is kept in a device context
 //! state of its own.
+//!
+//! The user's bezel over the picture (`bezel_over`) is blended there last. Without a shader: in
+//! the game's back buffer ([`bezel_present`]); a Direct3D 8 game's picture through the chain, a
+//! plain copy then.
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -78,7 +82,7 @@ struct SwapChainDesc {
 
 /// The bytecode once compiled, `None` until then: compiled on a thread of its own (Wine's
 /// compiler took 4 s, the game's frames held), the picture stretched meanwhile.
-fn compiled() -> Option<&'static (Vec<u8>, Vec<Vec<u8>>)> {
+fn compiled() -> Option<&'static Code> {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
         std::thread::spawn(|| {
@@ -88,12 +92,46 @@ fn compiled() -> Option<&'static (Vec<u8>, Vec<Vec<u8>>)> {
     CODE.get()?.as_ref()
 }
 
-static CODE: OnceLock<Option<(Vec<u8>, Vec<Vec<u8>>)>> = OnceLock::new();
+/// The vertex shader, a pixel shader per pass, the bezel's.
+struct Code {
+    vs: Vec<u8>,
+    ps: Vec<Vec<u8>>,
+    bezel: Option<Vec<u8>>,
+}
+
+static CODE: OnceLock<Option<Code>> = OnceLock::new();
+
+/// The chain's passes; with a bezel over the picture only, the picture as it is.
+fn passes() -> &'static [crate::shader::Pass] {
+    static COPY: OnceLock<[crate::shader::Pass; 1]> = OnceLock::new();
+    match crate::shader::passes() {
+        [] => COPY.get_or_init(|| [crate::shader::Pass { name: "copy".into(), source: "float4 effect(float2 uv) { return Source(uv); }".into() }]),
+        passes => passes,
+    }
+}
+
+/// The bezel's part (`WalPart`: left, top, right, bottom) over the viewport, its alpha kept.
+const BEZEL: &str = r#"
+cbuffer WalConstants : register(b0) { float4 WalPart; float4 WalLinearTarget; };
+Texture2D WalBezel : register(t0);
+SamplerState WalLinear : register(s0);
+float4 bezel_main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
+    float4 c = WalBezel.SampleLevel(WalLinear, lerp(WalPart.xy, WalPart.zw, uv), 0);
+    // an sRGB target encodes what is written
+    if (WalLinearTarget.x > 0) c.rgb = c.rgb <= 0.04045 ? c.rgb / 12.92 : pow((c.rgb + 0.055) / 1.055, 2.4);
+    return c;
+}
+"#;
+
+/// Whether the chain may run: a shader, or a bezel over the picture.
+pub fn on() -> bool {
+    crate::shader::active() || crate::bezel_over::active()
+}
 
 /// The bytecode: one vertex shader, a pixel shader per pass (`None`: the chain cannot run).
-fn bytecode() -> Option<&'static (Vec<u8>, Vec<Vec<u8>>)> {
+fn bytecode() -> Option<&'static Code> {
     CODE.get_or_init(|| {
-        let passes = crate::shader::passes();
+        let passes = passes();
         let first = passes.first()?;
         let vs = crate::shader::compile(&crate::shader::hlsl(first, crate::shader::Api::D3D11), c"vs_main", c"vs_4_0")
             .map_err(|e| log!("shader: d3d11 vertex shader: {e}"))
@@ -108,8 +146,11 @@ fn bytecode() -> Option<&'static (Vec<u8>, Vec<Vec<u8>>)> {
                 }
             }
         }
+        let bezel = crate::bezel_over::active()
+            .then(|| crate::shader::compile(BEZEL, c"bezel_main", c"ps_4_0").map_err(|e| log!("shader: d3d11 bezel: {e}")).ok())
+            .flatten();
         log!("shader: d3d11 {} passes compiled", ps.len());
-        Some((vs, ps))
+        Some(Code { vs, ps, bezel })
     })
     .as_ref()
 }
@@ -186,6 +227,37 @@ struct Resources {
     source: Option<View>,
     ping: Vec<View>,
     frame: u32,
+    bezel: Option<Bezel>,
+}
+
+/// The bezel's image, its pixel shader and its blend state.
+struct Bezel {
+    view: View,
+    ps: P,
+    blend: P,
+}
+
+impl Drop for Bezel {
+    fn drop(&mut self) {
+        release(self.ps);
+        release(self.blend);
+    }
+}
+
+impl Bezel {
+    fn new(device: P, context: P, code: &[u8]) -> Option<Bezel> {
+        let image = crate::bezel_over::pixels()?;
+        // B8G8R8A8_UNORM
+        let view = View::new(device, (image.w, image.h), 87, false)?;
+        com!(context, 48, fn(P, u32, *const u8, *const u8, u32, u32) -> (), view.texture, 0, std::ptr::null(), image.bgra.as_ptr(), image.w * 4, 0);
+        let mut b = Bezel { view, ps: std::ptr::null_mut(), blend: std::ptr::null_mut() };
+        // D3D11_BLEND_DESC: target 0's color SRC_ALPHA, INV_SRC_ALPHA, ADD; alpha ZERO, ONE, ADD
+        let mut desc = [0u32; 66];
+        desc[2..10].copy_from_slice(&[1, 5, 6, 1, 1, 2, 1, 15]);
+        let ok = com!(device, 15, fn(*const u8, usize, P, *mut P) -> HRESULT, code.as_ptr(), code.len(), std::ptr::null_mut(), &mut b.ps) >= 0
+            && com!(device, 20, fn(*const u32, *mut P) -> HRESULT, desc.as_ptr(), &mut b.blend) >= 0;
+        ok.then_some(b)
+    }
 }
 
 unsafe impl Send for Resources {}
@@ -193,6 +265,7 @@ unsafe impl Send for Resources {}
 impl Drop for Resources {
     fn drop(&mut self) {
         self.source = None;
+        self.bezel = None;
         self.ping.clear();
         for p in [self.constants, self.samplers[0], self.samplers[1], self.vs, self.state, self.context1] {
             release(p);
@@ -205,7 +278,7 @@ impl Drop for Resources {
 
 impl Resources {
     fn new(device: P, context: P) -> Option<Resources> {
-        let (vs, ps) = bytecode()?;
+        let Code { vs, ps, bezel } = bytecode()?;
         let mut r = Resources {
             device,
             context1: std::ptr::null_mut(),
@@ -217,6 +290,7 @@ impl Resources {
             source: None,
             ping: Vec::new(),
             frame: 0,
+            bezel: None,
         };
         let mut device1: P = std::ptr::null_mut();
         if com!(device, 0, fn(*const GUID, *mut P) -> HRESULT, &IID_DEVICE1, &mut device1) < 0 {
@@ -255,7 +329,43 @@ impl Resources {
         if com!(device, 3, fn(*const u32, P, *mut P) -> HRESULT, desc.as_ptr(), std::ptr::null_mut(), &mut r.constants) < 0 {
             return None;
         }
+        if let Some(code) = bezel {
+            r.bezel = Bezel::new(device, context, code);
+            if r.bezel.is_none() {
+                log!("shader: d3d11 no texture for the bezel, not drawn over the picture");
+            }
+        }
         Some(r)
+    }
+}
+
+impl Resources {
+    /// What every pass uses: triangles without buffers, the samplers, the constants.
+    fn bind(&self, context: P) {
+        com!(context, 24, fn(u32) -> (), 4); // TRIANGLELIST
+        com!(context, 11, fn(P, P, u32) -> (), self.vs, std::ptr::null_mut(), 0);
+        com!(context, 10, fn(u32, u32, *const P) -> (), 0, 2, self.samplers.as_ptr());
+        com!(context, 16, fn(u32, u32, *const P) -> (), 0, 1, &self.constants);
+    }
+
+    /// The bezel's part `uv` blended over `rect` (x, y, width, height) of `rtv`.
+    fn draw_bezel(&self, context: P, rtv: P, [x, y, w, h]: [f32; 4], uv: [f32; 4], srgb: bool) {
+        let Some(b) = &self.bezel else { return };
+        let none: P = std::ptr::null_mut();
+        com!(context, 33, fn(u32, *const P, P) -> (), 1, &rtv, std::ptr::null_mut());
+        com!(context, 44, fn(u32, *const f32) -> (), 1, [x, y, w, h, 0.0, 1.0].as_ptr());
+        let mut c = [0f32; 16];
+        c[..4].copy_from_slice(&uv);
+        c[4] = srgb as u32 as f32;
+        com!(context, 48, fn(P, u32, *const u8, *const f32, u32, u32) -> (), self.constants, 0, std::ptr::null(), c.as_ptr(), 0, 0);
+        com!(context, 9, fn(P, P, u32) -> (), b.ps, std::ptr::null_mut(), 0);
+        com!(context, 8, fn(u32, u32, *const P) -> (), 0, 1, &b.view.srv);
+        com!(context, 35, fn(P, *const f32, u32) -> (), b.blend, std::ptr::null(), u32::MAX);
+        com!(context, 13, fn(u32, u32) -> (), 3, 0);
+        com!(context, 35, fn(P, *const f32, u32) -> (), none, std::ptr::null(), u32::MAX);
+        com!(context, 8, fn(u32, u32, *const P) -> (), 0, 1, &none);
+        com!(context, 33, fn(u32, *const P, P) -> (), 0, std::ptr::null(), std::ptr::null_mut());
+        crate::bezel_over::DIRECT3D.store(true, Ordering::Relaxed);
     }
 }
 
@@ -354,11 +464,71 @@ pub fn present(swap: P) -> bool {
     com!(back, 3, fn(*mut P) -> (), &mut device);
     let mut context: P = std::ptr::null_mut();
     com!(device, 40, fn(*mut P) -> (), &mut context);
-    let done = draw(window, device, context, Source::Back(back, &bdesc), (cw, ch));
+    let done = draw(window, device, context, Source::Back(back, &bdesc), (cw, ch), None);
     release(context);
     release(device);
     release(back);
     done
+}
+
+/// Without a shader: the bezel blended into `swap`'s back buffer (its picture, the Sinden frame
+/// drawn), before the game's `Present`.
+pub fn bezel_present(swap: P) {
+    if !crate::bezel_over::active() || FAILED.load(Ordering::Relaxed) || crate::split_capture::active() || crate::subwindow_d3d11::skip_present(swap) {
+        return;
+    }
+    let mut desc: SwapChainDesc = unsafe { std::mem::zeroed() };
+    if com!(swap, 12, fn(*mut SwapChainDesc) -> HRESULT, &mut desc) < 0 {
+        return;
+    }
+    let Some((cw, ch)) = client(desc.window) else { return };
+    // in the Sinden frame, the bezel beside the picture is drawn with it (`border_d3d11`)
+    let (rect, frame) = match (crate::border::geometry(cw as u32, ch as u32), crate::border::outer_geometry(cw as u32, ch as u32)) {
+        (Some((rect, ..)), Some((outer, ..))) => (rect, Some(outer)),
+        _ => ([0, 0, cw, ch], None),
+    };
+    let Some(place) = crate::bezel_over::place(desc.window, rect, frame, rect).filter(|p| p.fits) else { return };
+    // still compiling: the game's own picture meanwhile
+    if compiled().is_none() && CODE.get().is_none() {
+        return;
+    }
+    let mut back: P = std::ptr::null_mut();
+    if com!(swap, 9, fn(u32, *const GUID, *mut P) -> HRESULT, 0, &IID_TEXTURE2D, &mut back) < 0 || back.is_null() {
+        return;
+    }
+    let mut bdesc = Texture2DDesc::default();
+    com!(back, 10, fn(*mut Texture2DDesc) -> (), &mut bdesc);
+    let mut device: P = std::ptr::null_mut();
+    com!(back, 3, fn(*mut P) -> (), &mut device);
+    let mut context: P = std::ptr::null_mut();
+    com!(device, 40, fn(*mut P) -> (), &mut context);
+    let mut guard = RESOURCES.lock().unwrap();
+    if guard.as_ref().is_none_or(|r| r.device != device) {
+        *guard = Resources::new(device, context);
+        if guard.is_none() {
+            FAILED.store(true, Ordering::Relaxed);
+            log!("bezel: d3d11: not drawn over the picture");
+        }
+    }
+    let mut rtv: P = std::ptr::null_mut();
+    if let Some(r) = guard.as_ref()
+        && com!(device, 9, fn(P, P, *mut P) -> HRESULT, back, std::ptr::null_mut(), &mut rtv) >= 0
+    {
+        let mut previous: P = std::ptr::null_mut();
+        com!(r.context1, 131, fn(P, *mut P) -> (), r.state, &mut previous);
+        r.bind(context);
+        // the window's pixels in the back buffer's
+        let (sx, sy) = (bdesc.width as f32 / cw as f32, bdesc.height as f32 / ch as f32);
+        let [x, y, w, h] = place.rect;
+        r.draw_bezel(context, rtv, [x * sx, y * sy, w * sx, h * sy], place.uv, matches!(bdesc.format, 29 | 91 | 93));
+        com!(r.context1, 131, fn(P, *mut P) -> (), previous, std::ptr::null_mut());
+        release(previous);
+    }
+    drop(guard);
+    release(rtv);
+    release(context);
+    release(device);
+    release(back);
 }
 
 /// The client area of `window` the chain draws into (visible, at least 128x128), `None` else.
@@ -372,6 +542,36 @@ fn client(window: P) -> Option<(i32, i32)> {
     let size = (client.right - client.left, client.bottom - client.top);
     // a probe's tiny swap chain (Unreal Engine's 64x64 first one) left alone
     (size.0 >= 128 && size.1 >= 128).then_some(size)
+}
+
+/// The picture's place in the client area, the Sinden frame's (its opening's), and the bezel's.
+/// `at`: the picture's when the game's present gives it one (`WAL_D3D9_ASPECT`).
+fn layout(window: P, (cw, ch): (i32, i32), at: Option<[i32; 4]>) -> ([i32; 4], Option<crate::bezel_over::Place>) {
+    let whole = [0, 0, cw, ch];
+    let rect = crate::border::geometry(cw as u32, ch as u32).map_or(at.unwrap_or(whole), |(rect, ..)| rect);
+    let frame = crate::border::outer_geometry(cw as u32, ch as u32).map(|(outer, ..)| outer);
+    (rect, crate::bezel_over::place(window, rect, frame, frame.unwrap_or(whole)))
+}
+
+/// Whether the chain draws `window`'s picture: a shader, or the bezel over it. Not a bezel that
+/// would hide it: the game's own picture shown, what draws the bezel around it unchanged.
+pub fn wanted(window: P, at: Option<[i32; 4]>) -> bool {
+    if crate::shader::active() {
+        return true;
+    }
+    let Some(size) = client(window) else { return false };
+    if layout(window, size, at).1.is_some_and(|p| p.fits) {
+        return true;
+    }
+    // drawn before, the window moved or resized since: its child window no longer over it
+    if let Some(chain) = CHAINS.lock().unwrap().iter().find(|c| c.window == window as usize) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindowVisible, SWP_ASYNCWINDOWPOS, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos};
+        let child = chain.child.load(Ordering::Relaxed) as P;
+        if !child.is_null() && unsafe { IsWindowVisible(child) } != 0 {
+            unsafe { SetWindowPos(child, std::ptr::null_mut(), 0, 0, 0, 0, SWP_ASYNCWINDOWPOS | SWP_HIDEWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER) };
+        }
+    }
+    false
 }
 
 /// The payload's own Direct3D 11 device and its immediate context (`present_pixels`).
@@ -399,9 +599,10 @@ fn own_device() -> Option<(P, P)> {
 }
 
 /// A picture of the payload's (BGRA, `w`x`h`: a Direct3D 8 game's back buffer, `shader_d3d8`)
-/// drawn through the chain over `window`, in a device of the payload's own. False: not done.
-pub fn present_pixels(window: P, pixels: &[u8], w: u32, h: u32) -> bool {
-    if !crate::shader::active() || FAILED.load(Ordering::Relaxed) || pixels.len() < (w * h * 4) as usize {
+/// drawn through the chain over `window`, in a device of the payload's own; `at`: its place in
+/// the client area (all of it). False: not done.
+pub fn present_pixels(window: P, pixels: &[u8], w: u32, h: u32, at: Option<[i32; 4]>) -> bool {
+    if !on() || FAILED.load(Ordering::Relaxed) || pixels.len() < (w * h * 4) as usize {
         return false;
     }
     let Some(size) = client(window) else { return false };
@@ -409,7 +610,7 @@ pub fn present_pixels(window: P, pixels: &[u8], w: u32, h: u32) -> bool {
         FAILED.store(true, Ordering::Relaxed);
         return false;
     };
-    draw(window, device, context, Source::Pixels(pixels, w, h), size)
+    draw(window, device, context, Source::Pixels(pixels, w, h), size, at)
 }
 
 /// The picture the chain draws: the game's back buffer (its texture, its description), or
@@ -419,7 +620,7 @@ enum Source<'a> {
     Pixels(&'a [u8], u32, u32),
 }
 
-fn draw(window: P, device: P, context: P, picture: Source, (cw, ch): (i32, i32)) -> bool {
+fn draw(window: P, device: P, context: P, picture: Source, (cw, ch): (i32, i32), at: Option<[i32; 4]>) -> bool {
     // the source's size, format (B8G8R8A8_UNORM for pixels) and samples
     let (sw, sh, format, samples) = match picture {
         Source::Back(_, d) => (d.width, d.height, d.format, d.sample_count),
@@ -474,9 +675,9 @@ fn draw(window: P, device: P, context: P, picture: Source, (cw, ch): (i32, i32))
 
     // the picture's place: the whole client area, or inside the Sinden frame
     let border = crate::border::geometry(cw as u32, ch as u32);
-    let rect = border.map_or([0, 0, cw, ch], |(rect, ..)| rect);
+    let (rect, bezel) = layout(window, (cw, ch), at);
     let (rw, rh) = ((rect[2] - rect[0]).max(1) as u32, (rect[3] - rect[1]).max(1) as u32);
-    if border.is_some() && crate::border::backdrop().is_some() {
+    if border.is_some() && bezel.is_none() && crate::border::backdrop().is_some() {
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| log!("shader: d3d11 the Sinden bezel is not drawn with the shader chain"));
     }
@@ -533,11 +734,18 @@ fn draw(window: P, device: P, context: P, picture: Source, (cw, ch): (i32, i32))
         let color = [((rgb >> 16) & 255) as f32 / 255.0, ((rgb >> 8) & 255) as f32 / 255.0, (rgb & 255) as f32 / 255.0, 1.0];
         com!(r.context1, 132, fn(P, *const f32, *const [i32; 4], u32) -> (), rtv, color.as_ptr(), strips.as_ptr(), strips.len() as u32);
     }
-    com!(context, 24, fn(u32) -> (), 4); // TRIANGLELIST
-    com!(context, 11, fn(P, P, u32) -> (), r.vs, std::ptr::null_mut(), 0);
-    com!(context, 10, fn(u32, u32, *const P) -> (), 0, 2, r.samplers.as_ptr());
-    com!(context, 16, fn(u32, u32, *const P) -> (), 0, 1, &r.constants);
+    r.bind(context);
     let none: P = std::ptr::null_mut();
+    // the bezel, over the picture or (its opening another shape's) under it
+    let draw_bezel = || {
+        if let Some(place) = &bezel {
+            r.draw_bezel(context, rtv, place.rect, place.uv, false);
+        }
+    };
+    let over = bezel.as_ref().is_some_and(|p| p.fits);
+    if !over {
+        draw_bezel();
+    }
     let mut input = source;
     for (i, ps) in r.ps.iter().enumerate() {
         let last = i + 1 == passes;
@@ -555,6 +763,9 @@ fn draw(window: P, device: P, context: P, picture: Source, (cw, ch): (i32, i32))
         if !last {
             input = &r.ping[i % 2];
         }
+    }
+    if over {
+        draw_bezel();
     }
     com!(r.context1, 131, fn(P, *mut P) -> (), previous, std::ptr::null_mut());
     release(previous);

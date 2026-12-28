@@ -226,6 +226,9 @@ unsafe fn fit(dc: P) {
         return;
     }
     if WIDTH.load(Ordering::Relaxed) == 0 { return; }
+    if let Some((px, py, pw, ph, ..)) = picture() {
+        crate::bezel_over_gl::picture([px, py, px + pw, py + ph]);
+    }
     if let Some((px, py, pw, ph, cw, ch)) = picture().filter(|p| (p.2, p.3) != (p.4, p.5)) {
         const GL_SCISSOR_TEST: u32 = 0x0C11;
         const GL_SCISSOR_BOX: u32 = 0x0C10;
@@ -375,6 +378,7 @@ unsafe fn corner(dc: P) {
         let (x, y) = ((ww - sw) / 2, (wh - sh) / 2);
         (f.bind_framebuffer)(READ_FRAMEBUFFER, target);
         (f.blit_framebuffer)(0, 0, w, h, x, y, x + sw, y + sh, COLOR_BUFFER_BIT, LINEAR);
+        crate::bezel_over_gl::picture([x, wh - y - sh, x + sw, wh - y]);
         (f.bind_framebuffer)(READ_FRAMEBUFFER, read as u32);
         (f.bind_framebuffer)(DRAW_FRAMEBUFFER, draw as u32);
         if scissor != 0 {

@@ -5697,8 +5697,14 @@ SpiderZSoft's Top Gun ("BiuBiuGun", Unity 2019.3, Mono, 32-bit: the x86 payload
   launcher with the user's own bezel (`--bezel`, `bezels_dir`) when the PNG's middle is transparent.
   The strips keep the parts beside the picture; the part of the same image over it is blended at
   the window's resolution, after the shader chain: glass, reflections, curved corners. The window
-  and the aim do not change. Direct3D 9 only for now, in the letterbox's swap chain, used for it
-  without an aspect too. Linux: `WAL_D3D_BORDERLESS=1` with it, as with a shader (a full screen
+  and the aim do not change. Direct3D 9: in the letterbox's swap chain, used for it without an
+  aspect too. Direct3D 11: in the back buffer at the game's `Present` (at its resolution), or last
+  in the shader chain's swap chain. Direct3D 8: through that chain (`shader_d3d11`, a plain copy
+  without a shader); without a shader the game's own `Present` is then not run (its picture flashed
+  through) and the payload paces the frames at the screen's rate (`pace_screen`; the chain's own
+  wait answered once a second under X11). OpenGL (`bezel_over_gl.rs`): in the window's back buffer
+  just before the real swap, after the payload's scaling and the Sinden frame; fixed functions in a
+  compatibility context, a shader in a core one. Linux: `WAL_D3D_BORDERLESS=1` with it, as with a shader (a full screen
   window left no strips), not with the Sinden frame. In the Sinden frame, only over a picture whose
   aspect is known. Never when the image's opening would hide more than a tenth of a side of the
   picture (Lethal Enforcers 3's and Gashaaaan's art for the 2.67:1 picture, stretched by default).

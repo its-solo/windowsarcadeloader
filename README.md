@@ -203,10 +203,9 @@ id (`top-gun-2`). It replaces the game's own bezel, and shows where the game's p
 fill the screen. `--bezel <image>` and "No bezel" (`--no-bezel`) go before it.
 
 A PNG with a transparent middle is also drawn over the picture, its translucent parts blended (a
-glass effect, reflections, a frame's curved corners): Direct3D 9 games for now, and the vertical
-games the loader turns upright. Only when its opening is where the game's picture is: one that would
-hide more than a tenth of a side of the picture stays around it. Other games show the bezel around
-the picture only.
+glass effect, reflections, a frame's curved corners), in Direct3D 8 to 11 and OpenGL games. Only
+when its opening is where the game's picture is: one that would hide more than a tenth of a side of
+the picture stays around it (a 4:3 bezel with a game stretched to the screen).
 
 Linux loader games: only those the Linux loader draws a bezel for (vertical Raw Thrills games as
 Pac-Man, Galaga Assault or Tippin Bloks, Byoyoyo on Linux, Temple Run) show it, and the image must

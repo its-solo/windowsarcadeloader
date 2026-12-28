@@ -8,9 +8,13 @@
 //! two-screen layout's art): the bezel then shows beside the picture only.
 //!
 //! Direct3D 9: in the letterbox ([`crate::screenshot`]), at the window's resolution, after the
-//! shader chain, never in the game's own back buffer.
+//! shader chain, never in the game's own back buffer. Direct3D 11 (and 10 on DXVK):
+//! in the back buffer at its `Present`, or in the shader chain's swap chain (`shader_d3d11`).
+//! Direct3D 8: in that swap chain, which runs for it without a shader too.
+//! OpenGL: in the window's back buffer, just before the real swap (`bezel_over_gl`).
 
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use crate::d3d9_quads::{self, Image, release};
@@ -95,15 +99,22 @@ fn over(at: [f32; 4], picture: [i32; 4]) -> Option<([f32; 4], [f32; 4])> {
 /// The device's texture of the image and its state block (device, texture, states).
 static STATE9: Mutex<Option<(usize, usize, usize)>> = Mutex::new(None);
 
-/// Blends the image over `picture`, a rectangle of `target` (the size of `window`'s client
-/// area). `frame`: the Sinden frame's opening, the image fitted in it; else on the screen.
-pub unsafe fn draw9(dev: P, target: P, window: P, picture: [i32; 4], frame: Option<[i32; 4]>) {
+/// Where the image is drawn in a window: its rectangle (x, y, width, height), its part there
+/// (left, top, right, bottom; fractions), whether the picture shows through its opening (else
+/// it may only be drawn under the picture).
+pub struct Place {
+    pub rect: [f32; 4],
+    pub uv: [f32; 4],
+    pub fits: bool,
+}
+
+/// The image's place in `window`'s client area, its part over `clip`; `picture`: the game's
+/// picture there. `frame`: the Sinden frame's opening, the image fitted in it; else on the
+/// screen.
+pub fn place(window: P, picture: [i32; 4], frame: Option<[i32; 4]>, clip: [i32; 4]) -> Option<Place> {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
-    let Some((image, opening)) = image() else { return };
-    if unsafe { d3d9_quads::lost(dev) } {
-        return;
-    }
+    let (image, opening) = image()?;
     let area = match frame {
         Some(f) => f.map(|v| v as f32),
         None => {
@@ -114,12 +125,36 @@ pub unsafe fn draw9(dev: P, target: P, window: P, picture: [i32; 4], frame: Opti
         }
     };
     let at = placed((image.w, image.h), area);
-    if !fits(at, *opening, picture) {
+    let fits = fits(at, *opening, picture);
+    if !fits {
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| log!("bezel: its opening {opening:?} is not the picture's place {picture:?}: not drawn over it"));
+    }
+    let (rect, uv) = over(at, clip)?;
+    if fits {
+        static DRAWN: std::sync::Once = std::sync::Once::new();
+        DRAWN.call_once(|| log!("bezel: over the picture at {rect:?}, its part {uv:?}"));
+    }
+    Some(Place { rect, uv, fits })
+}
+
+/// The image (BGRA, straight alpha).
+pub fn pixels() -> Option<&'static Image> {
+    image().map(|(i, _)| i)
+}
+
+/// Drawn by a Direct3D present hook: a wrapper presenting with OpenGL (a dump's wined3d.dll)
+/// does not draw it again at its swap (`bezel_over_gl`).
+pub static DIRECT3D: AtomicBool = AtomicBool::new(false);
+
+/// Blends the image over `picture`, a rectangle of `target` (the size of `window`'s client
+/// area). `frame`: as [`place`]'s.
+pub unsafe fn draw9(dev: P, target: P, window: P, picture: [i32; 4], frame: Option<[i32; 4]>) {
+    let Some(image) = pixels() else { return };
+    if unsafe { d3d9_quads::lost(dev) } {
         return;
     }
-    let Some((rect, uv)) = over(at, picture) else { return };
+    let Some(Place { rect, uv, .. }) = place(window, picture, frame, picture).filter(|p| p.fits) else { return };
     let mut state = STATE9.lock().unwrap();
     if state.is_some_and(|s| s.0 != dev as usize) {
         let (_, tex, states) = state.take().unwrap();
@@ -139,8 +174,7 @@ pub unsafe fn draw9(dev: P, target: P, window: P, picture: [i32; 4], frame: Opti
             }
             return;
         }
-        static DRAWN: std::sync::Once = std::sync::Once::new();
-        DRAWN.call_once(|| log!("bezel: over the picture at {rect:?}, its part {uv:?}"));
+        DIRECT3D.store(true, Ordering::Relaxed);
         *state = Some((dev as usize, tex as usize, states as usize));
     }
     let (_, tex, states) = state.unwrap();

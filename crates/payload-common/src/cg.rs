@@ -1286,6 +1286,7 @@ unsafe extern "system" fn swap_buffers(hdc: *mut c_void) -> i32 {
             unsafe { crate::crosshair::draw_gl_window(window) };
         }
     }
+    unsafe { crate::bezel_over_gl::after_scaling(hdc) };
     if SHOT_MS.load(Ordering::Relaxed) == 0 {
         let orig: unsafe extern "system" fn(*mut c_void) -> i32 = unsafe { std::mem::transmute(ORIG_SWAP.load(Ordering::Relaxed)) };
         return unsafe { orig(hdc) };

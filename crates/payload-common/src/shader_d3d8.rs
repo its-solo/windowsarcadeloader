@@ -113,9 +113,12 @@ fn bytes_per_pixel(format: u32) -> Option<usize> {
 }
 
 /// The device's picture drawn through the chain over `window` before the game's `Present`.
-/// False: not drawn (the game's picture shown as before).
-pub fn present(dev: P, window: P) -> bool {
-    if !crate::shader::active() || FAILED.load(Ordering::Relaxed) || window.is_null() {
+/// `at`: the picture's place in the window (`WAL_D3D9_ASPECT`), all of it without. The bezel over
+/// the picture (`bezel_over`) is drawn there too, without a shader as well (then in place of the
+/// game's `Present`). False: not drawn
+/// (the game's picture shown as before).
+pub fn present(dev: P, window: P, at: Option<[i32; 4]>) -> bool {
+    if !crate::shader_d3d11::on() || FAILED.load(Ordering::Relaxed) || window.is_null() || !crate::shader_d3d11::wanted(window, at) {
         return false;
     }
     let mut back: P = std::ptr::null_mut();
@@ -124,12 +127,12 @@ pub fn present(dev: P, window: P) -> bool {
     }
     let mut d = Desc::default();
     let ok = com!(back, SURF_GET_DESC, fn(*mut Desc) -> i32, &mut d) >= 0;
-    let done = ok && copy_and_draw(dev, back, &d, window);
+    let done = ok && copy_and_draw(dev, back, &d, window, at);
     release(back);
     done
 }
 
-fn copy_and_draw(dev: P, back: P, d: &Desc, window: P) -> bool {
+fn copy_and_draw(dev: P, back: P, d: &Desc, window: P, at: Option<[i32; 4]>) -> bool {
     let Some(bpp) = bytes_per_pixel(d.format).filter(|_| d.multisample == 0) else {
         FAILED.store(true, Ordering::Relaxed);
         log!("shader: d3d8 back buffer format {} (multisample {}) not read: chain off", d.format, d.multisample);
@@ -172,7 +175,7 @@ fn copy_and_draw(dev: P, back: P, d: &Desc, window: P) -> bool {
         to_bgra(d.format, row, &mut c.pixels[y * w * 4..(y + 1) * w * 4]);
     }
     com!(surface, SURF_UNLOCK_RECT, fn() -> i32);
-    crate::shader_d3d11::present_pixels(window, &c.pixels, d.width, d.height)
+    crate::shader_d3d11::present_pixels(window, &c.pixels, d.width, d.height, at)
 }
 
 #[cfg(test)]

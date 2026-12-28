@@ -758,6 +758,10 @@ fn compose(swap: P) {
         return;
     }
     if crate::border::config().is_none() || not_shown(swap) {
+        if crate::border::config().is_none() {
+            // the user's bezel over the picture
+            crate::shader_d3d11::bezel_present(swap);
+        }
         return;
     }
     with_back(swap, |back, desc, device, context| {
@@ -860,6 +864,7 @@ fn compose(swap: P) {
         draw(r, context, back, (w, h), &quads);
         r.saved = true;
     });
+    crate::shader_d3d11::bezel_present(swap);
     crate::pointer_d3d11::capture(swap);
 }
 

@@ -47,6 +47,7 @@ pub mod crypto;
 #[cfg(windows)]
 pub mod bezel;
 pub mod bezel_over;
+pub mod bezel_over_gl;
 // the Sinfonia CHC-C310 card printer (chcusb / fwdlusb libraries)
 #[cfg(windows)]
 pub mod chcusb;
@@ -359,7 +360,7 @@ pub fn start(name: &'static str) {
             peek::init();
             peek::init_debug_strings();
             peek::init_sampler();
-            if border::config().is_some() || shader::active() { border_d3d11::init(); }
+            if border::config().is_some() || shader::active() || bezel_over::active() { border_d3d11::init(); }
             screenshot::init();
             window::init();
             late_hooks::init_env();
@@ -375,6 +376,8 @@ pub fn start(name: &'static str) {
             // `WAL_DDRAW_OVERLAY=1`: DirectDraw overlays (Sofdec movies) over Direct3D 8
             #[cfg(target_arch = "x86")]
             ddraw_overlay::init();
+            // before the other OpenGL swap hooks: called last, after their scaling and frame
+            bezel_over_gl::init();
             // OpenGL pictures of the game's own size scaled to the window (`WAL_GL_SCALE`)
             glscale::init_generic();
             // `WAL_GL_MAX_FPS`: OpenGL swaps paced on native Windows

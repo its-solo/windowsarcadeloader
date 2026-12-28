@@ -261,7 +261,7 @@ static FBO_SIZE: AtomicU32 = AtomicU32::new(0);
 static FBO_CONTEXT: AtomicUsize = AtomicUsize::new(0);
 
 /// The calling thread's current OpenGL context, 0 without one.
-fn current_context() -> usize {
+pub(crate) fn current_context() -> usize {
     use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
     unsafe {
         let module = GetModuleHandleA(c"opengl32.dll".as_ptr().cast());
@@ -355,6 +355,7 @@ unsafe fn blit_scaled(gl: &Gl, w: i32, h: i32, ww: i32, wh: i32, stretch: bool) 
         let (x, y) = ((ww - sw) / 2, (wh - sh) / 2);
         (gl.bind_framebuffer)(READ_FRAMEBUFFER, fbo);
         (gl.blit_framebuffer)(0, 0, w, h, x, y, x + sw, y + sh, COLOR_BUFFER_BIT, LINEAR);
+        crate::bezel_over_gl::picture([x, wh - y - sh, x + sw, wh - y]);
 
         // the window's buffers as the game left them, then its framebuffers
         (gl.bind_framebuffer)(READ_FRAMEBUFFER, 0);

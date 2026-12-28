@@ -1068,8 +1068,8 @@ unsafe fn override_size_at(params: P, windowed_index: usize) {
     }
     // the Sinden frame, the shader chain: drawn in the letterbox's additional swap chain, which
     // a fullscreen device refuses (DXVK: D3DERR_INVALIDCALL, Contra: Evolution's Reset)
-    // (so is a bezel over the picture, Direct3D 9 only)
-    if crate::border::config().is_some() || crate::shader::active() || (windowed_index == D3D9_WINDOWED && crate::bezel_over::active()) {
+    // (so is a bezel over the picture)
+    if crate::border::config().is_some() || crate::shader::active() || crate::bezel_over::active() {
         unsafe { make_windowed(params,windowed_index) };
     }
     if borderless() && unsafe { *p.add(windowed_index) } == 0 && let Some((w, h)) = *BORDERLESS_SIZE.lock().unwrap() {
@@ -1828,7 +1828,6 @@ unsafe fn maybe_capture(dev: P) {
 /// `WAL_D3D9_MAX_FPS`: waits until one frame period after the previous present (sleep, then
 /// spin for the last 2 ms: Sleep is coarse); late frames do not pile up.
 fn pace_present() {
-    static NEXT: Mutex<Option<Instant>> = Mutex::new(None);
     let Some(period) = *FRAME_PERIOD.lock().unwrap() else { return };
     // paced by the screen (`WAL_VSYNC`)
     if VSYNC_DEVICE.load(Ordering::Relaxed)
@@ -1836,6 +1835,32 @@ fn pace_present() {
     {
         return;
     }
+    pace(period);
+}
+
+/// In place of a Direct3D 8 `Present` not run (its picture shown by `shader_d3d8`): the wait for
+/// the screen it had, at the screen's refresh rate, without a frame limit. Not the payload's
+/// swap chain's own wait: X11 answers it once a second for a window it does not show itself
+/// (Lethal Enforcers 3 at 1.3 frames per second).
+fn pace_screen() {
+    use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
+    static PERIOD: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+    if FRAME_PERIOD.lock().unwrap().is_some() {
+        return;
+    }
+    pace(*PERIOD.get_or_init(|| {
+        let mut mode: DEVMODEW = unsafe { std::mem::zeroed() };
+        mode.dmSize = size_of::<DEVMODEW>() as u16;
+        let ok = unsafe { EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut mode) } != 0;
+        // (0 and 1: the hardware's default)
+        let rate = if ok && mode.dmDisplayFrequency >= 24 { mode.dmDisplayFrequency } else { 60 };
+        log!("d3d8: presents paced at the screen's {rate} Hz");
+        Duration::from_secs_f64(1.0 / rate as f64)
+    }));
+}
+
+fn pace(period: Duration) {
+    static NEXT: Mutex<Option<Instant>> = Mutex::new(None);
     let mut next = NEXT.lock().unwrap();
     let now = Instant::now();
     if let Some(deadline) = *next {
@@ -2917,9 +2942,6 @@ mod d3d8 {
         if let Some(hr) = unsafe { crate::rotate_d3d8::present(dev, window, super::DEVICE_WINDOW.load(Ordering::Relaxed) as P) } {
             return hr;
         }
-        // `WAL_SHADER`: the picture through the shader chain (Direct3D 11) over the game's window,
-        // the game's own Present still run under it
-        crate::shader_d3d8::present(dev, if window.is_null() { super::DEVICE_WINDOW.load(Ordering::Relaxed) as P } else { window });
         let orig: unsafe extern "system" fn(P, P, P, P, P) -> HRESULT = unsafe { std::mem::transmute(original(dev, DEV_PRESENT, &ORIG_PRESENT)) };
         // as Direct3D 9's: the windowed size's rectangles dropped, the picture presented to the
         // centered rectangle of `WAL_D3D9_ASPECT` (Photo Finish Racing: a screen-sized window,
@@ -2927,6 +2949,14 @@ mod d3d8 {
         let (src, dst) = super::whole_window(src, dst);
         let mut rect = [0i32; 4];
         let dst = unsafe { super::aspect_rect(dst, window, &mut rect) };
+        // `WAL_SHADER`, a bezel over the picture: the picture through the shader chain (Direct3D
+        // 11) over the game's window, at the same place. With a shader the game's own Present
+        // still runs under it; with the bezel only it does not (its picture flashed through)
+        let at = (!dst.is_null()).then(|| unsafe { *dst.cast::<[i32; 4]>() });
+        if crate::shader_d3d8::present(dev, if window.is_null() { super::DEVICE_WINDOW.load(Ordering::Relaxed) as P } else { window }, at) && !crate::shader::active() {
+            super::pace_screen();
+            return 0;
+        }
         let clean=crate::border_d3d8::begin(dev);
         let result=unsafe { orig(dev, src, dst, window, dirty) };
         crate::border_d3d8::end(dev,clean);
