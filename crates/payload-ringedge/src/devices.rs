@@ -308,7 +308,32 @@ unsafe extern "system" fn find_first_file_a(name: *const u8, data: P) -> P {
 unsafe extern "system" fn get_file_attributes_a(name: *const u8) -> u32 {
     let file = app_user_file_a(name);
     let name = file.as_ref().map_or(name, |f| f.as_ptr());
-    unsafe { orig::<unsafe extern "system" fn(*const u8) -> u32>(ATTRIBUTES)(name) }
+    plain_folder(unsafe { orig::<unsafe extern "system" fn(*const u8) -> u32>(ATTRIBUTES)(name) })
+}
+
+/// `GetFileAttributesA`'s answer for a folder: a plain one, as on the cabinet. Dream Raiders
+/// looks for `.\data` next to its executable, then for its export sounds (`data\sounde\`), and
+/// takes them only for exactly `FILE_ATTRIBUTE_DIRECTORY`: on Windows the run directory's
+/// `Data` is a junction (0x410), so with `Game.exe` at the dump's root it went on in the parent
+/// folder, without data ("ERROR 0906 SOUND FUNCTION NOT FOUND", issue #90). A dump's folder
+/// may also be read-only, compressed or not indexed.
+fn plain_folder(attributes: u32) -> u32 {
+    const DIRECTORY: u32 = 0x10;
+    if attributes != u32::MAX && attributes & DIRECTORY != 0 { DIRECTORY } else { attributes }
+}
+
+#[cfg(test)]
+mod plain_folder_tests {
+    use super::plain_folder;
+
+    #[test]
+    fn links_are_plain_folders() {
+        assert_eq!(plain_folder(0x410), 0x10); // a junction
+        assert_eq!(plain_folder(0x2011), 0x10); // not indexed, read-only
+        assert_eq!(plain_folder(0x10), 0x10);
+        assert_eq!(plain_folder(0x420), 0x420); // a file's link
+        assert_eq!(plain_folder(u32::MAX), u32::MAX); // not found
+    }
 }
 
 /// `MakeSureDirectoryPathExists` (imagehlp): Border Break's billing makes
