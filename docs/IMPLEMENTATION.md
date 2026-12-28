@@ -9706,13 +9706,15 @@ is not on the image. The playable copy is rebuilt from what is readable:
     The bats' paths are not rebuilt.
     Cut07 (the garage's stairwell, video 38:00-38:20): its 50 small mice's paths
     (sharedassets107:5-54) were lost, the stairwell empty. `cam5_07_battle` (readable) starts
-    each by `_ActiveCombatPath`; each rebuilt mouse runs in
-    (MoveRun) along the camera's look at its attack time and bites or claws (`A_AtkBite L/R`,
-    `A_AtkClaw L/R`) 2.6 m away, 2-2.5 s after its start. Its keys stand on the floor and
-    steps under them (level119's meshes, the parking tower and its stairwell), its start
-    pulled in from 9 m (or moved sideways) until its run to the bite follows the floor in view
-    with no wall in between (at a fixed 1.7 m under the camera, the mice on the stairs came out
-    of the walls and ran in the air).
+    each by `_ActiveCombatPath`. Each rebuilt mouse has a route over level119's real floors and
+    steps, found on a 0.1 m grid of them: the ones on the stairs come from the parking deck through
+    the door, over the landing and up the flight behind the heroes, round the foot of the handrail,
+    as on the cabinet (video 2 39:41-40:14). A route keeps the mouse's whole body (1.6 m long, not only its
+    middle) clear of walls and rails, also when it turns to bite; it is tilted to the floor under it,
+    keeps away from the other mice and at least 2.2 m from the camera, and never overtakes it. It bites or claws (`A_AtkBite L/R`,
+    `A_AtkClaw L/R`) from 3.3-6.5 m, in view, 1-3.25 s after its start. (Straight runs along the
+    camera's look to 2.6 m started inside the stairwell, crossed the handrail and hung in the air
+    beside the upper flight.)
     The helicopter's path (sharedassets107:2, started at 49 s on the roof) flies it in from 90 m to hover ahead of the camera for Cut08's boarding. Its event at 0.1 s starts the rotor loop (107:57), which nothing else played there: the blades stood still. It runs 1.67 times as fast as Cut10's, the cabinet's quarter turn in 0.2 s.
   - *Stage 5's opening monster* (Cut01's shots 1-6 and 1-7, cabinet video 2 36:40-36:51): the
     boss's two clips (sharedassets101:80, 107) are lost. The camera of 1-6 (55) looks ahead from
@@ -9744,7 +9746,22 @@ is not on the image. The playable copy is rebuilt from what is readable:
     lost texture was a plain grey-brown; it is now the readable Wreckage gravel tinted to the
     cabinet's brown. An `uv:` region's `tex:` takes a `/*RRGGBB` tint (80 = unchanged). `--objects
     <game> <tools> <file> <ids>` rebuilds chosen texture and `slab:` rows of one file.
-    *Stage 5's opening cutscenes* (Cut01, Cut03): eight of Cut01's nine camera shots (sharedassets101:49-57, the drive into the city: the street from above, the three heroes in the car, debris, the street after the QTE) and six of Cut03's seven (sharedassets103:53-58) were lost, so the stage opened on the QTE alone and Cut03 cut straight to the garage. Cut01's are described below (*Stage 5's drive into the city*). Cut03 (video2 37:46-38:01) lost every clip of what moves in it too, and its triggers (`Cut03-0-1` .. `Cut03-4`, each on a camera shot's start) say which clip each plays: the car (`Camarocut3`: 72, 63, 79, 85, 90), the 300X boss (84, 78, 61, 89), the helicopter (71, 82), the doctor and the heroes. The car drives down the street at the readable `cam5_03-0-1`'s 25 m/s (that camera rides ahead of it looking back), slows to 8 and passes the parking tower on its left (x -62, the clearest line of the street's rubble; its body bone `bady` moved). The six shots follow the video: beside the helicopter (the doctor's close-up inside it has no readable pose), from a rooftop as it crosses toward the tower, low behind the car, the boss's head over the street in the stones it throws up, the car with the boss looming behind, and from inside the garage, the car breaking its barrier. The boss is Cut04's 150X idle twice the size placed beside the street (`copy:...*2@x,y,z,yaw` turns and moves a copied clip's `@Root`), placed and turned for each shot. The helicopter's clips are Cut10's rotor loop without its body bone plus a flight on Bone001 (`copy:...+<path keys>` adds a path clip's curves to a copy, looping the copy's own over its length). The heroes have no readable seated pose: their clips move them out of sight rather than leave them standing in their bind pose.
+    *Stage 5's opening cutscenes* (Cut01, Cut03): eight of Cut01's nine camera shots (sharedassets101:49-57, the drive into the city: the street from above, the three heroes in the car, debris, the street after the QTE) and six of Cut03's seven (sharedassets103:53-58) were lost, so the stage opened on the QTE alone and Cut03 cut straight to the garage. Cut01's are described below (*Stage 5's drive into the city*). Cut03 (video2 37:46-38:01) lost every clip of what moves in it too, and its triggers (`Cut03-0-1` .. `Cut03-4`, each on a camera shot's start) say which clip each plays: the car (`Camarocut3`: 72, 63, 79, 85, 90), the 300X boss (84, 78, 61, 89), the helicopter (71, 82), the doctor and the heroes. The car drives down the street at the readable `cam5_03-0-1`'s 25 m/s (that camera rides ahead of it looking back), slows to 8 and passes the parking tower on its left (x -62, the clearest line of the street's rubble; its body bone `bady` moved). The six shots follow the video: beside the helicopter (the doctor's close-up inside it has no readable pose), from a rooftop as it crosses toward the tower, low behind the car, the boss's head over the street in the stones it throws up, the car with the boss looming behind, and from inside the garage, the car breaking its barrier. The boss is Cut04's 150X idle twice the size placed beside the street (`copy:...*2@x,y,z,yaw` turns and moves a copied clip's `@Root`), placed and turned for each shot (but for shot 3-4, Cut18's clips, below). The helicopter's clips are Cut10's rotor loop without its body bone plus a flight on Bone001 (`copy:...+<path keys>` adds a path clip's curves to a copy, looping the copy's own over its length). The heroes' lost clips are rebuilt on the pose the scene itself keeps (Jack and Betty kneeling on the rear seat, aiming back, Bruce at the wheel).
+  - *The three heroes in the car* (Cut03, `lost-clips.tsv` sharedassets103 rows, cabinet video 2
+    37:46-38:05): each hero's root follows the car's body bone in every shot (places in it from
+    Cut01's readable clips), and `on:<bone>|` keys pose Jack and Betty where the video shows them
+    close. Shot 0-1 (62, 65, 67, 72), under its readable camera (sharedassets115:10): Jack lowers his
+    gun and holds his hand to his ear, Betty turns from the rats to the camera. Shot 3-4 (56) is 5 s
+    long and one camera, low in the street: the boss (78) roars between two houses (Cut18's roar,
+    sharedassets118:43, at its own size), then lowers its level head (118:83) over the street while
+    the car (79) comes in at the right and turns away in front of it. Its head and neck stay out of
+    the level's houses (the earlier placing had them inside the one with the red fire escapes); what
+    is left of its body in them is hidden behind the right-hand one. Shot 3-5 (57) is the side view that was
+    missing, 1.3 s from the car's right drawing back, its camera fitted on the video's frames: Betty
+    and Jack duck, then sit up. Their guns are out of sight there and in the garage's entry. The car's
+    mesh (103:28) has a floor, inner sides and a rear bench (`bench=`): the road showed through it.
+    Three heaps of broken ground on that street (level119, `g424cr_01`, a stand-in shape that rose
+    2 m over the road) are not drawn (`patches.tsv`): the car and its camera drove through them.
   - *Stage 5's drive into the city* (Cut01, `lost-clips.tsv` sharedassets101 rows, cabinet video 2
     36:15-36:53): the partial decode of sharedassets101 keeps parts of the lost camera clips. Shot
     1-1 (49) is the original's: its rotation, its positions to 2.1 s (the steady 14.6 m/s carried on)

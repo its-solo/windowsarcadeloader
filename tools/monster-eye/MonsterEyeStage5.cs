@@ -444,6 +444,7 @@ public static partial class MonsterEyeRebuild
     /// car, the others one degenerate triangle: the renderer's other materials draw nothing).
     /// `cockpit=<u>,<v>,<u>,<v>` adds the lost interior (`Cockpit`), with the paint's black spot and,
     /// for the seats, its dark grey one.
+    /// `bench=<z>` adds to it a floor, inner sides and a rear bench that high.
     /// `part=body` leaves the four wheels out, `part=wheels` keeps only them, each on its own bone
     /// (front left, front right, rear left, rear right: the lost `tire` mesh's), turning round its
     /// own middle: the `wheels:` part of a path clip places the bones there and rolls them.
@@ -467,7 +468,7 @@ public static partial class MonsterEyeRebuild
         double y0 = used.Min(i => src.Pos[i][1]), y1 = used.Max(i => src.Pos[i][1]), z0 = used.Min(i => src.Pos[i][2]);
         double s = (fit[1] - fit[0]) / (x1 - x0);
         Func<float[], float[]> place = p => new[] { (float)((p[0] - (x0 + x1) / 2) * s + (fit[0] + fit[1]) / 2), (float)((p[1] - (y0 + y1) / 2) * s), (float)((p[2] - z0) * s + fit[2]) };
-        if (opt.ContainsKey("cockpit")) Cockpit(src, tris, Floats(opt["cockpit"]));
+        if (opt.ContainsKey("cockpit")) Cockpit(src, tris, Floats(opt["cockpit"]), opt.ContainsKey("bench") ? F(opt["bench"]) : 0);
         var pos = src.Pos.Select(place).ToList();
         string part = opt.ContainsKey("part") ? opt["part"] : "";
         var bind0 = new[] { bind[0], 0, 0, bind[1], 0, bind[0], 0, bind[2], 0, 0, bind[0], bind[3], 0, 0, 0, 1 };
@@ -499,7 +500,9 @@ public static partial class MonsterEyeRebuild
     /// after the cabinet video: the front and rear seats' backs, the dashboard, the windscreen's frame
     /// (black inside, painted outside) and the wipers. They join `body`, the car's triangles: the
     /// interior's own texture is lost, `uv` is a black spot of the paint's, then a dark grey one.
-    static void Cockpit(PlainMesh m, List<int> body, float[] uv)
+    /// `bench` (0: none) is the rear bench's height, with the floor and the inner sides: a car seen from
+    /// above into its open cabin, where the road showed through it.
+    static void Cockpit(PlainMesh m, List<int> body, float[] uv, float bench)
     {
         // the source's winding, and its paint (the bonnet's middle)
         int same = 0;
@@ -544,6 +547,14 @@ public static partial class MonsterEyeRebuild
                 var rings = new[] { ring(-.075f, .82f), ring(-.045f, 1f), ring(.045f, 1f), ring(.075f, .82f) };
                 for (int i = 0; i < 3; i++) solid(seat, rings[i], rings[i + 1]);
             }
+        if (bench > 0)
+        {
+            Action<float, float, float, float, float, float> box = (x0, x1, y0, y1, z0, z1) =>
+                solid(uv, new[] { v3(x0, y0, z0), v3(x0, y1, z0), v3(x0, y1, z1), v3(x0, y0, z1) }, new[] { v3(x1, y0, z0), v3(x1, y1, z0), v3(x1, y1, z1), v3(x1, y0, z1) });
+            box(-.30f, 1.50f, -.76f, .76f, .27f, .30f);
+            box(.72f, 1.50f, -.74f, .74f, .30f, bench);
+            foreach (float y in new[] { .745f, -.745f }) box(-.30f, 1.50f, y - .012f, y + .012f, .30f, .89f);
+        }
         // the dashboard, from the windscreen's foot to the front seats' knees
         solid(uv, new[] { v3(-.56f, .70f, .90f), v3(-.45f, .70f, .94f), v3(-.28f, .70f, .86f), v3(-.28f, .70f, .55f), v3(-.56f, .70f, .55f) },
             new[] { v3(-.56f, -.70f, .90f), v3(-.45f, -.70f, .94f), v3(-.28f, -.70f, .86f), v3(-.28f, -.70f, .55f), v3(-.56f, -.70f, .55f) });

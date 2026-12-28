@@ -133,3 +133,6 @@ resources.assets	2635	36	00001f43	00007043	PRESS (S) TO START / TO CONTINUE on o
 resources.assets	3043	36	00002143	00008c43	PRESS (S) TO START / TO CONTINUE on one line: its widget as wide as the text (MonsterEyeHud.cs)
 resources.assets	2635	28	00002841	0000f040	the same: player 2's as high as player 1's
 resources.assets	3043	28	00002841	0000f040	the same: player 2's as high as player 1's
+level119	3654	8	010001ff0000803f	000001ff0000803f	Stage 5 Cut03's street: a heap of broken ground (g424cr_01: its shape is lost, the stand-in rises 2 m over the road) the heroes' car and its camera drove through; the road is clear there on the cabinet: not drawn
+level119	3266	8	010001ff0000803f	000001ff0000803f	the same
+level119	3923	8	010001ff0000803f	000001ff0000803f	the same
