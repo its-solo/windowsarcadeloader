@@ -53,8 +53,32 @@ Gaelco...) start from the same launcher, GUI and images, without Wine.
   is downloaded into `wine-runners/` when missing, at the first prefix setup or game start; the
   system's Wine is not used. `runner_install: false` in `launcher.yaml` turns this off. Run the
   loader as your own user, not with `sudo`.
-* Linux full package: `open-arcade-loader-linux-full.tar.zst` in the releases, GE-Proton and the
-  Wine prefixes included, no download at the first start.
+* Releases: which file?
+
+  | File | For |
+  |---|---|
+  | `open-arcade-loader-linux-full.tar.zst` | a Linux desktop (Ubuntu, Fedora, Arch...): GE-Proton, the Wine prefixes and the Linux loader games' libraries included, no download at the first start. See [Linux desktop prerequisites](#linux-desktop-prerequisites) |
+  | `open-arcade-loader.tar.gz` | Batocera: the loader only, with Batocera's `launcher.yaml` |
+  | `open-arcade-loader-win64-full.zip` | Windows 10/11, the DirectX / Visual C++ runtimes included |
+  | `open-arcade-loader-win64.zip` | Windows 10/11, the runtimes downloaded at the first start |
+* Your own settings for every game: `launcher.local.yaml`, next to `launcher.yaml` (the same keys,
+  over them). An update replaces `launcher.yaml`, never this one.
+
+### Linux desktop prerequisites
+
+The Windows games need a Vulkan driver. Most [Linux loader games](#linux-loader-games) are 32-bit
+programs, and also need your system's 32-bit C library, GL driver and ALSA plugin (sound): these go
+with its drivers and sound server, so the package cannot bring them. The game's log names the ones
+missing.
+
+| System | Packages |
+|---|---|
+| Debian, Ubuntu | `sudo dpkg --add-architecture i386 && sudo apt update`, then `libc6:i386 libgl1:i386 libgl1-mesa-dri:i386 mesa-vulkan-drivers:i386 pipewire-alsa:i386 libpipewire-0.3-modules:i386` (NVIDIA: `libnvidia-gl-<version>:i386`) |
+| Fedora | `glibc.i686 mesa-libGL.i686 mesa-dri-drivers.i686 mesa-vulkan-drivers.i686 alsa-lib.i686 pipewire-alsa.i686` |
+| Arch | the multilib repository, then `lib32-glibc lib32-mesa lib32-alsa-lib lib32-pipewire` (NVIDIA: `lib32-nvidia-utils`) |
+
+With PulseAudio in place of PipeWire, its 32-bit ALSA plugin: `libasound2-plugins:i386`,
+`alsa-plugins-pulseaudio.i686` or `lib32-alsa-plugins`.
 
 ## Usage
 

@@ -14,7 +14,8 @@
 #   download at the first start, for offline PCs
 # - open-arcade-loader-linux-full.tar.zst: Linux desktops: the loader, GE-Proton and the three Wine
 #   prefixes with their verbs installed (tools/linux/package-prefixes.sh), no download at the
-#   first start; SDL3 in lib/. Built when the runner or the verbs change, cached
+#   first start; SDL3 in lib/, the Linux loader games' libraries in runtimes/. Built when the
+#   runner or the verbs change, cached
 # The Linux loader is the latest release of github.com/openarcadeloader/linuxloader (its
 # linuxloader-linux.tar.gz and linuxloader-win32.zip; linuxloader/VERSION: its tag).
 # - a pushed tag: published as the GitHub release of that tag (<version> = the tag)
@@ -253,6 +254,8 @@ jobs:
 
       - name: Full Linux package
         if: env.PACKAGE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir staging-full
           cp -r staging-linux/openarcadeloader staging-full/
@@ -260,6 +263,13 @@ jobs:
           rm "$full/arcade-loader-gui"
           cp tools/linux/launcher.yaml tools/linux/README.txt "$full/"
           mv linux-full-cache/wine-runners linux-full-cache/wine-prefix "$full/"
+          # the Linux loader games' system libraries (collected from Batocera, which the runner
+          # has not: a release's file, checked)
+          read -r tag file sum < <(grep -v '^#' tools/linux/runtimes.release)
+          gh release download "$tag" -R openarcadeloader/openarcadeloader -p "$file"
+          echo "$sum  $file" | sha256sum -c -
+          tar xf "$file" -C "$full"
+          tools/linux-runtimes.sh --check "$PWD/$full"
           # SDL3 (not in every distribution): the one built from source, next to the launcher
           sdl=$(find target/release/build -name libSDL3.so.0 -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2)
           mkdir "$full/lib"

@@ -1,0 +1,4 @@
+# The full Linux package's runtimes/ (tools/linux/pack-runtimes.sh made it): the release holding the
+# file, its name, its SHA-256. Attached to a release that exists: a tag of its own would start the
+# release workflow.
+v0.42 open-arcade-loader-linux-runtimes.tar.zst 2b94cc1d506216e8f0db0ff51c1e39810341ca650245d9f77dbbdc0cac99b7b0
