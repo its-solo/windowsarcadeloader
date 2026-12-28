@@ -83,8 +83,9 @@ With PulseAudio in place of PipeWire, its 32-bit ALSA plugin: `libasound2-plugin
 ## Usage
 
 * Frontend: `dist/arcade-loader` without a game opens the GUI: every game, its controls mapped
-  per device (keyboard, gamepad, wheel) into `userprofiles/`, its dump folder, launch. Esc (any
-  keyboard) or Back+Start stops the game. The "Input devices" menu has
+  per device (keyboard, gamepad, wheel) into `userprofiles/`, its dump folder, launch. The
+  star before a game's name makes it a favourite; "Installed only" and "Favourites only"
+  shorten the list. Esc (any keyboard) or Back+Start stops the game. The "Input devices" menu has
   [Wheel calibration](#wheel-calibration), [Virtual gamepads](#virtual-gamepads), "Button
   layout" and "Players" ([Players and devices](#players-and-devices)). In the "Cards" menu,
   "NESiCA card" sets the player's card of every NESiCA game (`userprofiles/nesica-card.yaml`):

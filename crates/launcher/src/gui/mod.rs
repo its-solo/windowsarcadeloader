@@ -13,7 +13,7 @@ mod virtual_pads;
 #[cfg(windows)]
 mod runtimes;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -207,6 +207,10 @@ struct App {
     /// Only the games whose dump folder is set and holds their `.windowsloader` file, saved in
     /// [`SETTINGS`].
     installed_only: bool,
+    /// Only the starred games, saved in [`SETTINGS`].
+    favourites_only: bool,
+    /// The starred games' ids, saved in [`SETTINGS`].
+    favourites: BTreeSet<String>,
     /// Launch with debug logs (`--debug`), this session only.
     debug_logs: bool,
     /// Every game launched without its bezel artwork (`--no-bezel`), saved in [`SETTINGS`].
@@ -318,7 +322,7 @@ impl App {
         };
         drop(profiles);
         games.sort_by_key(|g| g.name.to_lowercase());
-        let Settings { no_bezel, installed_only } = read_settings(&root);
+        let Settings { no_bezel, installed_only, favourites_only, favourites } = read_settings(&root);
         let gamedirs = read_gamedirs(&root).unwrap_or_else(|e| {
             status = format!("{e:#}");
             BTreeMap::new()
@@ -358,6 +362,8 @@ impl App {
             games,
             filter: String::new(),
             installed_only,
+            favourites_only,
+            favourites,
             debug_logs: false,
             no_bezel,
             selected: None,
@@ -1238,11 +1244,24 @@ impl App {
 
     /// The global settings, saved when one is changed.
     fn save_settings(&mut self) {
-        let settings = Settings { no_bezel: self.no_bezel, installed_only: self.installed_only };
+        let settings = Settings {
+            no_bezel: self.no_bezel,
+            installed_only: self.installed_only,
+            favourites_only: self.favourites_only,
+            favourites: self.favourites.clone(),
+        };
         self.status = match write_settings(&self.root, &settings) {
             Ok(()) => format!("saved {}", self.root.join(USER_PROFILES).join(SETTINGS).display()),
             Err(e) => format!("{e:#}"),
         };
+    }
+
+    /// Stars the game, or removes its star.
+    fn toggle_favourite(&mut self, id: &str) {
+        if !self.favourites.remove(id) {
+            self.favourites.insert(id.to_string());
+        }
+        self.save_settings();
     }
 
     // ---- UI ----
@@ -1261,9 +1280,17 @@ impl App {
             let count = installed.iter().filter(|i| **i).count();
             ui.weak(format!("{count} / {} installed", self.games.len()));
         });
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut self.favourites_only, "Favourites only").changed() {
+                self.save_settings();
+            }
+            let count = self.games.iter().filter(|g| self.favourites.contains(&g.id)).count();
+            ui.weak(format!("{count} ★"));
+        });
         ui.separator();
         let filter = self.filter.to_lowercase();
         let mut clicked = None;
+        let mut starred = None;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for (i, g) in self.games.iter().enumerate() {
                 if !filter.is_empty() && !g.name.to_lowercase().contains(&filter) && !g.id.contains(&filter) {
@@ -1273,13 +1300,25 @@ impl App {
                 if self.installed_only && !ready {
                     continue;
                 }
-                let text = egui::RichText::new(format!("{} {}", if ready { "▶" } else { "  " }, g.name));
-                let r = ui.selectable_label(self.selected == Some(i), text).on_hover_text(format!("{} ({})", g.id, g.system));
-                if r.clicked() {
-                    clicked = Some(i);
+                let favourite = self.favourites.contains(&g.id);
+                if self.favourites_only && !favourite {
+                    continue;
                 }
+                let text = egui::RichText::new(format!("{} {}", if ready { "▶" } else { "  " }, g.name));
+                ui.horizontal(|ui| {
+                    if star_button(ui, favourite, 14.0).clicked() {
+                        starred = Some(g.id.clone());
+                    }
+                    let r = ui.selectable_label(self.selected == Some(i), text).on_hover_text(format!("{} ({})", g.id, g.system));
+                    if r.clicked() {
+                        clicked = Some(i);
+                    }
+                });
             }
         });
+        if let Some(id) = starred {
+            self.toggle_favourite(&id);
+        }
         if let Some(i) = clicked {
             self.select(i);
         }
@@ -1291,6 +1330,9 @@ impl App {
             (g.name.clone(), g.id.clone(), g.system.clone())
         };
         ui.horizontal(|ui| {
+            if star_button(ui, self.favourites.contains(&id), 20.0).clicked() {
+                self.toggle_favourite(&id);
+            }
             ui.heading(&name);
             ui.label(egui::RichText::new(format!("{system} · {id}")).weak());
         });
@@ -2756,6 +2798,14 @@ impl eframe::App for App {
     }
 }
 
+/// A game's favourite star: filled when it is one.
+fn star_button(ui: &mut egui::Ui, favourite: bool, size: f32) -> egui::Response {
+    let star = egui::RichText::new(if favourite { "★" } else { "☆" }).size(size);
+    let star = if favourite { star.color(ui.visuals().warn_fg_color) } else { star.weak() };
+    ui.add(egui::Button::new(star).frame(false))
+        .on_hover_text(if favourite { "remove from the favourites" } else { "add to the favourites" })
+}
+
 /// The GUI's global settings ([`SETTINGS`]).
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Settings {
@@ -2763,6 +2813,11 @@ struct Settings {
     no_bezel: bool,
     #[serde(default)]
     installed_only: bool,
+    #[serde(default)]
+    favourites_only: bool,
+    /// `<system>/<game>` ids.
+    #[serde(default)]
+    favourites: BTreeSet<String>,
 }
 
 fn read_settings(root: &Path) -> Settings {
