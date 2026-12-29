@@ -15,6 +15,9 @@ dll_overrides:
   # Unity tries xinput1_4.dll first: disabled, it loads the payload (xinput1_3.dll) at start
   xinput1_4: ""
   xinput1_3: "n,b"
+  # Wine's winhttp: the Unity Doorstop of the dumps with the old BepInEx plugin not loaded
+  # (hidden on Windows)
+  winhttp: "b"
 
 env:
   # the network outputs' game name (DemulShooter's / U-Shoot's, their MAMEHooker .ini)
