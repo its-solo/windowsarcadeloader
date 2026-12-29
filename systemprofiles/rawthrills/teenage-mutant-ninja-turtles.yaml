@@ -8,6 +8,11 @@ name: Teenage Mutant Ninja Turtles
 # hidden from Unity. Cabinet volume: player 1's b7 / b8 (keyboard C / V).
 payload_loader: true
 
+dll_overrides:
+  # dumps with a mod loader (winhttp.dll, BepInEx: a controls plugin that answers the RIO 2
+  # board in place of the payload, no inputs): Wine's own, the game unmodified
+  winhttp: "b"
+
 env:
   WAL_RAWTHRILLS_GAME: tmnt
   # the Hideout (last level) selectable from the start, not only after NYC, Sewer and TCRI
