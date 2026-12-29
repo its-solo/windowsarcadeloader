@@ -16,6 +16,8 @@ linuxloader:
       KEEP_ASPECT_RATIO: 1
     CrossHairs:
       ENABLE_CROSSHAIRS: "{WAL_CROSSHAIR}"
+      # the game's own crosshair during play too, not on its menus only
+      GSEVO_CROSSHAIR_ALWAYS_ON: "{WAL_CROSSHAIR}"
 
 input:
   # each player's gun (or mouse) aims, its trigger shoots
