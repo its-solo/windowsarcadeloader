@@ -188,6 +188,33 @@ A game with its own raw joystick mapping of the device (`input.devices` in its u
 former "Other joystick" tab) keeps using it: "Remove" in the game's Gamepad tab to use the
 virtual gamepad.
 
+### CRT and other shaders
+
+For a CRT look, set **Shader** in the game's **Common** options; no shader file is needed:
+
+* `crt`: a CRT tube (scanlines, glow, aperture grille);
+* `crt-curved`: the same on a curved tube (light guns aim slightly off near its edges);
+* `scanlines`: only dark lines between the game's lines.
+
+**CRT lines** is their number of scanlines (`auto`: the game's own; a high resolution game shown
+as fewer, else they are too fine to see). **Scaling** comes before the shader and works with or
+without it: `fsr` (AMD FSR 1, for 3D games drawn at a low resolution) or `sharp` (crisp pixels, for
+2D games).
+
+These can also be set for every game in `launcher.local.yaml`, or per game in `userprofiles/`:
+
+```yaml
+env:
+  WAL_SHADER: "crt"        # crt, crt-curved, scanlines; "0": off
+  WAL_CRT_LINES: "auto"
+```
+
+**Custom shader file** is optional, for a shader of your own: an HLSL file added after the ones above (how
+to write one: the top of `crates/payload-common/src/shader.rs`). Leave it empty otherwise.
+
+Shaders work in the Windows games that use Direct3D 8, 9 or 11, not in OpenGL games or the Linux
+loader's.
+
 ### Bezel folder
 
 `bezels_dir` in `launcher.yaml` names a folder of your own bezels, absolute or relative to the

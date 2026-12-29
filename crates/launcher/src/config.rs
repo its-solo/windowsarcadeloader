@@ -765,8 +765,8 @@ impl Profile {
                 kind: OptionKind::Text,
                 ..option(
                     "WAL_SHADER_FILE",
-                    "Shader file",
-                    "An HLSL pass of your own after the shaders above (its path): it defines float4 effect(float2 \
+                    "Custom shader file (optional)",
+                    "Not needed for the CRT shaders above. An HLSL pass of your own after them (its path): it defines float4 effect(float2 \
                      uv) and reads the picture with Source(uv) (see payload-common's shader.rs). Empty: none.",
                 )
             });
