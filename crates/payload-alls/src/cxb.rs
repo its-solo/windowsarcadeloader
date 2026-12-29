@@ -30,7 +30,7 @@ use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryA};
 use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, IsWindowVisible, PostMessageW};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, IsWindowVisible};
 
 pub(crate) fn init() {
     patch_exports(
@@ -445,7 +445,6 @@ extern "C" fn io_get_amp_volume(amp: u32) -> i32 {
 
 // The touch screen
 
-const WM_TOUCH: u32 = 0x0240;
 const TOUCHEVENTF_MOVE: u32 = 0x1;
 const TOUCHEVENTF_DOWN: u32 = 0x2;
 const TOUCHEVENTF_UP: u32 = 0x4;
@@ -469,6 +468,8 @@ static GET_SYSTEM_METRICS: AtomicUsize = AtomicUsize::new(0);
 
 unsafe extern "system" fn register_touch_window(hwnd: HWND, _flags: u32) -> i32 {
     log!("alls: cxb: touch window {hwnd:?}");
+    // Windows drops a posted WM_TOUCH: the window subclassed, the touches a private message
+    wal_payload_common::wm_touch_screen::subclass_touch_window(hwnd);
     TOUCH_WINDOW.store(hwnd as usize, Ordering::Relaxed);
     1
 }
@@ -500,6 +501,8 @@ unsafe extern "system" fn get_touch_input_info(input: *mut c_void, count: u32, i
     }
     let events = TOUCH_EVENTS.lock().unwrap();
     let Some(fingers) = events.get(h % TOUCH_SLOTS) else { return 0 };
+    static READ: std::sync::Once = std::sync::Once::new();
+    READ.call_once(|| log!("alls: cxb: the game read its first touch: {fingers:?}"));
     let time = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount() } as i32;
     for (i, &(id, flags, x, y)) in fingers.iter().take(count as usize).enumerate() {
         unsafe {
@@ -606,6 +609,6 @@ fn touch_thread() {
         let seq = TOUCH_SEQ.fetch_add(1, Ordering::Relaxed) % TOUCH_SLOTS;
         let n = events.len();
         TOUCH_EVENTS.lock().unwrap()[seq] = events;
-        unsafe { PostMessageW(hwnd, WM_TOUCH, n, (TOUCH_MARK | seq) as isize) };
+        wal_payload_common::wm_touch_screen::post_wm_touch(hwnd, n, TOUCH_MARK | seq);
     }
 }

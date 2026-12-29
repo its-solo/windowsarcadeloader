@@ -145,22 +145,26 @@ fn wal_touch_message() -> u32 {
 }
 
 unsafe extern "system" fn touch_proc(hwnd: HWND, msg: u32, wparam: usize, lparam: isize) -> isize {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{CallWindowProcW, DefWindowProcW, WNDPROC};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CallWindowProcA, CallWindowProcW, DefWindowProcW, IsWindowUnicode, WNDPROC};
     let orig = TOUCH_PROCS.lock().ok().and_then(|p| p.iter().find(|(h, _)| *h == hwnd as usize).map(|&(_, p)| p));
     let Some(orig) = orig else { return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) } };
     let orig: WNDPROC = unsafe { std::mem::transmute(orig) };
     let msg = if msg == wal_touch_message() { WM_TOUCH } else { msg };
-    unsafe { CallWindowProcW(orig, hwnd, msg, wparam, lparam) }
+    if unsafe { IsWindowUnicode(hwnd) } == 0 { unsafe { CallWindowProcA(orig, hwnd, msg, wparam, lparam) } } else { unsafe { CallWindowProcW(orig, hwnd, msg, wparam, lparam) } }
 }
 
 /// `hwnd` subclassed once (the touches posted to it are its `WM_TOUCH`), and made the touches'
 /// window if it is the first, or the payload sized it and not the current one.
-fn subclass_touch_window(hwnd: HWND) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GWLP_WNDPROC, GetWindowLongPtrW, SetWindowLongPtrW};
+///
+/// An ANSI window (Synchronica's) keeps an ANSI procedure: with a Unicode one, Windows
+/// translates the message on its way to the game's procedure and drops a `WM_TOUCH`.
+pub fn subclass_touch_window(hwnd: HWND) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GWLP_WNDPROC, GetWindowLongPtrA, GetWindowLongPtrW, IsWindowUnicode, SetWindowLongPtrA, SetWindowLongPtrW};
     if hwnd.is_null() {
         return;
     }
     let _ = wal_touch_message();
+    let ansi = unsafe { IsWindowUnicode(hwnd) } == 0;
     // the window's procedure recorded before it is replaced, the lock not held while it is: a
     // message sent meanwhile runs [`touch_proc`], which takes the lock (a second window's
     // subclass froze the game's window thread)
@@ -169,13 +173,18 @@ fn subclass_touch_window(hwnd: HWND) {
         if procs.iter().any(|(h, _)| *h == hwnd as usize) {
             return;
         }
-        let old = unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) } as usize;
+        let old = if ansi { unsafe { GetWindowLongPtrA(hwnd, GWLP_WNDPROC) } } else { unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) } } as usize;
         if old == 0 {
             return;
         }
         procs.push((hwnd as usize, old));
     }
-    unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, touch_proc as *const () as usize as _) };
+    let proc = touch_proc as *const () as usize;
+    if ansi {
+        unsafe { SetWindowLongPtrA(hwnd, GWLP_WNDPROC, proc as _) };
+    } else {
+        unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, proc as _) };
+    }
 }
 
 /// The game's own choice of its touch window among those it registered ([`set_touch_window`]).
@@ -211,6 +220,13 @@ fn touch_hwnd() -> HWND {
         log!("{}: touches to window {:#x}", CONFIG.get().map_or("wmtouch", |c| c.name), h);
     }
     h as HWND
+}
+
+/// Posts a `WM_TOUCH` of `count` touches to `hwnd`, `handle` their `HTOUCHINPUT` (a game with
+/// touch functions of its own: crossbeats REV.).
+pub fn post_wm_touch(hwnd: HWND, count: usize, handle: usize) {
+    subclass_touch_window(hwnd);
+    unsafe { PostMessageW(hwnd, touch_message_for(hwnd), count, handle as isize) };
 }
 
 /// The message a touch is posted as to `hwnd`: the private one to the subclassed window.
@@ -268,17 +284,27 @@ pub unsafe extern "system" fn get_touch_input_info(input: P, count: u32, inputs:
     1
 }
 
+/// The touches' client points are pixels of the size the game asked for ([`set_requested_units`]).
+static REQUESTED_UNITS: AtomicBool = AtomicBool::new(false);
+
+/// The game takes its touches' client points as pixels of the window it asked for, whatever
+/// size the payload gave it (Mario Party's satellite draws at 1280x720 in a 960x540 window in
+/// the split screen). The others scale them by their window's real size (Synchronica).
+pub fn set_requested_units() {
+    REQUESTED_UNITS.store(true, Ordering::Relaxed);
+}
+
 /// The game window's client size in the units the game takes: the fake desktop's (the window
 /// it made, `WAL_DESKTOP_SIZE`; its touches' client points, `ScreenToClient`, are taken in
-/// them), else the size the game asked for when the payload gave its window another (the split
-/// screen's: Mario Party's satellite draws at 1280x720 in a 960x540 window and takes its
-/// touches' client points as its own pixels: the size its first window asked for), else the
-/// window's.
+/// them), else the size the game asked for with [`set_requested_units`] (the size its first
+/// window asked for), else the window's.
 fn client_size(hwnd: HWND) -> (i32, i32) {
     if let Some(size) = desktop::client_size().or_else(desktop::size) {
         return size;
     }
-    if let Some((w, h)) = crate::window::requested(hwnd).or_else(crate::window::asked_first) {
+    if REQUESTED_UNITS.load(Ordering::Relaxed)
+        && let Some((w, h)) = crate::window::requested(hwnd).or_else(crate::window::asked_first)
+    {
         return (w as i32, h as i32);
     }
     let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
@@ -527,6 +553,35 @@ mod subclass_tests {
         assert!(private >= 0xC000);
         unsafe { SendMessageW(hwnd, private, 3, (TOUCH_MARK | 1) as isize) };
         assert_eq!(GOT.load(Ordering::Relaxed), 3);
+        unsafe { DestroyWindow(hwnd) };
+    }
+
+    static GOT_ANSI: AtomicUsize = AtomicUsize::new(0);
+
+    unsafe extern "system" fn ansi_proc(hwnd: HWND, msg: u32, wparam: usize, lparam: isize) -> isize {
+        if msg == WM_TOUCH {
+            GOT_ANSI.store(wparam, Ordering::Relaxed);
+            return 0;
+        }
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DefWindowProcA(hwnd, msg, wparam, lparam) }
+    }
+
+    /// Synchronica's window: ANSI, its messages posted and dispatched.
+    #[test]
+    fn posted_touch_reaches_an_ansi_window() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExA, DispatchMessageA, IsWindowUnicode, MSG, PeekMessageA, RegisterClassA, WNDCLASSA};
+        let class = c"WalTouchTestA".as_ptr() as *const u8;
+        let wc = WNDCLASSA { lpfnWndProc: Some(ansi_proc), lpszClassName: class, ..unsafe { std::mem::zeroed() } };
+        unsafe { RegisterClassA(&wc) };
+        let hwnd = unsafe { CreateWindowExA(0, class, class, 0, 0, 0, 10, 10, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null()) };
+        assert!(!hwnd.is_null());
+        post_wm_touch(hwnd, 2, TOUCH_MARK | 1);
+        assert_eq!(unsafe { IsWindowUnicode(hwnd) }, 0);
+        let mut msg: MSG = unsafe { std::mem::zeroed() };
+        while unsafe { PeekMessageA(&mut msg, hwnd, 0, 0, 1) } != 0 {
+            unsafe { DispatchMessageA(&msg) };
+        }
+        assert_eq!(GOT_ANSI.load(Ordering::Relaxed), 2);
         unsafe { DestroyWindow(hwnd) };
     }
 }

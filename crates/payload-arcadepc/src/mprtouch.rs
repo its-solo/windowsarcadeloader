@@ -61,6 +61,7 @@ pub(crate) fn init() {
         log!("mprtouch: the right seat's touches to the sub display");
     }
     touch::set_button(button::B8);
+    touch::set_requested_units();
     touch::start("mprtouch", "WAL_MPR_TOUCH");
     // the pointers over the main screen's picture: the right seat's not drawn with both screens
     if wal_payload_common::crosshair::init_d3d11(|x, y| Some((x, y)), if multi { 1 } else { SEATS }) {
