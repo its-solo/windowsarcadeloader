@@ -528,3 +528,6 @@ input:
     gain_spring: 100
     gain_damper: 100
     gain_vibration: 100
+    # Gamepads: a constant force held (a wheel centered by the game: a rumble in every turn)
+    # fades out of the rumble in about this time in ms, bumps and crashes stay. 0: off.
+    pad_fade_ms: 0

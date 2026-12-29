@@ -357,7 +357,9 @@ those profiles add `tricks: [d3dcompiler_47]`.
     period for the vibration), each uploaded once then updated in place, its autocenter off (the
     game centers it), FF_GAIN set (else the levels scaled). Gamepads rumble through SDL (strong
     motor: vibration, weak motor: the constant force, 1.5 s, refreshed by the game). Not SDL's
-    haptic API for wheels.
+    haptic API for wheels. `ffb.pad_fade_ms` (0: off; Cruis'n Blast 200): on gamepads a held
+    constant force fades out, only its sudden changes rumble (the game's centering is 69-94 %
+    during a whole turn at half stick, and stays at 2-6 % in the menus).
 
 ### 5.3 Wine (`wine.rs`)
 

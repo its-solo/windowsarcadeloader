@@ -284,6 +284,10 @@ pub struct FfbConfig {
     pub gain_damper: u32,
     #[serde(default = "percent_100")]
     pub gain_vibration: u32,
+    /// Gamepads: a held constant force fades out of the rumble in about this time (ms), its
+    /// sudden changes stay; 0: the rumble as hard as the force, as long as it is held.
+    #[serde(default)]
+    pub pad_fade_ms: u32,
 }
 
 fn percent_100() -> u32 {

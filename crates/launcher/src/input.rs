@@ -57,6 +57,62 @@ struct Rumble {
     vibration: i32,
 }
 
+/// `ffb.pad_fade_ms`: a gamepad's rumble from the changes of the constant force only. What the
+/// force held lately (`held`, a low-pass filter) is taken off it: a bump is felt whole, the
+/// centering of a turn fades out.
+struct Fade {
+    force: f32,
+    held: f32,
+    at: Instant,
+    /// The level played last, and when (a pad takes only so many reports a second).
+    played: i32,
+    played_at: Option<Instant>,
+}
+
+impl Fade {
+    /// Weaker rests (a centering force's ripple) are not played.
+    const FLOOR: f32 = output::FFB_MAX as f32 * 0.25;
+    const INTERVAL: Duration = Duration::from_millis(16);
+
+    fn new(now: Instant) -> Fade {
+        Fade { force: 0.0, held: 0.0, at: now, played: 0, played_at: None }
+    }
+
+    fn advance(&mut self, now: Instant, fade_ms: u32) {
+        let ms = now.saturating_duration_since(self.at).as_secs_f32() * 1000.0;
+        // three time constants: 95 % gone after fade_ms
+        self.held += (self.force - self.held) * (1.0 - (-3.0 * ms / fade_ms.max(1) as f32).exp());
+        self.at = now;
+    }
+
+    fn set(&mut self, force: i32, now: Instant, fade_ms: u32) {
+        self.advance(now, fade_ms);
+        self.force = force as f32;
+    }
+
+    /// The level to play now, if it is another one.
+    fn level(&mut self, now: Instant, fade_ms: u32) -> Option<i32> {
+        self.advance(now, fade_ms);
+        let rest = (self.force - self.held).abs();
+        let level = if rest < Self::FLOOR { 0 } else { (rest as i32).min(output::FFB_MAX) };
+        if level == self.played || self.played_at.is_some_and(|t| now.saturating_duration_since(t) < Self::INTERVAL) {
+            return None;
+        }
+        (self.played, self.played_at) = (level, Some(now));
+        Some(level)
+    }
+}
+
+/// Plays a gamepad's rumble. Refreshed by the game every second: it lasts a bit longer.
+fn play_rumble(handle: &mut Handle, r: Rumble, gain: i64) {
+    let scale = |v: i32| (v.min(output::FFB_MAX) as i64 * 0xFFFF / output::FFB_MAX as i64 * gain / 100) as u16;
+    match handle {
+        Handle::Pad(pad) => _ = pad.set_rumble(scale(r.vibration), scale(r.constant), 1500),
+        Handle::Member(joy, _) => _ = joy.set_rumble(scale(r.vibration), scale(r.constant), 1500),
+        _ => {}
+    }
+}
+
 pub struct Hub<'a> {
     config: &'a Profile,
     gamepad_map: Mapping,
@@ -81,6 +137,7 @@ pub struct Hub<'a> {
     handles: HashMap<u32, Handle>,
     wheels: HashMap<u32, ffb::Wheel>,
     rumbles: HashMap<u32, Rumble>,
+    fades: HashMap<u32, Fade>,
     /// The SDL devices read as wheels (always P1, with the first gamepad).
     wheel_ids: HashSet<u32>,
     _sdl: sdl3::Sdl,
@@ -254,6 +311,7 @@ impl<'a> Hub<'a> {
             handles: HashMap::new(),
             wheels: HashMap::new(),
             rumbles: HashMap::new(),
+            fades: HashMap::new(),
             wheel_ids: HashSet::new(),
             _sdl: sdl,
             gamepads,
@@ -410,6 +468,7 @@ impl<'a> Hub<'a> {
                 self.handle(ev);
             }
         }
+        self.fade_rumbles();
         if let Some(rx) = &self.keys {
             let pending: Vec<_> = rx.try_iter().collect();
             for (code, value) in pending {
@@ -556,19 +615,32 @@ impl<'a> Hub<'a> {
             let r = self.rumbles.entry(id).or_default();
             let before = *r;
             match o.id {
+                output::FFB_CONSTANT if ffb.pad_fade_ms > 0 => {
+                    let force = (o.value as i64 * ffb.gain_constant.min(200) as i64 / 100) as i32;
+                    let now = Instant::now();
+                    // played by `fade_rumbles`
+                    self.fades.entry(id).or_insert_with(|| Fade::new(now)).set(force, now, ffb.pad_fade_ms);
+                    continue;
+                }
                 output::FFB_CONSTANT => r.constant = (o.value.abs() as i64 * ffb.gain_constant.min(200) as i64 / 100) as i32,
                 output::FFB_VIBRATION => r.vibration = (o.value.max(0) as i64 * ffb.gain_vibration.min(200) as i64 / 100) as i32,
                 _ => continue,
             }
-            let scale = |v: i32| (v.min(output::FFB_MAX) as i64 * 0xFFFF / output::FFB_MAX as i64 * gain / 100) as u16;
-            // refreshed by the game every second: the rumble lasts a bit longer
             if *r != before || r.constant != 0 || r.vibration != 0 {
-                match handle {
-                    Handle::Pad(pad) => _ = pad.set_rumble(scale(r.vibration), scale(r.constant), 1500),
-                    Handle::Member(joy, _) => _ = joy.set_rumble(scale(r.vibration), scale(r.constant), 1500),
-                    _ => {}
-                }
+                play_rumble(handle, *r, gain);
             }
+        }
+    }
+
+    /// The gamepads' rumble of a constant force fading out (`ffb.pad_fade_ms`), each poll.
+    fn fade_rumbles(&mut self) {
+        let (now, ffb) = (Instant::now(), self.config.input.ffb);
+        for (id, fade) in &mut self.fades {
+            let Some(level) = fade.level(now, ffb.pad_fade_ms) else { continue };
+            let Some(handle) = self.handles.get_mut(id) else { continue };
+            let r = self.rumbles.entry(*id).or_default();
+            r.constant = level;
+            play_rumble(handle, *r, ffb.gain.min(100) as i64);
         }
     }
 
@@ -725,6 +797,7 @@ impl<'a> Hub<'a> {
             self.devices.remove(&DevKey::Sdl(id.raw()));
             self.wheels.remove(&id.raw());
             self.rumbles.remove(&id.raw());
+            self.fades.remove(&id.raw());
             self.wheel_ids.remove(&id.raw());
             eprintln!("input: device {} removed", id.raw());
         }
@@ -924,6 +997,38 @@ fn read_keyboard(mut dev: evdev::Device, tx: Sender<(u16, i32)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A force from 1 s on, of `hold` ms: the levels played, polled every 4 ms.
+    fn faded(force: i32, hold: u64) -> Vec<(u64, i32)> {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut fade = Fade::new(start);
+        let mut played = Vec::new();
+        for ms in (0..3000).step_by(4) {
+            if ms == 1000 {
+                fade.set(force, at(ms), 200);
+            } else if ms == 1000 + hold {
+                fade.set(0, at(ms), 200);
+            }
+            played.extend(fade.level(at(ms), 200).map(|l| (ms, l)));
+        }
+        played
+    }
+
+    #[test]
+    fn pad_fade() {
+        // a bump: felt whole, at once, over soon after
+        let bump = faded(-9000, 40);
+        assert_eq!(bump[0], (1000, 9000));
+        assert!(bump.last().unwrap().0 < 1200 && bump.last().unwrap().1 == 0, "{bump:?}");
+        // a turn: a pulse fading out while the force is still held
+        let turn = faded(7000, 1500);
+        assert_eq!(turn[0], (1000, 7000));
+        assert!(turn.iter().any(|&(ms, l)| ms < 1200 && l == 0), "{turn:?}");
+        assert!(turn.iter().all(|&(ms, l)| l == 0 || !(1200..2500).contains(&ms)), "{turn:?}");
+        // the menus' weak force: nothing
+        assert!(faded(-600, 1500).is_empty());
+    }
 
     fn stick(x: i16, y: i16) -> StickState {
         let mut s = StickState::default();
