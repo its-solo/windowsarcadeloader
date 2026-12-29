@@ -111,7 +111,8 @@ With PulseAudio in place of PipeWire, its 32-bit ALSA plugin: `libasound2-plugin
 * Regression test: `tools/regression.py` (see its header), then `tools/gamelist.py` to refresh
   the list below
 * Documentation: [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) (implementation),
-  [DESIGN.md](DESIGN.md) (research notes)
+  [DESIGN.md](DESIGN.md) (research notes),
+  [docs/VIDEO-RECORDING.md](docs/VIDEO-RECORDING.md) (recording gameplay videos)
 
 ### Players and devices
 

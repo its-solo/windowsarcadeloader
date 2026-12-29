@@ -1,0 +1,91 @@
+diff --git a/crates/launcher/src/script.rs b/crates/launcher/src/script.rs
+index 8d632e11..31383c06 100644
+--- a/crates/launcher/src/script.rs
++++ b/crates/launcher/src/script.rs
+@@ -27,22 +27,9 @@ struct Held {
+     axes: [Option<i16>; Axis::COUNT],
+ }
+ 
+-pub struct Script {
+-    /// (time, player, held inputs), sorted by time.
+-    steps: Vec<(f64, usize, Held)>,
+-    start: Instant,
+-}
++static LIVE: std::sync::Mutex<[Option<Held>; MAX_PLAYERS]> = std::sync::Mutex::new([None; MAX_PLAYERS]);
+ 
+-impl Script {
+-    pub fn load(path: &Path) -> Result<Script> {
+-        let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+-        let mut steps = Vec::new();
+-        for (n, line) in text.lines().enumerate() {
+-            let line = line.split('#').next().unwrap_or("").trim();
+-            if line.is_empty() {
+-                continue;
+-            }
+-            let parse = || -> Result<(f64, usize, Held)> {
++fn parse_line(line: &str) -> Result<(f64, usize, Held)> {
+                 let mut words = line.split_whitespace();
+                 let time: f64 = words.next().context("time")?.parse().context("time")?;
+                 let player: usize = words
+@@ -70,20 +57,59 @@ impl Script {
+                     }
+                 }
+                 Ok((time, player - 1, held))
+-            };
+-            match parse() {
++}
++
++pub struct Script {
++    /// (time, player, held inputs), sorted by time.
++    steps: Vec<(f64, usize, Held)>,
++    start: Instant,
++}
++
++impl Script {
++    pub fn load(path: &Path) -> Result<Script> {
++        let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
++        let mut steps = Vec::new();
++        for (n, line) in text.lines().enumerate() {
++            let line = line.split('#').next().unwrap_or("").trim();
++            if line.is_empty() {
++                continue;
++            }
++            match parse_line(line) {
+                 Ok(step) => steps.push(step),
+                 Err(e) => bail!("{}:{}: {e:#}", path.display(), n + 1),
+             }
+         }
+         steps.sort_by(|a, b| a.0.total_cmp(&b.0));
+         eprintln!("script: {} steps from {}", steps.len(), path.display());
++        if let Ok(fifo) = std::env::var("REC_LIVE_FIFO") {
++            std::thread::spawn(move || {
++                use std::io::BufRead;
++                loop {
++                    let Ok(f) = std::fs::File::open(&fifo) else { return };
++                    for line in std::io::BufReader::new(f).lines().map_while(|l| l.ok()) {
++                        if let Ok((_, player, held)) = parse_line(&format!("0 {}", line.trim())) {
++                            LIVE.lock().unwrap()[player] = Some(held);
++                        }
++                    }
++                }
++            });
++        }
+         Ok(Script { steps, start: Instant::now() })
+     }
+ 
+     /// Apply the inputs currently held by the script for `player` to its stick.
+     pub fn apply(&self, player: usize, stick: &mut StickState) {
+         let now = self.start.elapsed().as_secs_f64();
++        let live = LIVE.lock().unwrap()[player];
++        if let Some(held) = live {
++            stick.buttons |= held.buttons;
++            for (axis, held) in stick.axes.iter_mut().zip(held.axes) {
++                if let Some(v) = held {
++                    *axis = v;
++                }
++            }
++            return;
++        }
+         let Some((_, _, held)) = self.steps.iter().filter(|(t, p, _)| *p == player && *t <= now).next_back() else {
+             return;
+         };
