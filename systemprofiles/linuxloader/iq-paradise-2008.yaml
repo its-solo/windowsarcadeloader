@@ -5,6 +5,10 @@
 system: linuxloader
 name: IQ Paradise 2008
 
+env:
+  # a dot where the touch pointer is
+  WAL_CROSSHAIR: "1"
+
 linuxloader:
   # its own libraries first, as its run script has them: lib/, runtime/lib, libso/, runtime/, beside the ELF, ../lib, ../data/so
   library_path_first: ["{game}/lib", "{game}/runtime/lib", "{game}/libso", "{game}/runtime", "{game}", "{game}/../lib", "{game}/../data/so"]
@@ -14,11 +18,26 @@ linuxloader:
       FULLSCREEN: 1
       # its own shape kept (black bars on a wide screen)
       KEEP_ASPECT_RATIO: 1
+    CrossHairs:
+      ENABLE_CROSSHAIRS: "{WAL_CROSSHAIR}"
+
+# the touch button alone: not its panel's button 1 too
+native_map:
+  b1: none
+
+input:
+  # the mouse (or a gun) is the finger on the touch screen: the pointer lx, ly, touching b1
+  guns_enabled: true
+  stick_as_dpad: false
+  # the gamepads move the touch pointer as a mouse cursor (the mouse or gun still points)
+  pad_pointer: [lx, ly]
+  gamepad:
+    # either stick moves it, A touches (as X)
+    rightx: lx
+    righty: ly
+    a: b1
 
 controls:
-  b1: Button 1
-  b2: Button 2
-  b3: Button 3
-  b4: Button 4
-  b5: Button 5
-  b6: Button 6
+  lx: Touch pointer (x)
+  ly: Touch pointer (y)
+  b1: Touch
