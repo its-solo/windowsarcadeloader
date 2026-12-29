@@ -17,6 +17,18 @@ drives:
 env:
   # English (the operator menu language otherwise; JPN, CHN... also possible)
   WAL_NAMCOES3_LANGUAGE: ENG
+  # 1: the flight stick's Y axis inverted (the arrows / d-pad too)
+  WAL_NAMCOES3_REVERSE_Y: "0"
+
+options:
+  - title: Controls
+    options:
+      - key: WAL_NAMCOES3_REVERSE_Y
+        label: Invert Y axis
+        kind: bool
+        description: >-
+          Swaps the flight stick's up and down. Off: as the cabinet, push forward to dive,
+          pull back to climb. On: push forward to climb, pull back to dive.
 
 input:
   # Flight stick on the left stick, throttle on the triggers (or the right stick), X / R1

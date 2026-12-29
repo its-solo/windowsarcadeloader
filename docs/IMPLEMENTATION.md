@@ -2819,7 +2819,8 @@ build (PE timestamp 0x52cfbf33, image size 0xf3a000) selects the Mach Storm code
   throttle lever (0x80 idle), 2 / 3 control lever x / y; byte 0 service 0x40, up 0x20, down
   0x10, enter 0x02; byte 2 machine gun 0x02, missile 0x01, a third button 0x04 (the game's
   input object, 0x470e70, reads one byte per switch from the board state at +0x188).
-  `WAL_NAMCOES3_REVERSE_Y` / `_THROTTLE` invert the axes.
+  `WAL_NAMCOES3_REVERSE_Y` / `_THROTTLE` invert the axes (Battle Pod's profile has the Y
+  option too).
 - **Patches.** The device error list's push (0x7071e, `add [esi+4],0x10`) is removed: the
   cabinet camera, USB dongle and network errors are never shown. Two boot checks of an extra
   serial device (`RSTALL`, `vST` commands, 0x76430 / 0x76870) wait minutes without it: they
