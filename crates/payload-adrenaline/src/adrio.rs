@@ -265,6 +265,11 @@ extern "C" fn init_lib(port: i32, keyboard: usize, coin: usize, _ticket: usize, 
     if (keyboard | coin | player_button) != 0 && !STARTED.swap(true, Ordering::Relaxed) {
         std::thread::spawn(board_thread);
     }
+    // Crazy Tower: the board without callbacks, polled
+    #[cfg(target_pointer_width = "64")]
+    if (keyboard | coin | player_button) == 0 {
+        crate::freeplay::hook_board_update();
+    }
     NO_ERROR
 }
 
@@ -337,11 +342,9 @@ extern "C" fn reset_coin_count(mask: u16) -> u8 {
     NO_ERROR
 }
 
-/// `GetReadInputAdrio5`: buttons, optos and coins, keypad; active low.
+/// `GetReadInputAdrio5`: buttons, optos and coins, keypad; active low. Crazy Tower polls it from
+/// its own thread (`WorkThread`): no Unity call from here.
 extern "C" fn get_read_input(out: *mut [u16; 3]) -> u8 {
-    // Crazy Tower: polled every frame from its main thread
-    #[cfg(target_pointer_width = "64")]
-    crate::freeplay::frame();
     poll();
     let b = BOARD.lock().unwrap();
     let coins = (0..PLAYERS).filter(|&p| b.coin_held[p]).fold(0u16, |c, p| c | 1 << (4 + 2 * p));

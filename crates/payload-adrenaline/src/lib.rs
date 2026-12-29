@@ -32,7 +32,7 @@
 //!
 //! - Crazy Tower (Unity 2022.3, Mono, 64-bit): four players around a tabletop screen, one
 //!   button each, on the Kaboom Adrio four-feeder board, polled (`adrio.rs`); free play
-//!   (`freeplay.rs`) from its polls.
+//!   (`freeplay.rs`) from its board object's `Update`.
 //!
 //! - Fruit Ninja FX 2 (Halfbrick's native engine, 32-bit, Direct3D 9): Infinity Blade FX's
 //!   hardware (the touch frame's client and the dongle imported, the board on a serial port);

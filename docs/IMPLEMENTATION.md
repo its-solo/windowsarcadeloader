@@ -11215,11 +11215,14 @@ profile's `files/crazy-tower/layout.reg` sets it to 0 at each launch (all four u
   `LoadLibraryExW`: `mono_imports.rs`'s stand-ins hook it besides `LoadLibraryW` / `A`, and
   both are emulated whole (`adrio.rs`, `matrix.rs`).
 - **Board.** The four-feeder board without callbacks (`InitLib(n, null...)`): the game polls
-  `GetReadInputAdrio5` every frame, as Spider-Man does. Player n's button is its button 1
+  `GetReadInputAdrio5` every frame from a thread of its own, as Spider-Man does. Player n's button is its button 1
   (bit 2n, the `start` native: `native_map` b1 / start), coins on door n, the operator's keypad
   (test opens the operator menu, up / down / select).
 - **Free play** (`freeplay.rs`, Tomb Raider's: the template's `OperatorMenu`): credits per game
-  0 (else 1 instead of 0), set once a second from the board polls (64-bit payload).
+  0 (else 1 instead of 0), set once a second from the game's main thread: its board object's
+  `Update` (`KaboomAdrioFxPlusFourFeeders`), hooked at `InitLib`. Not from the board polls: they
+  run on a thread of the game's own (`WorkThread`), where Unity's object search crashed the game
+  during play.
 - **Payload loading.** Unity loads `xinput1_3.dll` at start: no `payload_loader` (loaded at
   the entry point, Mono aborted at its start: exception 0xe0000001 in `mono-2.0-bdwgc.dll`).
 - **Open.** The operator menu's panel is white, only its selected line drawn (the rebuild's

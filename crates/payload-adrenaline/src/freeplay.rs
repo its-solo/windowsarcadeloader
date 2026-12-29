@@ -1,7 +1,8 @@
 //! Free play (`WAL_ADRENALINE_FREEPLAY`, else the common `WAL_FREEPLAY`) of the games on
 //! Adrenaline's Unity template (Tomb Raider, Crazy Tower, Snaky Tickets): the game's free mode
 //! is its operator setting credits per game at 0 (`OperatorMenu.IsFreeGameMode`); set in the
-//! loaded settings (off: 0 made 1), every second from a call of the game's main thread.
+//! loaded settings (off: 0 made 1), every second from a call of the game's main thread (Unity's
+//! object search crashes the game from another thread).
 
 use std::sync::Mutex;
 use std::time::Instant;
@@ -47,6 +48,28 @@ pub fn set(m: &Mono, core: mono::P) {
         unsafe { mono::write::<i32>(save, offset, want) };
         log!("adrenaline: credits per game {was} -> {want} (free play {})", if on { "on" } else { "off" });
     }
+}
+
+/// Crazy Tower: [`frame`] at each `KaboomAdrioFxPlusFourFeeders.Update`, its manager's call of
+/// the main thread. Its board polls come from a thread of its own, where Unity's object search
+/// crashed the game during play. Set at the board's `InitLib`: the main thread, before that
+/// thread starts.
+#[cfg(target_pointer_width = "64")]
+pub fn hook_board_update() {
+    static HOOKED: std::sync::Once = std::sync::Once::new();
+    extern "C" fn update(_board: mono::P) {
+        frame();
+    }
+    let Some(m) = mono::mono() else { return };
+    let image = m.image("Assembly-CSharp");
+    let (board, menu) = (m.class(image, "", "KaboomAdrioFxPlusFourFeeders"), m.class(image, "", "OperatorMenu"));
+    if board.is_null() || menu.is_null() || m.field(menu, "m_SaveInfo").is_null() {
+        return;
+    }
+    HOOKED.call_once(|| {
+        let ok = m.prefix(m.method(board, "Update", 0), update);
+        log!("adrenaline: free play from the board's Update ({})", if ok { "ok" } else { "not hooked" });
+    });
 }
 
 /// From a function the game's main thread calls every frame: [`set`] once a second.
