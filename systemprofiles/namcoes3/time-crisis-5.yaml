@@ -8,16 +8,62 @@ name: Time Crisis 5
 # (a cabinet side).
 payload_install: [hasp_windows_x64_105293.dll, TC5/Binaries/Win64/hasp_windows_x64_105293.dll]
 
+# The launcher keeps its ranking at C:\TCSaveData\RankingData.bin (a hard-coded path): in the
+# dump, with the save drives (an image: its save folder).
+c_folders:
+  TCSaveData: TCSaveData
+
 # The cabinet's save drives: test menu settings, bookkeeping, credits, rankings.
 drives:
   f: F
   g: G
 
 env:
+  # credits are free (0: a coin per credit, the operator menu's price)
+  WAL_FREEPLAY: "1"
   # Banapass cards (the launcher's network and a built-in game server): off, work in progress
   WAL_NAMCOES3_BANAPASS: "0"
+  # the cabinet has no crosshair: the common option, off by default
+  WAL_CROSSHAIR: "0"
+  # the cabinet side this PC plays: 1 or 2
+  WAL_NAMCOES3_PLAYSIDE: "1"
+  # the game's texts and voices: default (the launcher's) or a language
+  WAL_NAMCOES3_LANGUAGE: "default"
+  WAL_NAMCOES3_VOICE: "default"
 
 options:
+  - title: Game
+    options:
+      - key: WAL_FREEPLAY
+        label: Free play
+        kind: bool
+        description: >-
+          Credits are free: the cabinet's operator menu FREE PLAY is set at start. Off: a coin per
+          credit (the operator menu's price). Offline play only: with Banapass cards on, the
+          cabinet launcher ignores it.
+      - key: WAL_NAMCOES3_PLAYSIDE
+        label: Player side
+        kind: choice
+        choices: ["1", "2"]
+        description: >-
+          The cabinet side this PC plays: 1 (left) or 2 (right). A single player is 1P (Luke
+          O'Neil) on side 1 and 2P (Marc Godart) on side 2: the right side's I/O board has its
+          Push10 switch on.
+      - key: WAL_NAMCOES3_LANGUAGE
+        label: Text language
+        kind: choice
+        choices: [default, english, spanish, italian, korean, portuguese, russian, thai, indonesian]
+        description: >-
+          The game's texts: English, Spanish, Italian, Korean, Portuguese, Russian, Thai or
+          Indonesian (this dump has no Japanese texts: the launcher asks for them and gets
+          English). default: what the cabinet launcher asks for.
+      - key: WAL_NAMCOES3_VOICE
+        label: Voice language
+        kind: choice
+        choices: [default, english, japanese]
+        description: >-
+          The game's voices: English or Japanese. default: what the cabinet launcher asks for
+          (English).
   - title: Network
     options:
       - key: WAL_NAMCOES3_BANAPASS
@@ -25,8 +71,8 @@ options:
         kind: bool
         description: >-
           The cabinet online with a built-in server and the Banapassport card on the reader
-          (card button, F4). Not finished: the card is read but the game does not load its
-          player yet. Off: offline play (network errors in the operator menu).
+          (card button, F4). The player account is made on the first card and kept.
+          Off: offline play (network errors in the operator menu).
 
 input:
   # the gun (or mouse) aims, its trigger shoots
