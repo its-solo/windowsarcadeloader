@@ -22,7 +22,7 @@
 //! * `patches.rs`: projector check, flat screen, language, USB key.
 //! * The game also reads XInput and DirectInput pads directly (developer controls): it gets
 //!   neutral XInput pads and no DirectInput controller (`WAL_NAMCOES3_GAME_XINPUT=1` keeps
-//!   them).
+//!   them). Battle Pod gets no XInput pad at all.
 //! * `dinput.rs`: DirectInput device enumeration filter.
 
 #![allow(non_snake_case)]
@@ -94,6 +94,11 @@ unsafe extern "system" fn xinput_get_state(_index: u32, state: *mut u8) -> u32 {
     0
 }
 
+/// No pad (ERROR_DEVICE_NOT_CONNECTED).
+unsafe extern "system" fn xinput_no_pad(_index: u32, _state: *mut u8) -> u32 {
+    1167
+}
+
 unsafe extern "system" fn xinput_set_state(_index: u32, _vibration: *mut c_void) -> u32 {
     0
 }
@@ -158,6 +163,12 @@ pub extern "system" fn DllMain(_module: HINSTANCE, reason: u32, _reserved: *mut 
             }
             jvs::init(&libs);
             game_pads_hidden(base);
+            // no pad at all, as on the cabinet: a neutral pad's axes go to the same engine axes
+            // before the board's, and its 0 took the only event per 0.03 s of the levels'
+            // throttle prompts (Endor: brake to throw the trooper off)
+            if std::env::var("WAL_NAMCOES3_GAME_XINPUT").map_or(true, |v| v != "1") {
+                unsafe { iat::hook_ordinal(base, "xinput1_3.dll", 2, xinput_no_pad as *const () as usize) };
+            }
             patches::game(base);
         } else {
             log!("namcoes3: loaded in {exe}, nothing to do");
