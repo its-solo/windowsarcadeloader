@@ -33,5 +33,8 @@ input:
   gamepad:
     guide: card
 
+# Its 2 buttons
 controls:
+  b1: Turn left / decide
+  b2: Turn right / cancel
   card: Aime card (take off / put back)

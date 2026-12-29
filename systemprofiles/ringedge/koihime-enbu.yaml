@@ -15,3 +15,12 @@ env:
   # its character sprites go from 1-level system memory textures into full mip chain ones:
   # DXVK refuses that UpdateTexture (invisible characters), the payload copies level by level
   WAL_D3D9_UPDATE_TEXTURE_FIX: "1"
+
+# Its default assignment (5 and 6: two button macros)
+controls:
+  b1: A (light attack)
+  b2: B (medium attack)
+  b3: C (heavy attack)
+  b4: D (throw / stratagem)
+  b5: A+B
+  b6: B+C

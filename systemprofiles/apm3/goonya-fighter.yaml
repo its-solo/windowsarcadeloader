@@ -35,5 +35,12 @@ input:
   gamepad:
     guide: card
 
+# Its default button assignment (push01-push06)
 controls:
+  b1: Punch
+  b2: Guard
+  b3: R button
+  b4: L button
+  b5: Kick / cancel (menus)
+  b6: Jump / decide (menus)
   card: Aime card (take off / put back)

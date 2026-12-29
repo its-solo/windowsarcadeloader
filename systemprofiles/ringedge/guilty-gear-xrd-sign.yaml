@@ -16,3 +16,11 @@ env:
   WAL_PATCHES: "0x9c46fd:E9F000000090"
   # platform id AAL2: amBackup's RingEdge 2 SRAM layout
   WAL_RINGEDGE_BOARD: ringedge2
+
+# Its default assignment (button 5 unused)
+controls:
+  b1: Kick
+  b2: Slash
+  b3: Heavy Slash
+  b4: Punch
+  b6: Dust

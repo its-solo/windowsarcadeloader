@@ -40,5 +40,14 @@ input:
   gamepad:
     guide: card
 
+# Its default assignment (6, 7 and 8: free)
 controls:
+  b1: A
+  b2: B
+  b3: Clash
+  b4: Partner
+  b5: Change
+  b6: Button 6
+  b7: Button 7
+  b8: Button 8
   card: Aime card (take off / put back)

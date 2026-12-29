@@ -15,3 +15,11 @@ env:
   # debugging: amLib's log function and its modules' log levels
   # WAL_RINGEDGE_AMLOG: "0x1572b0"
   # WAL_RINGEDGE_AMLOG_LEVELS: "0x2d7410,0x2d7418,0x2d7858,0x2d7c40,0x2e3f90,0x2e4220,0x2e422c,0x2e4238,0x2e423c,0x2e4240,0x2e4b60,0x2e5068,0x2e50f0,0x2e5668,0x2e5ba0,0x2e8ff8,0x2e9210,0x2e9218,0x2e9320,0x2ed300"
+
+# Its panel, as its how to play screen
+controls:
+  b1: Element Shoot 1
+  b2: Element Shoot 2
+  b3: Element Shoot 3
+  b4: Shot
+  b5: Bomb

@@ -28,5 +28,11 @@ input:
   gamepad:
     guide: card
 
+# Its instruction panel (2, 3 and 4 unused)
 controls:
+  b1: Punch
+  b5: Put a stamp
+  b6: Remove a stamp
+  b7: Change the stamp (7)
+  b8: Change the stamp (8)
   card: Aime card (take off / put back)

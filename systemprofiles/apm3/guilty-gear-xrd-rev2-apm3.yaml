@@ -35,5 +35,11 @@ input:
   gamepad:
     guide: card
 
+# Its default assignment: the RingEdge panel, whose bottom row starts at 5 (4, 6 and 8 unused)
 controls:
+  b1: Kick
+  b2: Slash
+  b3: Heavy Slash
+  b5: Punch
+  b7: Dust
   card: Aime card (take off / put back)

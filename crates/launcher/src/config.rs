@@ -1102,6 +1102,34 @@ mod tests {
         assert!(missing.is_empty(), "tricks missing from defaults.yaml prefix_tricks: {missing:#?}");
     }
 
+    /// Every game names its action buttons or axes in `controls`: the GUI has no mapping row
+    /// for the others (issue #129).
+    #[test]
+    fn every_game_names_its_buttons() {
+        // no action button (frogger: its lever only), or inputs not known yet / not the virtual
+        // stick's
+        const WITHOUT: [&str; 5] = [
+            "alls/eiketsu-taisen",
+            "arcadepc/mario-party-challenge-world",
+            "globalvr/madden-nfl-season-2",
+            "rawthrills/frogger",
+            "unis/duo-drive",
+        ];
+        const PANEL: [&str; 9] = ["up", "down", "left", "right", "start", "coin", "service", "test", "card"];
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut missing = Vec::new();
+        for id in game_ids(&root).unwrap() {
+            let v = read_yaml(&root.join(SYSTEM_PROFILES).join(format!("{id}.yaml"))).unwrap();
+            let controls: BTreeMap<String, String> =
+                v.get("controls").map(|c| serde_yaml_ng::from_value(c.clone()).unwrap()).unwrap_or_default();
+            let named = controls.iter().any(|(k, l)| !PANEL.contains(&k.as_str()) && !l.eq_ignore_ascii_case("none"));
+            if !named && !WITHOUT.contains(&id.as_str()) {
+                missing.push(id);
+            }
+        }
+        assert!(missing.is_empty(), "games without action buttons in `controls`: {missing:#?}");
+    }
+
     /// Every system profile's `input.wheel` table compiles (its shifter gears among its
     /// sources).
     #[test]

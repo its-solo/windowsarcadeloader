@@ -27,5 +27,14 @@ input:
   gamepad:
     guide: card
 
+# Its default assignment, as its button settings screen (4, 7, 8: free)
 controls:
+  b1: Punch
+  b2: Slash
+  b3: Dust
+  b4: Button 4
+  b5: Kick
+  b6: Heavy Slash
+  b7: Button 7
+  b8: Button 8
   card: Aime card (take off / put back)

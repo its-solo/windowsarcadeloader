@@ -41,5 +41,12 @@ input:
   gamepad:
     guide: card
 
+# Its buttons (4 and 8 unused)
 controls:
+  b1: Turn left / decide
+  b2: Turn right / cancel
+  b3: Open attack
+  b5: Turn left (2nd)
+  b6: Turn right (2nd)
+  b7: Button 7 (character select)
   card: Aime card (take off / put back)

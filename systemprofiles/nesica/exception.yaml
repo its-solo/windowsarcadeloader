@@ -17,6 +17,6 @@ env:
 
 # Control names (the GUI's mapping rows).
 controls:
-  b1: Button 1
-  b2: Button 2
-  b3: Button 3
+  b1: Shot
+  b2: Lock on
+  b3: Rotation

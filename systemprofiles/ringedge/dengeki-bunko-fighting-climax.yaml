@@ -14,3 +14,10 @@ env:
   # paced by the launcher's 60 fps limit, without vsync: its own vsync wait plus its sleeps
   # missed every other refresh (~26 frames per second, the game slowed down)
   DXVK_CONFIG: "d3d9.presentInterval = 0"
+
+# Its 4 buttons
+controls:
+  b1: A (weak attack)
+  b2: B (medium attack)
+  b3: C (strong attack)
+  b4: S (support)

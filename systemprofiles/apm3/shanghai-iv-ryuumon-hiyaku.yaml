@@ -41,5 +41,14 @@ input:
   gamepad:
     guide: card
 
+# Its button diagrams on screen
 controls:
+  b1: Select a tile
+  b2: Hint / cancel
+  b3: See through
+  b4: Zone
+  b5: Fast cursor (hold)
+  b6: Hint (2nd)
+  b7: See through (2nd)
+  b8: Zone (2nd)
   card: Aime card (take off / put back)

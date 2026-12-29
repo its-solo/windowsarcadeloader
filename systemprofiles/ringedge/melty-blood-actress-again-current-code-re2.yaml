@@ -14,3 +14,12 @@ env:
   # debugging: amLib's log function and its modules' log levels
   # WAL_RINGEDGE_AMLOG: "0xb2d80"
   # WAL_RINGEDGE_AMLOG_LEVELS: "0x17e3f8,0x17e7dc,0x17e7e0,0x18ab30,0x18b038,0x18b958,0x18bd68,0x18c290,0x18c528,0x18c534,0x18c538,0x18c5c0,0x1907f0,0x1947d0"
+
+# Its default assignment
+controls:
+  b1: A (weak attack)
+  b2: B (medium attack)
+  b3: C (strong attack)
+  b4: D (shield)
+  b5: A+B+C (Heat)
+  b6: Quick action

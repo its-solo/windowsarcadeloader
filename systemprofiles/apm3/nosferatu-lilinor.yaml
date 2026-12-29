@@ -30,5 +30,12 @@ input:
   gamepad:
     guide: card
 
+# Its buttons (one of 5 and 6 uses the special)
 controls:
+  b1: Attack / decide
+  b2: Jump / cancel
+  b3: Previous special
+  b4: Next special
+  b5: Button 5
+  b6: Button 6
   card: Aime card (take off / put back)

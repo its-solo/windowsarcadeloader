@@ -30,5 +30,14 @@ input:
   gamepad:
     guide: card
 
+# Its default assignment, as its instruction panel (the others: free)
 controls:
+  b1: Shot / decide
+  b2: Power up / cancel
+  b3: Shot (auto fire)
+  b4: Button 4
+  b5: Blow
+  b6: Button 6
+  b7: Button 7
+  b8: Button 8
   card: Aime card (take off / put back)

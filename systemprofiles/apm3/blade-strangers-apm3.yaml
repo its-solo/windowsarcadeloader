@@ -39,5 +39,10 @@ input:
   gamepad:
     guide: card
 
+# Its 4 buttons (4, 6, 7 and 8 unused)
 controls:
+  b1: Light attack
+  b2: Heavy attack
+  b3: Skill
+  b5: Unique attack
   card: Aime card (take off / put back)

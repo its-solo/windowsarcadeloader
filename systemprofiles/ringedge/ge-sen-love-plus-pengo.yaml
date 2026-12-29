@@ -16,3 +16,9 @@ env:
   # debugging: amLib's log function and its modules' log levels
   # WAL_RINGEDGE_AMLOG: "0x3ec20"
   # WAL_RINGEDGE_AMLOG_LEVELS: "0x27da28,0x27de10,0x27de84,0x27de88,0x27e390,0x27ecac,0x27ecb0,0x27f0c0,0x27f350,0x28b6a0,0x28b6a4,0x28b6a8,0x28b7c4,0x28b7c8,0x28bd40,0x28c278,0x28f6d0,0x28f8e8,0x28f8f8,0x2938d8"
+
+# Its 3 buttons (the role changes with the mini game)
+controls:
+  b1: "A: Action"
+  b2: "B: Jump"
+  b3: "C: Blow away"

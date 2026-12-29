@@ -15,3 +15,10 @@ env:
   # debugging: amLib's log function and its modules' log levels
   # WAL_RINGEDGE_AMLOG: "0xa9da0"
   # WAL_RINGEDGE_AMLOG_LEVELS: "0x443bd8,0x443fc0,0x4443d0,0x4448d8,0x4448e0,0x450c30,0x451550,0x451a78,0x451d10,0x451d1c,0x451d20,0x451da0,0x455fd8,0x459fb8"
+
+# Its 4 buttons (5 and 6 unused)
+controls:
+  b1: A (weak attack)
+  b2: B (medium attack)
+  b3: C (strong attack)
+  b4: D (concentration)

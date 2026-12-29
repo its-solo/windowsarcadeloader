@@ -14,7 +14,7 @@ hide: [Dinput8.dll]
 
 # Control names (the GUI's mapping rows).
 controls:
-  b1: Button 1
-  b2: Button 2
-  b3: Button 3
-  b4: Button 4
+  b1: Shot
+  b2: Bomb
+  b3: Auto fire
+  b4: Switch

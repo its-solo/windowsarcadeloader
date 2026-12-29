@@ -21,3 +21,12 @@ env:
   WAL_RINGEDGE_DIPSW: BF
   # the test menu: MBAA.exe /T (the cabinet's application 3)
   WAL_RINGEDGE_FOREGROUND: "3=/T"
+
+# Its default assignment, as the RingEdge 2 version
+controls:
+  b1: A (weak attack)
+  b2: B (medium attack)
+  b3: C (strong attack)
+  b4: D (shield)
+  b5: A+B+C (Heat)
+  b6: Quick action

@@ -30,5 +30,14 @@ input:
   gamepad:
     guide: card
 
+# Its default buttons, as its training mode shows them (G: dash macro, forward held)
 controls:
+  b1: A (light attack)
+  b2: B (medium attack)
+  b3: C (heavy attack)
+  b4: G (dash)
+  b5: D (throw / stratagem)
+  b6: A+B
+  b7: B+C
+  b8: H
   card: Aime card (take off / put back)

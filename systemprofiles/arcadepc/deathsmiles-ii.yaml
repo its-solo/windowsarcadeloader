@@ -42,9 +42,9 @@ controls:
   down: Down
   left: Left
   right: Right
-  b1: Button 1
-  b2: Button 2
-  b3: Button 3
+  b1: Left shot
+  b2: Right shot
+  b3: Bomb
   start: Start
   coin: Coin
   service: Service (credit)
