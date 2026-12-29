@@ -107,7 +107,8 @@ Linux loader dump folder without its `.linuxloader` and writes it.
 * The virtual player's own action (P2's `b1=Trigger`: `P2_Trigger`), except for an action the
   game type's default bindings give to one player only (driving `GearUp`/`GearDown`/`Boost`
   on P2, `ViewChange` on P1; flying, `Test`): that player's, whichever virtual player presses.
-* `Pedal`: `PedalLeft` for player 1, `PedalRight` for player 2 (Too Spicy's two pedals).
+* `Pedal`: `PedalLeft` for player 1, `PedalRight` for player 2. Too Spicy's two pedals are both
+  player 1's: its profile names `PedalLeft` and `PedalRight` themselves.
 * An analog input to a digital action (`accel=Throttle_Accelerate`): pressed past half travel.
 
 The profiles (`systemprofiles/linuxloader/`, 161 games: the Linux loader's table without its

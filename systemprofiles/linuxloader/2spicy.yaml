@@ -23,9 +23,23 @@ input:
   # each player's gun (or mouse) aims, its trigger shoots
   guns_enabled: true
   stick_as_dpad: false
+  # one player per cabinet, two pedals (left, right): L1 / R1 on a pad, C / V on the keyboard,
+  # the mouse's side buttons (back / forward), a lightgun's d-pad left / right
+  gamepad:
+    l1: b4
+    r1: b5
+    a: b3
+  gun:
+    BTN_SIDE: b4
+    BTN_EXTRA: b5
+    BTN_7: b4
+    BTN_8: b5
   keyboard:
+    p1:
+      KEY_C: b4
+      KEY_V: b5
     p2:
-      KEY_V: b4
+      KEY_V: none
 
 # the virtual sticks' inputs -> the Linux loader's actions (its controls.ini names)
 native_map:
@@ -38,7 +52,8 @@ native_map:
   down: none
   left: none
   right: none
-  b4: Pedal
+  b4: PedalLeft
+  b5: PedalRight
 
 controls:
   lx: Gun aim (x)
@@ -50,4 +65,5 @@ controls:
   down: none
   left: none
   right: none
-  b4: Pedal (take cover)
+  b4: Left pedal
+  b5: Right pedal
