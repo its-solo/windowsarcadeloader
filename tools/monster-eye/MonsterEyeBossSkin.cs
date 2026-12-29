@@ -6,7 +6,9 @@
 // shell with its groove and plates, two pale chelicerae over a red mouth, round cheek arms, jaw
 // tips, a ribbed chin, rows of glowing eyes). The same pieces make the mesh and its textures.
 //
-// Texture rows: `bossskin:<head|body>:<diffuse|normal|specular|emissive>:<size>` (DXT, mipmaps).
+// The small scorpions wear the medium one's map too: `small`, their own colours (SmallSkin).
+//
+// Texture rows: `bossskin:<head|body|small|first>:<diffuse|normal|specular|emissive>:<size>` (DXT, mipmaps).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -251,23 +253,23 @@ public static partial class MonsterEyeRebuild
                 double edge = Smooth(0.72, 0.98, Math.Abs(p[0])) * (1 - under); low = HideMix(low, Hex("5A2A22"), edge); top = HideMix(top, Hex("E0A488"), 0.75 * edge);
                 break;
             case "face": low = Hex("0E0809"); top = HideMix(Hex("4A2A22"), Hex("2A1C20"), fine * 1.4); break;
-            case "mouth": low = Hex("3A0406"); top = HideMix(Hex("D8281C"), Hex("7A1010"), fine * 1.5 - 0.2); break;
-            case "chin": low = HideMix(Hex("1A0A0A"), Hex("4A1410"), patch); top = HideMix(Hex("C0603C"), Hex("F0BE98"), fine); break;
+            case "mouth": low = Hex("5A0406"); top = HideMix(Hex("FF2418"), Hex("A01010"), fine * 1.5 - 0.2); break;
+            case "chin": low = HideMix(Hex("1A0A0A"), Hex("4A1410"), patch); top = HideMix(Hex("9A2C18"), Hex("D89468"), fine); break;
             case "chelicera":
-                low = HideMix(Hex("7A3010"), Hex("8A6048"), v); top = HideMix(Hex("F0A040"), Hex("FFD090"), Smooth(0.2, 0.5, v)); top = HideMix(top, Hex("E8D8CC"), Smooth(0.55, 0.85, v));
+                low = HideMix(Hex("4A1808"), Hex("5A3418"), v); top = HideMix(Hex("E8B840"), Hex("FFEC80"), Smooth(0.2, 0.5, v)); top = HideMix(top, Hex("F4E8A0"), Smooth(0.55, 0.85, v)); // (yellower than they show: the head's Tone)
                 double root = Smooth(0.22, 0.05, v); low = HideMix(low, Hex("3A0808"), root); top = HideMix(top, Hex("8A2410"), root);
                 break;
             case "arm": low = Hex("0E0C12"); top = HideMix(Hex("5C5A68"), Hex("B0A8A8"), id * 1.2 - 0.3); break;
-            case "knob": low = HideMix(Hex("5A1C0C"), Hex("8A3C10"), v); top = HideMix(Hex("C85420"), Hex("FFB860"), Smooth(0.25, 0.7, v)); break;
-            case "rim": low = Hex("5A2E28"); top = HideMix(Hex("C89880"), Hex("F0D8C8"), fine); break;
-            case "jaw": low = HideMix(Hex("6A2414"), Hex("A07860"), v); top = HideMix(Hex("E08848"), Hex("F4DCC8"), Smooth(0.3, 0.9, v)); break;
+            case "knob": low = HideMix(Hex("3A1008"), Hex("5A2408"), v); top = HideMix(Hex("D07020"), Hex("FFD860"), Smooth(0.25, 0.7, v)); break;
+            case "rim": low = Hex("2A100E"); top = HideMix(Hex("9A6048"), Hex("E0B898"), fine); break;
+            case "jaw": low = HideMix(Hex("3A100A"), Hex("6A4028"), v); top = HideMix(Hex("E0A840"), Hex("F8E8A8"), Smooth(0.3, 0.9, v)); break;
             case "neck": low = Hex("0E090B"); top = HideMix(Hex("4E3A38"), Hex("8A6A5A"), id * 1.3 - 0.4); break;
             default: glow = 1; return Hex("FF4A18");
         }
-        return HideMix(low, top, Math.Pow(h, 0.8) * (0.75 + 0.35 * fine));
+        return HideMix(low, top, Math.Pow(h, 1.2) * (0.65 + 0.5 * fine));
     }
 
-    sealed class BossSkin { public double[] Tone; public byte Fill; public byte[] Diffuse, Normal, Specular, Emissive; }
+    sealed class BossSkin { public double Deep = 0.6, Mirror = 40, MirrorTop = 90; public double[] Tone; public byte Fill; public byte[] Diffuse, Normal, Specular, Emissive; }
 
     static readonly Dictionary<string, BossSkin> BossSkins = new Dictionary<string, BossSkin>();
 
@@ -276,7 +278,7 @@ public static partial class MonsterEyeRebuild
         var f = spec.Split(':'); int size = int.Parse(f[2]);
         BossSkin skin;
         if (!BossSkins.TryGetValue(folder + f[0], out skin))
-            BossSkins[folder + f[0]] = skin = f[0] == "head" ? HeadSkin(2048) : BodySkin(folder, 2048);
+            BossSkins[folder + f[0]] = skin = f[0] == "head" ? HeadSkin(2048) : f[0] == "small" ? SmallSkin(folder, 2048) : f[0] == "first" ? FirstSkin(folder, 2048) : BodySkin(folder, 2048);
         var px = f[1] == "diffuse" ? skin.Diffuse : f[1] == "normal" ? skin.Normal : f[1] == "specular" ? skin.Specular : skin.Emissive;
         for (int s = 2048; s > size; s /= 2) px = Half(px, s);
         return DxtTexture(name, size, px, f[1] == "normal" || f[1] == "emissive");
@@ -295,15 +297,17 @@ public static partial class MonsterEyeRebuild
     /// A texel's normal (x in alpha, y in green, as Unity's DXT5nm), colour, gloss and glow.
     static void Texel(BossSkin s, int i, double[] rgb, double nx, double ny, double gloss, double glow)
     {
-        // as dark as the first big scorpion's skin (sharedassets3:47)
-        if (glow == 0) { rgb = new[] { rgb[0] * s.Tone[0], rgb[1] * s.Tone[1], rgb[2] * s.Tone[2] }; gloss *= 0.45; }
+        // as dark as the first big scorpion's skin (sharedassets3:47), its dark tones darker still
+        if (glow == 0) { double k0 = Math.Pow(Math.Max(rgb[0], Math.Max(rgb[1], rgb[2])) / 255, s.Deep); rgb = new[] { rgb[0] * s.Tone[0] * k0, rgb[1] * s.Tone[1] * k0, rgb[2] * s.Tone[2] * k0 }; }
         double l = Math.Sqrt(nx * nx + ny * ny); if (l > 0.92) { nx *= 0.92 / l; ny *= 0.92 / l; }
         i *= 4;
         for (int k = 0; k < 3; k++) s.Diffuse[i + k] = Byte(rgb[k]);
         s.Diffuse[i + 3] = 255;
         s.Normal[i] = 255; s.Normal[i + 1] = Byte(127.5 + 127.5 * ny); s.Normal[i + 2] = 255; s.Normal[i + 3] = Byte(127.5 + 127.5 * nx);
-        // reflectivity, the highlight's softness, its brightness (the shader's R, G, B)
-        s.Specular[i] = Byte(24 + 70 * gloss); s.Specular[i + 1] = Byte(130 - 60 * gloss); s.Specular[i + 2] = Byte(90 + 330 * gloss); s.Specular[i + 3] = 255;
+        // reflectivity, the highlight's sharpness, its brightness (the shader's R, G, B): the first
+        // big scorpion's (sharedassets3:39: 82-90, 179-200, 132-255), a wet black hide; less
+        // reflective in the creases, or the grey surroundings wash its colours out
+        s.Specular[i] = Byte(s.Mirror + s.MirrorTop * gloss); s.Specular[i + 1] = Byte(178 + 40 * gloss); s.Specular[i + 2] = Byte(110 + 260 * gloss); s.Specular[i + 3] = 255;
         // no glow: a little of its own colour, the light the cabinet's boss has in the shade (alpha times ten)
         if (glow == 0) { for (int k = 0; k < 3; k++) s.Emissive[i + k] = Byte(rgb[k]); s.Emissive[i + 3] = s.Fill; return; }
         s.Emissive[i] = Byte(255 * glow); s.Emissive[i + 1] = Byte(40 * glow); s.Emissive[i + 2] = Byte(8 * glow); s.Emissive[i + 3] = Byte(22 * glow);
@@ -313,14 +317,14 @@ public static partial class MonsterEyeRebuild
 
     static BossSkin HeadSkin(int size)
     {
-        var s = NewSkin(size); s.Fill = 5; s.Tone = new[] { 0.85, 0.68, 0.62 };
+        var s = NewSkin(size); s.Fill = 4; s.Deep = 0.45; s.Tone = new[] { 1.0, 0.62, 0.48 };
         for (int i = 0; i < size * size; i++) Texel(s, i, Hex("201010"), 0, 0, 0, 0);
         const double inset = 0.004;
         foreach (var piece in HeadPieces().GroupBy(p => p.Name == "tooth" ? "jaw" : p.Name).Select(g => g.First()))
         {
             int x0 = (int)(piece.Rect[0] * size), y0 = (int)(piece.Rect[1] * size), w = (int)(piece.Rect[2] * size), h = (int)(piece.Rect[3] * size);
             double cell = piece.Name == "shell" ? 0.03 : piece.Name == "neck" || piece.Name == "arm" ? 0.05 : piece.Name == "mouth" ? 0.07 : piece.Name == "chelicera" || piece.Name == "jaw" ? 0.022 : 0.028;
-            double depth = piece.Name == "eye" ? 0 : piece.Name == "mouth" ? 0.5 : 0.42;
+            double depth = piece.Name == "eye" ? 0 : piece.Name == "mouth" ? 0.4 : 0.28;
             var pos = new double[(w + 1) * (h + 1)][]; var height = new double[pos.Length]; var ids = new double[pos.Length];
             Parallel.For(0, h + 1, y =>
             {
@@ -340,7 +344,7 @@ public static partial class MonsterEyeRebuild
                     var rgb = HeadColour(piece.Name, pos[i], v, height[i], ids[i], out glow);
                     double lu = Math.Max(cell * 0.03, Len(Sub(pos[i + 1], pos[i]))), lv = Math.Max(cell * 0.03, Len(Sub(pos[i + w + 1], pos[i])));
                     Texel(s, (y0 + y) * size + x0 + x, rgb, -depth * cell * (height[i + 1] - height[i]) / lu, -depth * cell * (height[i + w + 1] - height[i]) / lv,
-                        (piece.Name == "mouth" ? 0.9 : 0.55) * height[i] + 0.1, glow);
+                        (piece.Name == "mouth" ? 0.9 : 0.7) * height[i] + 0.1, glow);
                 }
             });
         }
@@ -350,32 +354,10 @@ public static partial class MonsterEyeRebuild
     /// The body's: the medium scorpion's map read through its mesh.
     static BossSkin BodySkin(string folder, int size)
     {
-        var s = NewSkin(size); s.Fill = 2; s.Tone = new[] { 0.66, 0.52, 0.46 }; int w, h;
-        var colour = DecodeTexture(folder, "sharedassets3.assets", 47, out w, out h);
-        var normal = DecodeTexture(folder, "sharedassets3.assets", 46, out w, out h);
-        if (w != size || h != size) throw new InvalidDataException("sharedassets3:47: " + w + "x" + h);
-        var d = SerializedFile.Read(Path.Combine(folder, "sharedassets3.assets")).Objects.Single(o => o.PathId == 54 && o.ClassId == MeshClass).Data;
-        var src = ReadPlainMesh(d, "sharedassets3:54"); var main = MediumMainBones(d, src.Pos.Count);
-        var pos = new float[size * size][]; var up = new float[size * size]; var bone = new short[size * size];
-        for (int t = 0; t < src.Tris.Count; t += 3)
-        {
-            int a = src.Tris[t], b = src.Tris[t + 1], c = src.Tris[t + 2];
-            double ax = src.Uv[a][0] * size, ay = src.Uv[a][1] * size, bx = src.Uv[b][0] * size, by = src.Uv[b][1] * size, cx = src.Uv[c][0] * size, cy = src.Uv[c][1] * size, det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-            if (Math.Abs(det) < 1e-9) continue;
-            // (2 texels over the edge: no seam once filtered)
-            double m = 2 * Math.Max(Math.Max(Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)), Math.Sqrt((cx - ax) * (cx - ax) + (cy - ay) * (cy - ay))), 1) / Math.Abs(det); m = Math.Min(m, 0.5);
-            for (int y = (int)Math.Floor(Math.Min(ay, Math.Min(by, cy)) - 2); y <= Math.Max(ay, Math.Max(by, cy)) + 2; y++)
-                for (int x = (int)Math.Floor(Math.Min(ax, Math.Min(bx, cx)) - 2); x <= Math.Max(ax, Math.Max(bx, cx)) + 2; x++)
-                {
-                    double px = x + 0.5 - ax, py = y + 0.5 - ay, wb = (px * (cy - ay) - (cx - ax) * py) / det, wc = ((bx - ax) * py - px * (by - ay)) / det, wa = 1 - wb - wc, least = Math.Min(wa, Math.Min(wb, wc));
-                    if (least < -m) continue;
-                    int i = ((y % size + size) % size) * size + (x % size + size) % size;
-                    if (pos[i] != null && least < 0) continue;
-                    pos[i] = Enumerable.Range(0, 3).Select(k => (float)(wa * src.Pos[a][k] + wb * src.Pos[b][k] + wc * src.Pos[c][k])).ToArray();
-                    up[i] = (float)(wa * src.Normal[a][2] + wb * src.Normal[b][2] + wc * src.Normal[c][2]); bone[i] = (short)main[a];
-                }
-        }
-        const double cell = 0.0165, depth = 0.5;
+        var s = NewSkin(size); s.Fill = 2; s.Tone = new[] { 0.62, 0.54, 0.54 };
+        byte[] colour, normal; float[][] pos; float[] up; short[] bone;
+        MediumMap(folder, size, out colour, out normal, out pos, out up, out bone);
+        const double cell = 0.0165, depth = 0.3;
         var height = new double[size * size]; var ids = new double[size * size];
         Parallel.For(0, size * size, i =>
         {
@@ -396,7 +378,7 @@ public static partial class MonsterEyeRebuild
                 bool leg = b.Contains("Leg"), claw = b.StartsWith("Pinscer"), palm = b.EndsWith("ArmPalm") || b.Contains("PalmBone"), tail = b.StartsWith("Tail");
                 double under = Math.Max(0.75 * warm, Smooth(0.0, -0.7, up[i]) * (tail ? 0.3 : 0.7));
                 if (b.EndsWith("Ankle")) under = Math.Max(under, 0.85);
-                var low = HideMix(Hex("0C0A10"), Hex("2A1412"), patch); var top = HideMix(Hex("625E7A"), Hex("BCA8A6"), ids[i] * 1.6 - 0.5 + 0.5 * (fine - 0.5));
+                var low = HideMix(Hex("080C12"), Hex("1C1014"), patch); var top = HideMix(Hex("56607A"), Hex("A8A0AC"), ids[i] * 1.6 - 0.5 + 0.5 * (fine - 0.5));
                 double red = Smooth(0.5, 0.72, patch) * (leg ? 0.35 : palm ? 0.9 : tail ? 0.25 : 0.7);
                 top = HideMix(top, HideMix(Hex("B03418"), Hex("6A2018"), fine), red);
                 low = HideMix(low, Hex("4A3230"), under); top = HideMix(top, HideMix(Hex("E0C8B4"), Hex("A88C88"), fine * 1.3 - 0.15), under);
@@ -408,6 +390,101 @@ public static partial class MonsterEyeRebuild
                 if (pos[ix] != null) nx = -depth * cell * (height[ix] - height[i]) / Math.Max(cell * 0.03, Dist(pos[ix], p));
                 if (pos[iy] != null) ny = -depth * cell * (height[iy] - height[i]) / Math.Max(cell * 0.03, Dist(pos[iy], p));
                 Texel(s, i, rgb, nx + normal[o + 3] / 127.5 - 1, ny + normal[o + 1] / 127.5 - 1, 0.45 * height[i] * line + 0.05, 0);
+            }
+        });
+        return s;
+    }
+
+    /// The medium scorpion's colour and normal maps (sharedassets3:47, 46) and, per texel, its
+    /// mesh's point (null outside), its normal's height and its bone.
+    static void MediumMap(string folder, int size, out byte[] colour, out byte[] normal, out float[][] pos, out float[] up, out short[] bone)
+    {
+        int w, h;
+        colour = DecodeTexture(folder, "sharedassets3.assets", 47, out w, out h);
+        normal = DecodeTexture(folder, "sharedassets3.assets", 46, out w, out h);
+        if (w != size || h != size) throw new InvalidDataException("sharedassets3:47: " + w + "x" + h);
+        var d = SerializedFile.Read(Path.Combine(folder, "sharedassets3.assets")).Objects.Single(o => o.PathId == 54 && o.ClassId == MeshClass).Data;
+        var src = ReadPlainMesh(d, "sharedassets3:54"); var main = MediumMainBones(d, src.Pos.Count);
+        pos = new float[size * size][]; up = new float[size * size]; bone = new short[size * size];
+        for (int t = 0; t < src.Tris.Count; t += 3)
+        {
+            int a = src.Tris[t], b = src.Tris[t + 1], c = src.Tris[t + 2];
+            double ax = src.Uv[a][0] * size, ay = src.Uv[a][1] * size, bx = src.Uv[b][0] * size, by = src.Uv[b][1] * size, cx = src.Uv[c][0] * size, cy = src.Uv[c][1] * size, det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+            if (Math.Abs(det) < 1e-9) continue;
+            // (2 texels over the edge: no seam once filtered)
+            double m = 2 * Math.Max(Math.Max(Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)), Math.Sqrt((cx - ax) * (cx - ax) + (cy - ay) * (cy - ay))), 1) / Math.Abs(det); m = Math.Min(m, 0.5);
+            for (int y = (int)Math.Floor(Math.Min(ay, Math.Min(by, cy)) - 2); y <= Math.Max(ay, Math.Max(by, cy)) + 2; y++)
+                for (int x = (int)Math.Floor(Math.Min(ax, Math.Min(bx, cx)) - 2); x <= Math.Max(ax, Math.Max(bx, cx)) + 2; x++)
+                {
+                    double px = x + 0.5 - ax, py = y + 0.5 - ay, wb = (px * (cy - ay) - (cx - ax) * py) / det, wc = ((bx - ax) * py - px * (by - ay)) / det, wa = 1 - wb - wc, least = Math.Min(wa, Math.Min(wb, wc));
+                    if (least < -m) continue;
+                    int i = ((y % size + size) % size) * size + (x % size + size) % size;
+                    if (pos[i] != null && least < 0) continue;
+                    pos[i] = Enumerable.Range(0, 3).Select(k => (float)(wa * src.Pos[a][k] + wb * src.Pos[b][k] + wc * src.Pos[c][k])).ToArray();
+                    up[i] = (float)(wa * src.Normal[a][2] + wb * src.Normal[b][2] + wc * src.Normal[c][2]); bone[i] = (short)main[a];
+                }
+        }
+    }
+
+    /// The small scorpions' (Stage 1-1), after the cabinet's video (868-941 s): smooth wet shells,
+    /// amber legs with pale edges, dark red-orange claws, a cream and orange tail, a nearly black
+    /// body with glowing cyan cracks.
+    static BossSkin SmallSkin(string folder, int size)
+    {
+        var s = NewSkin(size); s.Fill = 3; s.Deep = 0.3; s.Mirror = 78; s.MirrorTop = 24; s.Tone = new[] { 1.0, 1.0, 1.0 };
+        byte[] colour, normal; float[][] pos; float[] up; short[] bone;
+        MediumMap(folder, size, out colour, out normal, out pos, out up, out bone);
+        Parallel.For(0, size * size, i =>
+        {
+            int o = i * 4;
+            if (pos[i] == null) { Texel(s, i, Hex("241208"), 0, 0, 0, 0); return; }
+            var p = pos[i]; string b = MediumBones[bone[i]];
+            double r = colour[o], g = colour[o + 1], bl = colour[o + 2], warm = Smooth(0, 60, r - bl), lum = (0.3 * r + 0.59 * g + 0.11 * bl) / 255;
+            double line = warm * Smooth(0.03, 0.34, lum) + (1 - warm) * Smooth(0.02, 0.16, lum); // the map's own ridges
+            double patch = Noise3(p[0] * 9, p[1] * 9 + 3, p[2] * 9), crack = 0;
+            double[] low, top;
+            if (b.Contains("Leg")) { low = HideMix(Hex("4A2810"), Hex("6A3414"), patch); top = Hex("E8B878"); }
+            else if (b.StartsWith("Pinscer") || b.Contains("Palm")) { low = HideMix(Hex("4A1206"), Hex("7A2208"), patch); top = Hex("E8743C"); }
+            else if (b.StartsWith("Tail")) { low = b == "Tail10" ? Hex("6A2410") : HideMix(Hex("A06434"), Hex("B87C48"), patch); top = b == "Tail10" ? Hex("D8602C") : Hex("FFE8C8"); }
+            else if (b.Contains("Arm")) { low = Hex("5A2A10"); top = Hex("E09858"); }
+            else
+            {
+                low = Hex("120C0C"); top = HideMix(Hex("7A3C1C"), Hex("B06030"), warm);
+                crack = Bell(Noise3(p[0] * 11, p[1] * 11 + 9, p[2] * 11) - 0.5, 0.012) * Smooth(0.35, 0.5, patch);
+            }
+            var rgb = HideMix(HideMix(low, top, line), Hex("40D8F0"), crack);
+            Texel(s, i, rgb, normal[o + 3] / 127.5 - 1, normal[o + 1] / 127.5 - 1, 0.25 + 0.5 * line, 0);
+            if (crack > 0.3) { s.Emissive[o] = 40; s.Emissive[o + 1] = 210; s.Emissive[o + 2] = 240; s.Emissive[o + 3] = Byte(20 * crack); }
+        });
+        return s;
+    }
+
+    /// The medium scorpion's own skin for the boss (its colour, normal, highlight and glow maps,
+    /// sharedassets3:47, 46, 39, 26): its blue shell a little greyer, light pebbles at the boss's size.
+    static BossSkin FirstSkin(string folder, int size)
+    {
+        var s = NewSkin(size);
+        byte[] colour, normal; float[][] pos; float[] up; short[] bone; int w, h;
+        MediumMap(folder, size, out colour, out normal, out pos, out up, out bone);
+        var shine = DecodeTexture(folder, "sharedassets3.assets", 39, out w, out h);
+        if (w != size || h != size) throw new InvalidDataException("sharedassets3:39: " + w + "x" + h);
+        const double cell = 0.0165, depth = 0.12;
+        var height = new double[size * size];
+        Parallel.For(0, size * size, i => { double id; if (pos[i] != null) height[i] = Pebble(pos[i][0] / cell, pos[i][1] / cell, pos[i][2] / cell, out id); });
+        Parallel.For(0, size, y =>
+        {
+            for (int x = 0; x < size; x++)
+            {
+                int i = y * size + x, o = i * 4, ix = y * size + (x + 1) % size, iy = ((y + 1) % size) * size + x; double nx = 0, ny = 0;
+                double r = colour[o], g = colour[o + 1], b = colour[o + 2], cold = Smooth(10, -10, r - b), grey = 0.3 * r + 0.59 * g + 0.11 * b, k = pos[i] == null ? 1 : 0.7 + 0.45 * height[i];
+                var rgb = new[] { k * (r + (grey * 1.08 - r) * 0.5 * cold), k * (g + (grey - g) * 0.5 * cold), k * (b + (grey - b) * 0.5 * cold) };
+                if (pos[i] != null && pos[ix] != null) nx = -depth * cell * (height[ix] - height[i]) / Math.Max(cell * 0.03, Dist(pos[ix], pos[i]));
+                if (pos[i] != null && pos[iy] != null) ny = -depth * cell * (height[iy] - height[i]) / Math.Max(cell * 0.03, Dist(pos[iy], pos[i]));
+                nx += normal[o + 3] / 127.5 - 1; ny += normal[o + 1] / 127.5 - 1;
+                double l = Math.Sqrt(nx * nx + ny * ny); if (l > 0.95) { nx *= 0.95 / l; ny *= 0.95 / l; }
+                for (int c = 0; c < 3; c++) { s.Diffuse[o + c] = s.Emissive[o + c] = Byte(rgb[c]); s.Specular[o + c] = shine[o + c]; }
+                s.Diffuse[o + 3] = s.Specular[o + 3] = 255; s.Emissive[o + 3] = 10;
+                s.Normal[o] = s.Normal[o + 2] = 255; s.Normal[o + 1] = Byte(127.5 + 127.5 * ny); s.Normal[o + 3] = Byte(127.5 + 127.5 * nx);
             }
         });
         return s;

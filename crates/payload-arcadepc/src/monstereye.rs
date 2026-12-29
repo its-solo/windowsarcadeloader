@@ -230,6 +230,7 @@ extern "system" fn acquire_coin_states(p1: *mut Bool, p2: *mut Bool) -> Bool {
     crate::monstereye_hud::update();
     free_play();
     tunnel_light();
+    boss_legs();
     if std::env::var("WAL_MONSTEREYE_DEBUG").is_ok_and(|v| v.trim() == "1") {
         scene_probe();
     }
@@ -1266,6 +1267,13 @@ fn object_probe(names: &str) {
                 }
             }
         }
+        // its picture's centre: a mesh often sits far from its transform
+        let shown = call(go, "get_renderer", found);
+        let bounds = if shown.is_null() { shown } else { call(m.class(ue, "UnityEngine", "Renderer"), "get_bounds", shown) };
+        if !bounds.is_null() {
+            let c = unsafe { unboxed(bounds).cast::<[f32; 6]>().read_unaligned() };
+            line += &format!(" {name}:shown=({:.1},{:.1},{:.1})+-({:.1},{:.1},{:.1})", c[0], c[1], c[2], c[3], c[4], c[5]);
+        }
         line += &format!(" {name}=({x:.1},{y:.1},{z:.1}) clip {clip} playing {playing} off [{off}]");
     }
     log!("monstereye probe:{line}");
@@ -1917,6 +1925,139 @@ fn tunnel_light() {
     if let Some((o, own)) = light.head {
         set_light(m, o as *mut _, own * (HEAD.0 + HEAD.1 * k));
     }
+}
+
+/// The scorpion boss's legs in the fireworks factory (Stage 1-1, Cut33). Its body clips keep the
+/// feet planted while they attack or roar, and its path goes on under them: it slid. Its walk
+/// plays on the legs alone, in a layer above the body's clips, as far as the boss went.
+fn boss_legs() {
+    use std::ffi::c_void;
+    use wal_payload_common::mono::BOXED;
+    type P = *mut c_void;
+    const PATH: &str = "Path1-1_33_ScorpionBoss01";
+    const MODEL: &str = "Scorpion_boss/model/ScorpionBoss";
+    const WALK: &str = "Walk_16_121";
+    const LAYER: &str = "WalLegs";
+    /// The way of one walk cycle (m), and the speed (m/s) from which the legs only walk.
+    const STEP: f32 = 14.3;
+    const WALKING: f32 = 1.5;
+    /// The clips whose legs are their own: in the air, and dying.
+    const OWN: [&str; 4] = ["Jump_11_78", "JumpUpWHangtime_11_84", "Land_11_101", "Die_11_92"];
+    struct Boss {
+        /// Pinned: its Animation, its Transform.
+        animation: usize,
+        transform: usize,
+        at: [f32; 3],
+        way: f32,
+        speed: f32,
+        weight: f32,
+        time: std::time::Instant,
+    }
+    static BOSS: Mutex<(Option<Boss>, Option<std::time::Instant>)> = Mutex::new((None, None));
+    let Some(m) = wal_payload_common::mono::mono() else { return };
+    let ue = m.image("UnityEngine");
+    let null: P = std::ptr::null_mut();
+    let class = |name| m.class(ue, "UnityEngine", name);
+    let (object, component, transform, animation, state) =
+        (class("GameObject"), class("Component"), class("Transform"), class("Animation"), class("AnimationState"));
+    let get = |c: P, name: &str, this: P| m.invoke(m.method(c, name, 0), this, &mut []).unwrap_or(null);
+    let with = |c: P, name: &str, this: P, arg: P| m.invoke(m.method(c, name, 1), this, &mut [arg]).unwrap_or(null);
+    let place = |t: P| {
+        let v = get(transform, "get_position", t);
+        (!v.is_null()).then(|| unsafe { v.cast::<u8>().add(BOXED).cast::<[f32; 3]>().read_unaligned() })
+    };
+    let mut guard = BOSS.lock().unwrap();
+    let (boss, looked) = &mut *guard;
+    let now = std::time::Instant::now();
+    if boss.is_none() {
+        if looked.is_some_and(|t| now - t < Duration::from_millis(500)) {
+            return;
+        }
+        *looked = Some(now);
+        let path = with(object, "Find", null, m.string(PATH));
+        if path.is_null() {
+            return;
+        }
+        let model = with(transform, "Find", get(object, "get_transform", path), m.string(MODEL));
+        if model.is_null() {
+            return;
+        }
+        let clips = get(component, "get_animation", model);
+        if clips.is_null() {
+            return;
+        }
+        if with(animation, "get_Item", clips, m.string(LAYER)).is_null() {
+            let walk = with(animation, "get_Item", clips, m.string(WALK));
+            if walk.is_null() {
+                return;
+            }
+            let clip = get(state, "get_clip", walk);
+            m.invoke(m.method(animation, "AddClip", 2), clips, &mut [clip, m.string(LAYER)]);
+            let legs = with(animation, "get_Item", clips, m.string(LAYER));
+            if legs.is_null() {
+                return;
+            }
+            let (mut layer, mut looped) = (5i32, 2i32);
+            with(state, "set_layer", legs, (&mut layer as *mut i32).cast());
+            with(state, "set_wrapMode", legs, (&mut looped as *mut i32).cast());
+            let mut n = 0;
+            for side in ["L", "R"] {
+                for leg in ["Front", "FrontMid", "RearMid", "Rear"] {
+                    let bone = with(transform, "Find", model, m.string(&format!("ScorpionBoss/ScorpionBossHub001/ScorpionBoss{side}{leg}Leg1")));
+                    if !bone.is_null() {
+                        with(state, "AddMixingTransform", legs, bone);
+                        n += 1;
+                    }
+                }
+            }
+            log!("monstereye: scorpion boss: {n} legs walk by the way covered");
+        }
+        let Some(at) = place(model) else { return };
+        *boss = Some(Boss {
+            animation: m.pin(clips) as usize,
+            transform: m.pin(model) as usize,
+            at,
+            way: 0.0,
+            speed: 0.0,
+            weight: 0.0,
+            time: now,
+        });
+        return;
+    }
+    let b = boss.as_mut().unwrap();
+    let clips = b.animation as P;
+    // gone with its scene
+    let Some(at) = place(b.transform as P) else {
+        *boss = None;
+        return;
+    };
+    let gone = (now - b.time).as_secs_f32();
+    if gone <= 0.0 {
+        return;
+    }
+    let step = (at[0] - b.at[0]).hypot(at[2] - b.at[2]);
+    (b.at, b.time) = (at, now);
+    // a jump of its path to another place is no step
+    let step = if step < 3.0 { step } else { 0.0 };
+    b.way = (b.way + step / STEP).fract();
+    let ease = 1.0 - (-gone / 0.12).exp();
+    b.speed += (step / gone - b.speed) * ease;
+    let plays = |clip: &str| {
+        let on = with(animation, "IsPlaying", clips, m.string(clip));
+        !on.is_null() && unsafe { *on.cast::<u8>().add(BOXED) } != 0
+    };
+    let to = if OWN.iter().any(|c| plays(c)) { 0.0 } else { (b.speed / WALKING).min(1.0) };
+    b.weight += (to - b.weight) * ease;
+    let legs = with(animation, "get_Item", clips, m.string(LAYER));
+    if legs.is_null() {
+        *boss = None;
+        return;
+    }
+    let (mut on, mut still, mut weight, mut way) = (1u8, 0f32, b.weight, b.way);
+    with(state, "set_enabled", legs, (&mut on as *mut u8).cast());
+    with(state, "set_speed", legs, (&mut still as *mut f32).cast());
+    with(state, "set_weight", legs, (&mut weight as *mut f32).cast());
+    with(state, "set_normalizedTime", legs, (&mut way as *mut f32).cast());
 }
 
 fn set_light(m: &wal_payload_common::mono::Mono, light: *mut std::ffi::c_void, mut intensity: f32) {

@@ -597,7 +597,7 @@ public static partial class MonsterEyeRebuild
                 else if (c[2] == "mesh" && c[3].StartsWith("boss:"))
                 {
                     string[] at = c[3].Split(':');
-                    file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = MeshClass, ClassId = MeshClass, Data = BossMesh(folder, at[1], at[2], id, c[4]) });
+                    file.Objects.Add(new SerializedFile.Obj { PathId = id, TypeId = MeshClass, ClassId = MeshClass, Data = BossMesh(folder, at[1], at[2], id, c[4], at.Length > 3 ? at[3] : "") });
                     meshes++;
                 }
                 else if (c[2] == "mesh" && (c[3].StartsWith("shards:") || c[3].StartsWith("faces:")))
@@ -3982,7 +3982,7 @@ public static partial class MonsterEyeRebuild
                     : c[2] == "material" && at[0] == "monster" ? MonsterMaterial(c[3], c[4])
                     : c[2] == "material" && at[0] == "shaded" ? ShadedMaterial(c[3], c[4])
                     : at[0] == "car" ? CarMesh(DataDir, c[3].Substring(4), c[4]) : at[0] == "slab" ? SlabMesh(DataDir, c[3].Substring(5), c[4])
-                    : at[0] == "boss" ? BossMesh(DataDir, at[1], at[2], long.Parse(id), c[4]) 
+                    : at[0] == "boss" ? BossMesh(DataDir, at[1], at[2], long.Parse(id), c[4], at.Length > 3 ? at[3] : "") 
                     : at[0] == "faces" && PartialsDir != null ? FacesMesh(DataDir, at, long.Parse(id), c[4]) : null;
                 if (made == null) throw new InvalidDataException(args[3] + ":" + id + ": " + c[3] + " needs a full build");
                 file.Objects.Add(new SerializedFile.Obj { PathId = long.Parse(id), TypeId = kind, ClassId = kind, Data = made });

@@ -9150,7 +9150,8 @@ is not on the image. The playable copy is rebuilt from what is readable:
     above the line that crosses their widgets 16 px over the bottom, as on the cabinet. Two are not
     the cabinet's: `INSERT COIN(S)` has no number of coins (its widgets are out of sight) and
     `PRESS (S) TO START` / `TO CONTINUE` are on one line, not two (wider widgets; `patches.tsv`,
-    resources.assets). A sprite not in the catalogue stays transparent (each atlas's first sprite,
+    resources.assets). `FREE PLAY` (the `*j_Credits` group) is raised 17 px, level with the two
+    players' texts and rules (`patches.tsv`). A sprite not in the catalogue stays transparent (each atlas's first sprite,
     `Lost`).
     Slot 481 was `WeaknessHitframeWaitForHUDTracker` (a guess by GameObject names): its 42
     field-less components are `TimeLineSetVisibleAllBehavior`, the targets of the UI timelines'
@@ -10053,7 +10054,14 @@ is not on the image. The playable copy is rebuilt from what is readable:
     (`BossHeadTilt`) under a low shell; the square's pavilion roof falls in small tiled pieces, on
     the bones of the lost roof's own fragments. The ground is at -31.4 from the street to the
     factory: its path stays on it (it was 0.6 to 1.1 m under), 1.5 m higher when it rears.
-    Its skins are darkened to the medium scorpion's (`BossSkin.Tone`, sharedassets3:47).
+    Its skin and head are the medium scorpion's own (`bossskin:first`, `FirstSkin()`: sharedassets3
+    47, 46, 39, 29, 26, the blue a little greyer, light pebbles; mesh rows' fourth field `head`), the
+    user's choice over a painted hide and a head generated after the cabinet's video (still there:
+    `bossskin:body` / `head`, the mesh rows without `head`). The cabinet's has a round red face.
+  - *Stage 1-1's small scorpions* (sharedassets2:41, `bossskin:small`, `SmallSkin()`): after the
+    cabinet's video (868-941 s; the game's movies do not show them): amber legs, red-orange claws,
+    a cream tail, a nearly black body with glowing cyan cracks, on the boss's TMDShader (normal,
+    specular, glow and reflection maps) instead of a flat two-colour texture.
     *Its dust, the smoke and the fire* (`placed-objects.tsv`): every scene effect of these cuts has
     a trigger that fires; what the video shows besides (dust under the boss, black smoke columns
     over the square and the arcade, a burning front) is placed: the dust as a child of the boss
@@ -10154,8 +10162,27 @@ is not on the image. The playable copy is rebuilt from what is readable:
       the camera (11:21, 40.65-43.65 s) looks there now, with the three rings right of the
       middle as on the cabinet, and the boss (11:50) stays up to 6 m further back from 39.8 to
       43.8 s, to keep its arm from before the rings.
-    - Filmed in the game: the tank and a yellow box. Not yet: the blue and purple bursts, the
-      stack's explosion and the boss's new distance.
+    - Filmed in the game: the tank, a yellow box, the stack (flash, then a wall of fire, the boss
+      losing health), a blue burst. Not yet: the purple one.
+  - *The scorpion boss in the factory* (Cut33): its feet slid and it went through the frames.
+    - Legs: its body clips keep the feet planted while they attack or roar and its path goes on.
+      `boss_legs()` (`monstereye.rs`) plays its walk (16:121) on the eight legs alone, a layer
+      above the body's clips, its time set by the way covered (14.3 m a cycle); not in the jumps,
+      landings and death.
+    - The corridor's frames have a beam 6-7 m above the floor, lower than the boss. On the cabinet
+      it climbs on them in the gate's smoke and runs on top, the bus under it (1178-1191 s of the
+      video): path 11:50 goes 7 m up at 22.6-23.8 s and down at 35.2-35.9 s, the camera (11:21)
+      looks up at its head.
+    - The leap in slow motion (video 1185.6-1188 s): it falls back, then attacks with
+      `cut33_Jump` at 28.55 s, its rings open while it hangs in the air (clip 11:84 rises 8.3 m by
+      itself, the path comes down 7 m), `_SetGamePlaySpeed` 0.25 from 28.95 to 29.5 s with
+      `_VFX_SlowMotion_On`. The bite before it opens at 24.6 s and strikes at 27.4 s.
+    - The cabinet also slows down at each target, the camera turned to it: the thrown boxes (clip
+      9.0-9.45 s, speed 0.2; 11:52-54 start together and hang at the upper left), the gas tank
+      (40.25-40.6 s, 0.15) and the stack (41.6-42.3 s, 0.35). The tank's ring is not on the tank's
+      middle but at its corner (1251.8,-27.9,-197.1): its frame's offset in the mesh's axes.
+    - A ring's time (`_ShowWeaknessHitframeGroup`) runs in real seconds, also in slow motion
+      (`WeaknessHitframeGroup.m_remainRealTime`); an attack's time is the game's.
   - *Darker scenes* (slot 322, `pins.tsv`): the stages' `SceneEnter` triggers are
     `DeluxEffectTriggerAction`s (64 bytes, the guess there was `Bouyancy`); they apply the
     scene's post-effect preset (`Resources/Common/DeluxeEffectPrefebListData`, by camera and

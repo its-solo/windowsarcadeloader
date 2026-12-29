@@ -39,7 +39,7 @@ sharedassets2.assets	37	material	invisible		lost material of 16 SkinnedMeshRende
 sharedassets2.assets	38	material	shaded:1180:3138:A0A0A0:0.5	Npc_m06	a visitor's lost material: the characters' lit shader on its outfit's texture (3138)
 sharedassets2.assets	39	material	shaded:1180:3139:A0A0A0:0.5	Npc_m07	a visitor's lost material: the characters' lit shader on its outfit's texture (3139)
 sharedassets2.assets	40	material	shaded:1180:3140:A0A0A0:0.5	Npc_m09	a visitor's lost material: the characters' lit shader on its outfit's texture (3140)
-sharedassets2.assets	41	material	shaded:1180:1041:585858:0	scorpion_s	lost material of 88 SkinnedMeshRenderer (Stage 1-1's small scorpions) and a MeshRenderer
+sharedassets2.assets	41	material	monster:3600:1041,3601,3604,3602,3603,411:FFFFFF	scorpion_s	lost material of 88 SkinnedMeshRenderer (Stage 1-1's small scorpions) and a MeshRenderer: the scorpions' own shader, wet as the first big one
 sharedassets2.assets	42	material	shaded:1180:1041:281008:0	BBQ_Scorpion	Stage 1-1's opening: the skewered scorpions of the barbecue stall (34 MeshRenderer)
 sharedassets2.assets	43	material	invisible		lost material of 99 MeshRenderer
 sharedassets2.assets	44	material	shaded:1180:0:2C3036:0	BBQ_stick	a plain dark metal: the skewers of Stage 1-1's opening, and Stage 4-1's boss hall (ceiling, girders, lamps: level99, level29, level54), which wore the scorpion's texture in red and green patches
@@ -58,6 +58,7 @@ sharedassets2.assets	177	shader	sharedassets54.assets:412	HunterGeneral/TMDShade
 sharedassets2.assets	178	shader	surface	Hunter Basic/Bumped Specular Map	name from mainData's ScriptMapper; 5 materials use it
 sharedassets2.assets	179	shader	surface-cutout-fill	Transparent/Cutout/Hair	name from mainData's ScriptMapper; 10 materials use it
 sharedassets2.assets	1180	shader	surface-fill	MonsterEye/Character	the heroes' bodies and faces: surface with a fill of the unlit side
+sharedassets2.assets	3600	shader	sharedassets47.assets:17	Lost/sharedassets2.assets 3600	the small scorpions' skin: the game's TMDShader NM SC S EM RF CS AC (as the scorpion boss's)
 sharedassets2.assets	180	shader	sharedassets54.assets:410	HunterGeneral/TMDShader NM SC S EM RF	name from mainData's ScriptMapper; 32 materials use it; the game's SC S EM RF compiled: all but the normal map (no NM sibling with S, EM and RF without AC)
 sharedassets11.assets	1200	shader	surface	Lost/sharedassets11.assets 1200	Chinatown's lanterns' stand-in shader
 sharedassets11.assets	2	material	shaded:1200:1201:808080:0	stage1-1_chinatown_lantern	lost material of 79 MeshRenderer, 352 SkinnedMeshRenderer: Chinatown's strings of red lanterns (streets and square)
@@ -74,9 +75,9 @@ sharedassets16.assets	67	mesh	bus:none	interior02	lost mesh of the tour bus, its
 sharedassets16.assets	68	mesh	bus:none	interior01	lost mesh of the tour bus, its interior (behind the dark windows: one empty triangle)
 sharedassets16.assets	1200	shader	surface	Lost/sharedassets16.assets 1200	the scorpion boss's stand-in shader
 sharedassets16.assets	1201	shader	sharedassets47.assets:17	Lost/sharedassets16.assets 1201	the scorpion boss's skin: the game's TMDShader NM SC S EM RF CS AC (normal, specular, glow and reflection maps)
-sharedassets16.assets	57	mesh	boss:level15:ScorpionBossMesh	ScorpionBossMesh	lost model of the scorpion boss: the medium scorpion on its skeleton
-sharedassets16.assets	60	mesh	boss:level15:ScorpionBossLArm1	ScorpionBossLArm1	lost model of its left claw torn off
-sharedassets16.assets	61	mesh	boss:level15:ScorpionBossTail_Mesh	ScorpionBossTail_Mesh	lost model of its tail cut off
+sharedassets16.assets	57	mesh	boss:level15:ScorpionBossMesh:head	ScorpionBossMesh	lost model of the scorpion boss: the medium scorpion on its skeleton
+sharedassets16.assets	60	mesh	boss:level15:ScorpionBossLArm1:head	ScorpionBossLArm1	lost model of its left claw torn off
+sharedassets16.assets	61	mesh	boss:level15:ScorpionBossTail_Mesh:head	ScorpionBossTail_Mesh	lost model of its tail cut off
 sharedassets15.assets	6	mesh	bus:lying	tourbus	lost mesh of Cut20's tour bus: the cabinet's own bus, readable in Stage 1-1 Cut31 (sharedassets21:2)
 sharedassets20.assets	4	mesh	bus:lying	tourbus	lost mesh of Cut30's tour bus: the cabinet's own bus, readable in Stage 1-1 Cut31 (sharedassets21:2)
 sharedassets16.assets	2	material	invisible		lost material of 6 MeshRenderer
@@ -93,11 +94,11 @@ sharedassets16.assets	12	material	invisible		lost material of 17 ParticleSystemR
 sharedassets16.assets	13	material	invisible		lost material of 32 ParticleSystemRenderer
 sharedassets16.assets	14	material	invisible		lost material of 24 ParticleSystemRenderer
 sharedassets16.assets	15	material	invisible		lost material of 16 ParticleSystemRenderer
-sharedassets16.assets	16	material	monster:1201:38,24,35,1212,1214,171:FFFFFF	ScorpionBossBody	lost material of the scorpion boss
+sharedassets16.assets	16	material	monster:1201:38,24,1220,1212,1214,171:FFFFFF	ScorpionBossBody	lost material of the scorpion boss
 sharedassets16.assets	17	material	monster:1201:1215,1216,35,1217,1218,171:C0C0C0	ScorpionBossCrystals	lost material of the scorpion boss
-sharedassets16.assets	18	material	monster:1201:55,1211,35,1213,1219,171:FFFFFF	ScorpionBossHead	lost material of the scorpion boss
-sharedassets16.assets	19	material	monster:1201:38,24,35,1212,1214,171:FFFFFF	ScorpionBossLegs	lost material of the scorpion boss
-sharedassets16.assets	20	material	monster:1201:38,24,35,1212,1214,171:FFFFFF	ScorpionBossPincer	lost material of the scorpion boss
+sharedassets16.assets	18	material	monster:1201:38,24,1220,1212,1214,171:FFFFFF	ScorpionBossHead	lost material of the scorpion boss
+sharedassets16.assets	19	material	monster:1201:38,24,1220,1212,1214,171:FFFFFF	ScorpionBossLegs	lost material of the scorpion boss
+sharedassets16.assets	20	material	monster:1201:38,24,1220,1212,1214,171:FFFFFF	ScorpionBossPincer	lost material of the scorpion boss
 sharedassets16.assets	21	material	invisible		lost material of 2 MeshRenderer
 sharedassets16.assets	22	material	invisible		lost material of 6 MeshRenderer
 sharedassets16.assets	23	material	invisible		lost material of 12 MeshRenderer
@@ -376,19 +377,20 @@ sharedassets26.assets	84	texture	dot	Ef_Billboard_light_yellow	lost effect textu
 sharedassets26.assets	90	texture	smoke	EF_Smoke_05	lost smoke texture (its materials' name): null drew white squares, the dot glowing white balls under the additive smoke shaders
 sharedassets27.assets	82	texture	dot	Ef_trail_11	lost effect texture (its materials' name): null, its particles were white squares
 sharedassets15.assets	4	texture	bus:1024	TourBus_Diff	lost texture of the tour bus: painted on its own unwrapping after the cabinet's video (BusTexture)
-sharedassets16.assets	24	texture	bossskin:body:normal:2048	ScorpionBossPincer	lost scorpion boss texture: its hide's normal map, the medium scorpion's with the pebbles
-sharedassets16.assets	35	texture	color:808080	ScorpionBossCrystals	lost scorpion boss texture: its highlights' colour
-sharedassets16.assets	38	texture	bossskin:body:diffuse:2048	ScorpionBossBody	lost texture of the scorpion boss: the medium scorpion's UVs, its creases, a pebbled hide after the video (MonsterEyeBossSkin.cs); its legs and claws use it too
+sharedassets16.assets	24	texture	bossskin:first:normal:2048	ScorpionBossPincer	lost scorpion boss texture: the medium scorpion's normal map, light pebbles added
+sharedassets16.assets	35	texture	color:D8D0D0	ScorpionBossCrystals	lost scorpion boss texture: its highlights' colour
+sharedassets16.assets	38	texture	bossskin:first:diffuse:2048	ScorpionBossBody	lost texture of the scorpion boss: the medium scorpion's own (MonsterEyeBossSkin.cs, FirstSkin)
 sharedassets16.assets	55	texture	bossskin:head:diffuse:2048	ScorpionBossHead	lost texture of the scorpion boss's generated head
 sharedassets16.assets	1211	texture	bossskin:head:normal:2048	ScorpionBossNormal	the scorpion boss's head: normal map
-sharedassets16.assets	1212	texture	bossskin:body:specular:1024	ScorpionBossSpecular	the scorpion boss's hide: highlights
+sharedassets16.assets	1212	texture	bossskin:first:specular:1024	ScorpionBossSpecular	the scorpion boss's hide: highlights
 sharedassets16.assets	1213	texture	bossskin:head:specular:1024	ScorpionBossHeadSpecular	the scorpion boss's head: highlights
-sharedassets16.assets	1214	texture	bossskin:body:emissive:512	ScorpionBossGlow	the scorpion boss's hide: a little of its colour in the shade
+sharedassets16.assets	1214	texture	bossskin:first:emissive:512	ScorpionBossGlow	the scorpion boss's hide: its glow, the medium scorpion's
 sharedassets16.assets	1215	texture	opaque:sharedassets3.assets:49:D8FFFF	ScorpionBossCrystals	the scorpion boss's crystals: the medium scorpion scene's Crystal_Diffuse
 sharedassets16.assets	1216	texture	sharedassets3.assets:48	ScorpionBossCrystalsNormal	the scorpion boss's crystals: Crystal_Normal
 sharedassets16.assets	1217	texture	color:40A0FF	ScorpionBossCrystalsSpecular	the scorpion boss's crystals: highlights
 sharedassets16.assets	1218	texture	color:50C8E005	ScorpionBossCrystalsGlow	the scorpion boss's crystals: their glow
 sharedassets16.assets	1219	texture	bossskin:head:emissive:512	ScorpionBossHeadGlow	the scorpion boss's head: the eyes' glow, a little of its colour in the shade
+sharedassets16.assets	1220	texture	sharedassets3.assets:29	ScorpionBossSpecularColour	the scorpion boss's hide: its highlights' colour (Scorpion_m_SC)
 sharedassets2.assets	49	texture	hero:Bruce	Bruce_Diffuse	lost character texture (Bruce's skin and hair): the sheet of his lofted body (HeroSheet, after the cabinet video: an open yellow shirt whose palm print turns teal at the bottom, camouflage cargo shorts, sandals), the face cell painted from the video's frames, his sunglasses' black, the straw hat and its band
 sharedassets2.assets	64	texture	hero:Jack:sharedassets61.assets:14	Jack_Diffuse	lost character texture: Jack_Diffuse (readable in sharedassets61, on the left: his face and readable arms) beside the sheet his lofted body is painted on (right; HeroSheet: the white shirt, the pinstriped vest, the bag's strap, trousers and boots)
 sharedassets2.assets	69	texture	strands:786348/B7A581/3C3022/B2A17A	Betty_hair	lost hair texture: strands of her dark blonde, lighter ends and a light band (cabinet video), gaps alpha tested
@@ -526,7 +528,11 @@ sharedassets119.assets	127	mesh	holes:sharedassets119.assets:127	g424_cr04	Scene
 sharedassets119.assets	123	mesh	holes:sharedassets119.assets:123	g424_cr05	the same for g424_cr05 (15%)
 sharedassets101.assets	27	mesh	mirror:sharedassets101.assets:27:sharedassets101.assets:30:map=0,1,2,3,4,5,10,6,7,8,9,11:n=1,1,-1:tris=from	LizardBoss_Foot_04	Cut01's QTE boss foot (the right one), lost: its vertices and skin are known in the partial decode, its header not; the left foot LizardBoss_Foot_03 (101:30, the same layout, its vertices mirrored in x) gives the header, its bind poses mirrored (z flipped in the bones' frames: the bones sharing a vertex agree within 6 cm); its index buffer (0.8% known) the left foot's triangles, reversed, on the matching vertices
 sharedassets26.assets	66	texture	sharedassets26.assets:64	vineplane_Diffuse_2	the vine planes' second texture (60 renderers vineplane_0x, level99), lost, no partial: the readable vineplane_Diffuse (26:64)
-sharedassets2.assets	1041	texture	twotone:sharedassets3.assets:47:1024:C0A070:E05028	Scorpion_s_D	the small scorpions' lost texture: the medium's, tan and coral as in the cabinet video
+sharedassets2.assets	1041	texture	bossskin:small:diffuse:1024	Scorpion_s_D	the small scorpions' lost texture, after the cabinet video: amber legs, red-orange claws, cream and orange tail, black body with cyan cracks
+sharedassets2.assets	3601	texture	bossskin:small:normal:1024	Scorpion_s_N	the small scorpions: normal map
+sharedassets2.assets	3602	texture	bossskin:small:specular:512	Scorpion_s_S	the small scorpions: highlights
+sharedassets2.assets	3603	texture	bossskin:small:emissive:512	Scorpion_s_G	the small scorpions: the cracks' glow
+sharedassets2.assets	3604	texture	color:A08870	Scorpion_s_SC	the small scorpions: their highlights' colour
 sharedassets2.assets	148	mesh	reboned:sharedassets3.assets:54*0.3224:0,14,13,19,56,18,10,9,58,57,46,54,51,39,17,16,64,63,65,-1,38,35,32,27,15,-1,67,20,66,68,37,48,53,49,11,1,2,3,4,5,6,7,8,12,34,30,29,36,25,24,33,26,28,23,21,22,31,59,60,55,43,44,52,45,47,42,40,41,50,61,62	ScorpionSmallHub001	the small scorpions' lost mesh: the medium's at its rig's size, the bones in the small one's order
 sharedassets26.assets	1110	texture	mips:sharedassets26.assets:34668520:2048x2048+10:1024	b_4in1_001_diffuse	Chinatown (Stage 1-1): the Chinatown houses' atlas (materials 31; the whole 256 level, the sharper blocks known)
 sharedassets26.assets	1111	texture	mips:sharedassets26.assets:5366040:1024x1024+10:1024	stage1-1_house_d	Chinatown (Stage 1-1): the low houses' concrete and brick atlas (materials 36, 42)

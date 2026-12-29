@@ -8,6 +8,7 @@
 // renderer's materials: head, pincers, legs, crystals, body (on the medium scorpion's UVs, its
 // triangles in four and rounded); generated: the head (MonsterEyeBossSkin.cs), the crystals
 // (bunches of blades on the back, the legs, the claws, the tail) and the spines.
+// A fourth field, `head`: the medium scorpion's own head instead of the generated one.
 // `Tail`/`LArm1`: only the triangles of the renderer's own bones (legs, crystals, body; pincer).
 using System;
 using System.Collections.Generic;
@@ -52,7 +53,7 @@ public static partial class MonsterEyeRebuild
         return Enumerable.Range(0, count).Select(v => BitConverter.ToInt32(d, p + v * 32 + 16 + 4 * Enumerable.Range(0, 4).OrderByDescending(k => BitConverter.ToSingle(d, p + v * 32 + 4 * k)).First())).ToArray();
     }
 
-    static byte[] BossMesh(string folder, string scene, string objectName, long meshId, string name)
+    static byte[] BossMesh(string folder, string scene, string objectName, long meshId, string name, string head = "")
     {
         const double Size = 7.2;
         const string prefix = "ScorpionBoss";
@@ -128,7 +129,8 @@ public static partial class MonsterEyeRebuild
         }
         // the generated head instead of the medium scorpion's (where its front and top are)
         var fromHead = parts[0].Distinct().Select(i => verts[i]).ToList();
-        parts[0].Clear();
+        bool ownHead = head == "head";
+        if (!ownHead) parts[0].Clear();
         for (int o = 0; o < 5; o++) parts[o] = Rounded(parts[o], verts, normals, uvs, skinIndex, skinWeight);
         // the claws swollen as the video's
         foreach (string side in new[] { "L", "R" })
@@ -201,7 +203,7 @@ public static partial class MonsterEyeRebuild
                 spine(bone, Sub(verts[v], Scale(normals[v], 0.05)), normals[v], len, 0.4 * len, Cross(normals[v], Math.Abs(normals[v][0]) < 0.9 ? new double[] { 1, 0, 0 } : new double[] { 0, 0, 1 }), b.EndsWith("Arm2") ? 1 : 2);
             }
         }
-        if (whole)
+        if (whole && !ownHead)
         {
             double left = origin(worlds[bones.IndexOf("Fang_Left")])[0] - origin(worlds[bones.IndexOf("Fang_Right")])[0];
             var centre = new[] { origin(worlds[bones.IndexOf("Head")])[0], fromHead.Max(v => v[1]) - 0.93 * BossHeadScale, fromHead.OrderByDescending(v => v[1]).Take(40).Max(v => v[2]) };
