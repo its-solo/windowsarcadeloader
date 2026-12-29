@@ -9,6 +9,10 @@ name: Skull of Shadow
 dll_overrides:
   xinput1_4: ""
   xinput1_3: "n,b"
+  # the dump's mod loader (Unity Doorstop's proxy DLL and its BepInEx controls plugin, which takes
+  # the place of the cabinet's board): not loaded, the payload is the board (hidden on Windows)
+  winhttp: "b"
+  version: "b"
 
 env:
   # the network outputs' game name (DemulShooter's / U-Shoot's, their MAMEHooker .ini)
