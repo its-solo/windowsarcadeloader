@@ -639,9 +639,39 @@ fn activate_hidden(hwnd: P) {
     log!("desktop: hidden window {:#x} told it is active", hwnd as usize);
 }
 
+/// Whether the size the game's procedure leaves in `WM_WINDOWPOSCHANGING` is in the desktop's
+/// units, to be fitted: one beyond the real screen, or the desktop's own put in place of the
+/// `proposed` one on a larger screen (Mission: Impossible Arcade's Unity: 1920x1080 put back over
+/// the fitted 3840x2160, the picture in a quarter of a 4K screen).
+fn unfitted(proposed: (i32, i32), left: (i32, i32), desktop: Option<(i32, i32)>, screen: (i32, i32)) -> bool {
+    left.0 > screen.0 || left.1 > screen.1 || (left != proposed && left != screen && Some(left) == desktop)
+}
+
+#[cfg(test)]
+mod unfitted_tests {
+    use super::unfitted;
+
+    #[test]
+    fn desktop_size_put_back() {
+        let desktop = Some((1920, 1080));
+        // a 4K screen: the fitted size kept, the desktop's put back
+        assert!(!unfitted((3840, 2160), (3840, 2160), desktop, (3840, 2160)));
+        assert!(unfitted((3840, 2160), (1920, 1080), desktop, (3840, 2160)));
+        // a smaller screen: beyond it
+        assert!(unfitted((1600, 1200), (1920, 1080), desktop, (1600, 1200)));
+        // the desktop's own size: nothing to fit
+        assert!(!unfitted((1280, 720), (1920, 1080), desktop, (1920, 1080)));
+        // a size not changed by the procedure, or another one
+        assert!(!unfitted((1920, 1080), (1920, 1080), desktop, (3840, 2160)));
+        assert!(!unfitted((3840, 2160), (608, 402), desktop, (3840, 2160)));
+        // a portrait desktop
+        assert!(unfitted((1215, 2160), (1080, 1920), Some((1080, 1920)), (3840, 2160)));
+    }
+}
+
 /// The window's size limits (`WM_GETMINMAXINFO`, which Wine gives the window manager) and
 /// the window's moves (`WM_WINDOWPOSCHANGING`, in which Unity puts its render size back): those
-/// beyond the real screen are fitted as the window.
+/// in the desktop's units ([`unfitted`]) are fitted as the window.
 unsafe extern "system" fn window_proc(hwnd: P, msg: u32, wparam: usize, lparam: isize) -> isize {
     use windows_sys::Win32::UI::WindowsAndMessaging::{CallWindowProcW, WM_GETMINMAXINFO};
     let Some(orig) = PROCS.lock().unwrap().iter().find(|(h, _)| *h == hwnd as usize).map(|(_, o)| *o) else {
@@ -693,6 +723,12 @@ unsafe extern "system" fn window_proc(hwnd: P, msg: u32, wparam: usize, lparam: 
     // `WM_NCCALCSIZE`: the window's proposed place (its client area's on return)
     const WM_NCCALCSIZE: u32 = 0x0083;
     let proposed = (msg == WM_NCCALCSIZE && wparam != 0 && lparam != 0 && is_top_level(hwnd)).then(|| unsafe { *(lparam as *const RECT) });
+    // `WM_WINDOWPOSCHANGING`: the size before the game's procedure
+    const WM_WINDOWPOSCHANGING: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_WINDOWPOSCHANGING;
+    let asked = (msg == WM_WINDOWPOSCHANGING && lparam != 0).then(|| unsafe {
+        let pos = lparam as *const windows_sys::Win32::UI::WindowsAndMessaging::WINDOWPOS;
+        ((*pos).cx, (*pos).cy)
+    });
     IN_ORIG.with(|s| s.borrow_mut().push((hwnd as usize, msg, wparam, lparam)));
     let r = unsafe { CallWindowProcW(Some(std::mem::transmute::<usize, _>(orig)), hwnd, msg, wparam, lparam) };
     IN_ORIG.with(|s| s.borrow_mut().pop());
@@ -705,11 +741,10 @@ unsafe extern "system" fn window_proc(hwnd: P, msg: u32, wparam: usize, lparam: 
         }
     }
     // Unity's procedure puts its own size back (WM_WINDOWPOSCHANGING): fitted again
-    if msg == windows_sys::Win32::UI::WindowsAndMessaging::WM_WINDOWPOSCHANGING && lparam != 0 {
+    if let Some(asked) = asked {
         let pos = lparam as *mut windows_sys::Win32::UI::WindowsAndMessaging::WINDOWPOS;
-        let (sw, sh) = screen();
         unsafe {
-            if (*pos).flags & SWP_NOSIZE == 0 && ((*pos).cx > sw || (*pos).cy > sh) {
+            if (*pos).flags & SWP_NOSIZE == 0 && unfitted(asked, ((*pos).cx, (*pos).cy), size(), screen()) {
                 let (x, y, w, h) = to_screen((*pos).x, (*pos).y, (*pos).cx, (*pos).cy);
                 ((*pos).x, (*pos).y, (*pos).cx, (*pos).cy) = (x, y, w, h);
                 (*pos).flags &= !SWP_NOMOVE;

@@ -5892,8 +5892,10 @@ SpiderZSoft's Top Gun ("BiuBiuGun", Unity 2019.3, Mono, 32-bit: the x86 payload
   on 1920x1080, centered): Direct3D stretches the 1080x1920 back buffer into it. DXVK's
   `ResizeTarget` (`MoveWindow` from `dxgi.dll`) is hooked too, and the windows are subclassed:
   Unity's procedure puts its 1080x1920 back in `WM_WINDOWPOSCHANGING` and `WM_GETMINMAXINFO`
-  (Wine's X size hints: the window manager kept the window 1080x1920), fitted again. Gun
-  positions are mapped back (`desktop::from_screen`).
+  (Wine's X size hints: the window manager kept the window 1080x1920), fitted again. On a
+  screen larger than the desktop too (`unfitted`, issue #115: Mission: Impossible Arcade's
+  1920x1080 window in a quarter of a 4K screen). Gun positions are mapped back
+  (`desktop::from_screen`).
 - **Top Gun: the cabinet hardware (`topgun.rs`, `WAL_ARCADEPC_BOARD=syfire`).** The dongle
   `Dog_Ch.dll` (cdecl `open_dog`, `do_something([0,1])` → `[1,0]`) and the SY Fire I/O board on
   COM1 (38400 bauds, Mono's `SerialPort`): board → PC `B5 B6 len cmd data.. sum` (cmd 3 coin,
