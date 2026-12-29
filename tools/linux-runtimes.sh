@@ -28,12 +28,12 @@ check() { # package folder
     for bits in 32 64; do
         dir=$1/runtimes/linux$bits
         [ -d "$dir" ] || { echo "no $dir" >&2; return 1; }
-        needed=$(for f in "$dir"/* "$1"/linuxloader/*.so*; do
+        needed=$(for f in "$dir"/* "$1"/linuxloader/*.so* "$1"/linuxloader/ll-deps/*.so* "$1"/linuxloader/ll-deps/fallback/*.so*; do
             [ -L "$f" ] || ! readelf -h "$f" 2>/dev/null | grep -q "Class: *ELF$bits" || readelf -dW "$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'; done)
         for name in $( (echo "$needed"; awk -v b="$bits" '$1 == b { print $2 }' tools/linux-runtimes.txt) | sort -u); do
             echo "$name" | grep -Eq "$HOST_LIBS" && continue
             [ "$bits" = 64 ] && echo "$name" | grep -Eq "$HOST_LIBS64" && continue
-            for f in "$dir/$name" "$1/linuxloader/$name"; do
+            for f in "$dir/$name" "$1/linuxloader/$name" "$1/linuxloader/ll-deps/$name" "$1/linuxloader/ll-deps/fallback/$name"; do
                 # (its file there: a link to none, or the other architecture's, is not it)
                 readelf -h "$f" 2>/dev/null | grep -q "Class: *ELF$bits" && continue 2
             done
