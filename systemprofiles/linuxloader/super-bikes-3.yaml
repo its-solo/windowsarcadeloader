@@ -15,6 +15,10 @@ input:
   # the wheel and the pedals are analog: no d-pad from the stick
   stick_as_dpad: false
   keyboard_ramp_ms: 500
+  # the game centers its handlebar with a constant force: no rumble in every turn on a gamepad, only
+  # the hits
+  ffb:
+    pad_fade_ms: 200
   gamepad:
     r2: accel
     l2: brake
