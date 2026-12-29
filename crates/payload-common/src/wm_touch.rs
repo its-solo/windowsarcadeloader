@@ -16,7 +16,6 @@ use crate::{iat, log};
 
 pub type P = *mut c_void;
 
-const WM_TOUCH: u32 = 0x0240;
 const SM_DIGITIZER: i32 = 94;
 const SM_MAXIMUMTOUCHES: i32 = 95;
 /// `NID_INTEGRATED_TOUCH | NID_MULTI_INPUT | NID_READY`.
@@ -86,6 +85,8 @@ unsafe extern "system" fn get_touch_input_info(handle: usize, count: u32, out: *
     }
     let frames = FRAMES.lock().unwrap();
     let Some(frame) = frames.get(handle & (SLOTS - 1)) else { return 0 };
+    static READ: std::sync::Once = std::sync::Once::new();
+    READ.call_once(|| log!("wm_touch: the game read its first touch"));
     let n = frame.len().min(count as usize);
     unsafe { std::ptr::copy_nonoverlapping(frame.as_ptr(), out, n) };
     1
@@ -145,7 +146,6 @@ pub fn install(base: usize) {
 
 /// Posts a `WM_TOUCH` of `points` (at most [`MAX_POINTS`]) to `hwnd`.
 pub fn post(hwnd: P, points: &[Point]) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
     if points.is_empty() || REAL_GET_PROC.load(Ordering::Relaxed) == 0 {
         return;
     }
@@ -158,5 +158,5 @@ pub fn post(hwnd: P, points: &[Point]) {
     let n = frame.len();
     let slot = SEQ.fetch_add(1, Ordering::Relaxed) % SLOTS;
     FRAMES.lock().unwrap()[slot] = frame;
-    unsafe { PostMessageW(hwnd, WM_TOUCH, n, (HANDLE_MARK | slot) as isize) };
+    crate::wm_touch_screen::post_wm_touch(hwnd, n, HANDLE_MARK | slot);
 }

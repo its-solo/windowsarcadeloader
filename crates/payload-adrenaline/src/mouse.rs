@@ -113,7 +113,6 @@ const TOUCH_DOWN: u32 = 2;
 const TOUCH_UP: u32 = 4;
 /// `TOUCHEVENTF_PRIMARY`.
 const TOUCH_PRIMARY: u32 = 0x10;
-const WM_TOUCH: u32 = 0x0240;
 const WM_POINTERUPDATE: u32 = 0x0245;
 const WM_POINTERDOWN: u32 = 0x0246;
 const WM_POINTERUP: u32 = 0x0247;
@@ -136,7 +135,7 @@ static FINGER_STATE: [AtomicI32; 3] = [const { AtomicI32::new(0) }; 3];
 /// point TouchScript's `ScreenToClient` turns back into them).
 fn post_touch(hwnd: windows_sys::Win32::Foundation::HWND, flags: u32, at: (i32, i32)) {
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
-    use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
+    use wal_payload_common::wm_touch_screen::{post_touch_message, post_wm_touch};
     let mut p = POINT { x: at.0, y: at.1 };
     unsafe { ClientToScreen(hwnd, &mut p) };
     for (slot, v) in FINGER_STATE.iter().zip([flags as i32, p.x, p.y]) {
@@ -147,7 +146,7 @@ fn post_touch(hwnd: windows_sys::Win32::Foundation::HWND, flags: u32, at: (i32, 
         for (slot, v) in TOUCH_EVENTS[seq].iter().zip([(flags | TOUCH_PRIMARY) as i32, p.x, p.y]) {
             slot.store(v, Ordering::Relaxed);
         }
-        unsafe { PostMessageW(hwnd, WM_TOUCH, 1, (TOUCH_MARK | seq) as isize) };
+        post_wm_touch(hwnd, 1, TOUCH_MARK | seq);
     } else if WIN8.load(Ordering::Relaxed) {
         // both sources subclass the window (Win7's first): one touch only
         let message = match flags {
@@ -156,7 +155,7 @@ fn post_touch(hwnd: windows_sys::Win32::Foundation::HWND, flags: u32, at: (i32, 
             _ => WM_POINTERUPDATE,
         };
         let lparam = ((p.y as u16 as isize) << 16) | p.x as u16 as isize;
-        unsafe { PostMessageW(hwnd, message, FINGER as usize, lparam) };
+        post_touch_message(hwnd, message, FINGER as usize, lparam);
     }
 }
 
@@ -186,7 +185,9 @@ unsafe extern "system" fn get_foreground_window() -> *mut c_void {
     if hwnd.is_null() { unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } } else { hwnd }
 }
 
-unsafe extern "system" fn register_touch_window(_hwnd: *mut c_void, _flags: u32) -> i32 {
+/// TouchScript subclasses the window right after: the payload's subclass under its own.
+unsafe extern "system" fn register_touch_window(hwnd: *mut c_void, _flags: u32) -> i32 {
+    wal_payload_common::wm_touch_screen::subclass_touch_window(hwnd);
     1
 }
 
@@ -206,6 +207,8 @@ unsafe extern "system" fn get_touch_input_info(input: *mut c_void, count: u32, i
     if h & !0xFFFF != TOUCH_MARK || count == 0 || inputs.is_null() || (size as usize) < 32 + 2 * ptr {
         return 0;
     }
+    static READ: std::sync::Once = std::sync::Once::new();
+    READ.call_once(|| log!("mouse: the game read its first touch"));
     let [flags, x, y] = TOUCH_EVENTS[h % TOUCH_SLOTS].each_ref().map(|v| v.load(Ordering::Relaxed));
     unsafe {
         std::ptr::write_bytes(inputs, 0, size as usize);

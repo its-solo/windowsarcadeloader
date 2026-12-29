@@ -131,26 +131,53 @@ pub unsafe extern "system" fn get_system_metrics(index: i32) -> i32 {
 }
 
 /// The windows the game registered for touches (subclassed, [`touch_proc`]) and their own
-/// procedures. The touches go to the first the payload sized (its main window: Mario Party's
+/// procedures (Unicode: true). The touches go to the first the payload sized (its main window: Mario Party's
 /// satellite registers its hidden sub display's window first, its touches there reached no
 /// button; the main window is resized after it registered), else the first.
-static TOUCH_PROCS: std::sync::Mutex<Vec<(usize, usize)>> = std::sync::Mutex::new(Vec::new());
+static TOUCH_PROCS: std::sync::Mutex<Vec<(usize, usize, bool)>> = std::sync::Mutex::new(Vec::new());
 
-/// The payload's private message carrying a `WM_TOUCH` (`RegisterWindowMessageW`): Windows
-/// never delivers a posted `WM_TOUCH` to the window procedure (Tetote X Connect's Unity read no
-/// touch on native Windows; Wine does), the subclass turns it into one on the window's thread.
-fn wal_touch_message() -> u32 {
-    static MSG: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *MSG.get_or_init(|| unsafe { windows_sys::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW(windows_sys::w!("WalTouch")) })
+/// The messages Windows takes from its own touch input only: posted, they are refused
+/// (`WM_TOUCH`: invalid handle, `WM_POINTER*`: invalid message); Wine takes them.
+/// `WM_POINTERUPDATE`, `WM_POINTERDOWN`, `WM_POINTERUP`: 0x245-0x247.
+const TOUCH_MESSAGES: [u32; 4] = [WM_TOUCH, 0x0245, 0x0246, 0x0247];
+
+/// The payload's private messages carrying [`TOUCH_MESSAGES`] (`RegisterWindowMessageW`):
+/// Windows never delivers a posted `WM_TOUCH` to the window procedure (Tetote X Connect's Unity
+/// read no touch on native Windows; Wine does), the subclass turns them back on the window's
+/// thread.
+fn private_messages() -> &'static [u32; 4] {
+    static MSG: std::sync::OnceLock<[u32; 4]> = std::sync::OnceLock::new();
+    MSG.get_or_init(|| {
+        use windows_sys::{Win32::UI::WindowsAndMessaging::RegisterWindowMessageW, w};
+        [w!("WalTouch"), w!("WalPointerUpdate"), w!("WalPointerDown"), w!("WalPointerUp")].map(|name| unsafe { RegisterWindowMessageW(name) })
+    })
 }
 
+/// `hwnd`'s window procedure of its own kind (ANSI or Unicode: true), 0 if none.
+fn window_proc(hwnd: HWND) -> (usize, bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GWLP_WNDPROC, GetWindowLongPtrA, GetWindowLongPtrW, IsWindowUnicode};
+    let unicode = unsafe { IsWindowUnicode(hwnd) } != 0;
+    let proc = if unicode { unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) } } else { unsafe { GetWindowLongPtrA(hwnd, GWLP_WNDPROC) } };
+    (proc as usize, unicode)
+}
+
+/// The window's procedure, the game's (or a later subclass) under it. A private message is
+/// given to the window's outermost procedure as the message it carries: the game's subclass,
+/// when it was made over this one (Candy Crush Arcade's TouchScript).
 unsafe extern "system" fn touch_proc(hwnd: HWND, msg: u32, wparam: usize, lparam: isize) -> isize {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{CallWindowProcA, CallWindowProcW, DefWindowProcW, IsWindowUnicode, WNDPROC};
-    let orig = TOUCH_PROCS.lock().ok().and_then(|p| p.iter().find(|(h, _)| *h == hwnd as usize).map(|&(_, p)| p));
-    let Some(orig) = orig else { return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) } };
-    let orig: WNDPROC = unsafe { std::mem::transmute(orig) };
-    let msg = if msg == wal_touch_message() { WM_TOUCH } else { msg };
-    if unsafe { IsWindowUnicode(hwnd) } == 0 { unsafe { CallWindowProcA(orig, hwnd, msg, wparam, lparam) } } else { unsafe { CallWindowProcW(orig, hwnd, msg, wparam, lparam) } }
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CallWindowProcA, CallWindowProcW, DefWindowProcW, WNDPROC};
+    let orig = TOUCH_PROCS.lock().ok().and_then(|p| p.iter().find(|(h, ..)| *h == hwnd as usize).map(|&(_, p, unicode)| (p, unicode)));
+    let Some(mut to) = orig else { return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) } };
+    let mut msg = msg;
+    if let Some(i) = private_messages().iter().position(|&m| m == msg) {
+        msg = TOUCH_MESSAGES[i];
+        let outermost = window_proc(hwnd);
+        if outermost.0 != 0 && outermost.0 != touch_proc as *const () as usize {
+            to = outermost;
+        }
+    }
+    let proc: WNDPROC = unsafe { std::mem::transmute(to.0) };
+    if to.1 { unsafe { CallWindowProcW(proc, hwnd, msg, wparam, lparam) } } else { unsafe { CallWindowProcA(proc, hwnd, msg, wparam, lparam) } }
 }
 
 /// `hwnd` subclassed once (the touches posted to it are its `WM_TOUCH`), and made the touches'
@@ -159,31 +186,30 @@ unsafe extern "system" fn touch_proc(hwnd: HWND, msg: u32, wparam: usize, lparam
 /// An ANSI window (Synchronica's) keeps an ANSI procedure: with a Unicode one, Windows
 /// translates the message on its way to the game's procedure and drops a `WM_TOUCH`.
 pub fn subclass_touch_window(hwnd: HWND) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GWLP_WNDPROC, GetWindowLongPtrA, GetWindowLongPtrW, IsWindowUnicode, SetWindowLongPtrA, SetWindowLongPtrW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GWLP_WNDPROC, SetWindowLongPtrA, SetWindowLongPtrW};
     if hwnd.is_null() {
         return;
     }
-    let _ = wal_touch_message();
-    let ansi = unsafe { IsWindowUnicode(hwnd) } == 0;
+    let _ = private_messages();
+    let (old, unicode) = window_proc(hwnd);
     // the window's procedure recorded before it is replaced, the lock not held while it is: a
     // message sent meanwhile runs [`touch_proc`], which takes the lock (a second window's
     // subclass froze the game's window thread)
     {
         let mut procs = TOUCH_PROCS.lock().unwrap();
-        if procs.iter().any(|(h, _)| *h == hwnd as usize) {
+        if procs.iter().any(|(h, ..)| *h == hwnd as usize) {
             return;
         }
-        let old = if ansi { unsafe { GetWindowLongPtrA(hwnd, GWLP_WNDPROC) } } else { unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) } } as usize;
         if old == 0 {
             return;
         }
-        procs.push((hwnd as usize, old));
+        procs.push((hwnd as usize, old, unicode));
     }
     let proc = touch_proc as *const () as usize;
-    if ansi {
-        unsafe { SetWindowLongPtrA(hwnd, GWLP_WNDPROC, proc as _) };
-    } else {
+    if unicode {
         unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, proc as _) };
+    } else {
+        unsafe { SetWindowLongPtrA(hwnd, GWLP_WNDPROC, proc as _) };
     }
 }
 
@@ -210,10 +236,10 @@ fn touch_hwnd() -> HWND {
     let procs = TOUCH_PROCS.lock().unwrap();
     let h = procs
         .iter()
-        .find(|(h, _)| Some(*h) == picked)
-        .or_else(|| procs.iter().find(|(h, _)| crate::window::requested(*h as HWND).is_some()))
+        .find(|(h, ..)| Some(*h) == picked)
+        .or_else(|| procs.iter().find(|(h, ..)| crate::window::requested(*h as HWND).is_some()))
         .or(procs.first())
-        .map_or(0, |&(h, _)| h);
+        .map_or(0, |&(h, ..)| h);
     drop(procs);
     static LAST: AtomicUsize = AtomicUsize::new(0);
     if h != 0 && LAST.swap(h, Ordering::Relaxed) != h {
@@ -225,13 +251,21 @@ fn touch_hwnd() -> HWND {
 /// Posts a `WM_TOUCH` of `count` touches to `hwnd`, `handle` their `HTOUCHINPUT` (a game with
 /// touch functions of its own: crossbeats REV.).
 pub fn post_wm_touch(hwnd: HWND, count: usize, handle: usize) {
+    post_touch_message(hwnd, WM_TOUCH, count, handle as isize);
+}
+
+/// Posts one of [`TOUCH_MESSAGES`] to `hwnd` (subclassed if it was not).
+pub fn post_touch_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) {
     subclass_touch_window(hwnd);
-    unsafe { PostMessageW(hwnd, touch_message_for(hwnd), count, handle as isize) };
+    let i = TOUCH_MESSAGES.iter().position(|&m| m == message);
+    let subclassed = TOUCH_PROCS.lock().unwrap().iter().any(|(h, ..)| *h == hwnd as usize);
+    let message = i.filter(|_| subclassed).map_or(message, |i| private_messages()[i]);
+    unsafe { PostMessageW(hwnd, message, wparam, lparam) };
 }
 
 /// The message a touch is posted as to `hwnd`: the private one to the subclassed window.
 fn touch_message_for(hwnd: HWND) -> u32 {
-    if TOUCH_PROCS.lock().unwrap().iter().any(|(h, _)| *h == hwnd as usize) { wal_touch_message() } else { WM_TOUCH }
+    if TOUCH_PROCS.lock().unwrap().iter().any(|(h, ..)| *h == hwnd as usize) { private_messages()[0] } else { WM_TOUCH }
 }
 
 pub unsafe extern "system" fn register_touch_window(hwnd: HWND, flags: u32) -> i32 {
@@ -582,6 +616,46 @@ mod subclass_tests {
             unsafe { DispatchMessageA(&msg) };
         }
         assert_eq!(GOT_ANSI.load(Ordering::Relaxed), 2);
+        unsafe { DestroyWindow(hwnd) };
+    }
+
+    static GOT_OVER: Mutex<Vec<(u32, usize)>> = Mutex::new(Vec::new());
+    static UNDER: AtomicUsize = AtomicUsize::new(0);
+
+    /// The game's own subclass (TouchScript's): the touches its, the rest to the one under.
+    unsafe extern "system" fn over_proc(hwnd: HWND, msg: u32, wparam: usize, lparam: isize) -> isize {
+        if TOUCH_MESSAGES.contains(&msg) {
+            GOT_OVER.lock().unwrap().push((msg, wparam));
+        }
+        let under = unsafe { std::mem::transmute(UNDER.load(Ordering::Relaxed)) };
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::CallWindowProcA(under, hwnd, msg, wparam, lparam) }
+    }
+
+    /// Touches and pointers posted to a Unicode window the game subclasses (ANSI) after the
+    /// payload, twice as TouchScript turned off and on again.
+    #[test]
+    fn posted_messages_reach_the_games_later_subclass() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GWLP_WNDPROC, MSG, PeekMessageW, SetWindowLongPtrA};
+        let class = windows_sys::w!("WalTouchTestOver");
+        let wc = WNDCLASSW { lpfnWndProc: Some(DefWindowProcW), lpszClassName: class, ..unsafe { std::mem::zeroed() } };
+        unsafe { RegisterClassW(&wc) };
+        let hwnd = unsafe { CreateWindowExW(0, class, class, 0, 0, 0, 10, 10, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null()) };
+        assert!(!hwnd.is_null());
+        for _ in 0..2 {
+            subclass_touch_window(hwnd);
+            let under = unsafe { SetWindowLongPtrA(hwnd, GWLP_WNDPROC, over_proc as *const () as usize as _) };
+            UNDER.store(under as usize, Ordering::Relaxed);
+            GOT_OVER.lock().unwrap().clear();
+            for (i, m) in TOUCH_MESSAGES.into_iter().enumerate() {
+                post_touch_message(hwnd, m, i + 1, 0);
+            }
+            let mut msg: MSG = unsafe { std::mem::zeroed() };
+            while unsafe { PeekMessageW(&mut msg, hwnd, 0, 0, 1) } != 0 {
+                unsafe { DispatchMessageW(&msg) };
+            }
+            assert_eq!(*GOT_OVER.lock().unwrap(), [(0x240, 1), (0x245, 2), (0x246, 3), (0x247, 4)]);
+            unsafe { SetWindowLongPtrA(hwnd, GWLP_WNDPROC, under) };
+        }
         unsafe { DestroyWindow(hwnd) };
     }
 }

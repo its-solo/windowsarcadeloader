@@ -61,6 +61,8 @@ static REAL_GET_POINTER_INFO: std::sync::atomic::AtomicUsize = std::sync::atomic
 /// `GetPointerInfo(id, POINTER_INFO*)`: the pinch's pointers are touches (`PT_TOUCH`).
 unsafe extern "system" fn get_pointer_info(id: u32, info: *mut u32) -> i32 {
     if PINCH_IDS.contains(&id) {
+        static READ: std::sync::Once = std::sync::Once::new();
+        READ.call_once(|| log!("touch: the game read its first pointer"));
         if !info.is_null() {
             // POINTER_INFO (96 bytes on 64-bit, 88 on 32-bit): pointerType, pointerId, the rest 0
             unsafe { std::ptr::write_bytes(info.cast::<u8>(), 0, if cfg!(target_pointer_width = "64") { 96 } else { 88 }) };
@@ -80,12 +82,11 @@ unsafe extern "system" fn get_pointer_info(id: u32, info: *mut u32) -> i32 {
 
 /// Posts pointer message `message` of pointer `id` at client point (`x`, `y`).
 fn post_pointer(hwnd: *mut core::ffi::c_void, message: u32, id: u32, (x, y): (i32, i32)) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
     let mut at = POINT { x, y };
     unsafe { ClientToScreen(hwnd, &mut at) };
     let flags = if message == WM_POINTERUP { 0x0002 } else { POINTER_FLAGS_CONTACT };
     let lparam = ((at.y as u16 as isize) << 16) | at.x as u16 as isize;
-    unsafe { PostMessageW(hwnd, message, flags << 16 | id as usize, lparam) };
+    wal_payload_common::wm_touch_screen::post_touch_message(hwnd, message, flags << 16 | id as usize, lparam);
 }
 
 pub(crate) fn enabled() -> bool {
