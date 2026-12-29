@@ -4911,6 +4911,12 @@ keyboard) is hidden.
   in a borderless screen-sized window. Its window (the DirectX sample framework's) has a menu
   bar (File: Go/stop, Single step, Change device, Exit): `WAL_WINDOW_POPUP` removes top-level
   windows' menu bars (at creation and the game's `SetMenu`).
+- **Sound.** `libamsd.dll` puts DirectSound's I3DL2 reverb on its 32 buffers (`ds8loop.cpp`:
+  arena preset, room 0 dB), with no way out when `SetFX` fails: null interface, crash at rva
+  0x1b2a. Windows 11's `dsdmo.dll` no longer has that effect (issue #116): the Waves reverb takes
+  its place (`payload-common/dsound_reverb.rs`, any game). Its mix is a crossfade (at 0 dB the
+  sound itself is gone): the I3DL2 levels are turned into the same share of reverb. Wine has the
+  effect but it adds no reverb.
 - **Input filtering.** DirectInput disabled (td4.ini's keyboard mode), `GetLogicalDriveStringsA`
   C: alone.
 

@@ -112,6 +112,7 @@ pub mod com_local;
 #[cfg(windows)]
 pub mod xaudio2;
 pub mod dsound_speakers;
+pub mod dsound_reverb;
 pub mod dsound_capture;
 pub mod ps_constants;
 pub mod peek;
@@ -360,6 +361,8 @@ pub fn start(name: &'static str) {
             cpus::init();
             // `WAL_DS3D_HEAD_RELATIVE`: 3D sounds around the listener the game sets
             ds3d::init();
+            // after them: buffers with the I3DL2 reverb, which Windows 11 lacks
+            dsound_reverb::init();
             peek::init();
             peek::init_debug_strings();
             peek::init_sampler();
