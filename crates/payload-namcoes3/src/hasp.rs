@@ -91,7 +91,7 @@ pub unsafe extern "C" fn hasp_read(_h: u32, file: u32, offset: u32, len: u32, bu
     if crate::tc5::is_tc5() {
         mem[0xD00..0xD0C].copy_from_slice(crate::tc5::HASP_SERIAL);
     } else if crate::lla::is_lla() {
-        mem[0xD00..0xD0C].copy_from_slice(crate::lla::SERIAL);
+        mem[0xD00..0xD0C].copy_from_slice(&crate::lla::serial());
     } else if let Some(version) = crate::wmmt5::version() {
         let serial = crate::wmmt5::cabinet_serial(version.serial);
         mem[0xD00..0xD0C].copy_from_slice(serial.as_bytes());

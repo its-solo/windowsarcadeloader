@@ -9,7 +9,10 @@
 //! Game: the dongle thread (0xa30950) checks every 3 seconds either a USB key (the
 //! enumeration at 0x20b0, id 0x0c10) or the HASP (0xa2ac80: 0x40 bytes at 0xd00, byte 0x3f the
 //! complement of 0x3e, then 13 bytes against the serial template 0x16b3248, '*' matching any
-//! character). Both answer [`SERIAL`].
+//! character). The scripts set both from the language: Japanese the USB key, "27281*15****",
+//! international the HASP, "27282*15****", Chinese "27285*15****". Both answer [`serial`],
+//! made to match the template (error 19-21 otherwise). Some dumps' exe has "JPN" and "INT"
+//! swapped (the HASP with -Language=JPN) and the USB key check patched out (0xa30740).
 //!
 //! Guns: the cabinet's gun board is a camera on COM2 (115200 bauds) streaming 12-byte packets
 //! `5F player x y buttons F5` (x, y: f32 camera coordinates, 0..1 across its view; buttons:
@@ -37,8 +40,11 @@ const GAME: &str = "DomeShooterGame-Win64-Shipping.exe";
 
 /// The cabinet serial (HASP and USB key). The launcher's gun controller check (0x68ad0, error
 /// 06-01) wants "2728", then characters 8 and 9 '0', 10 '0'..'4', 11 not '0'; the game its
-/// template ("27282*15****").
-pub(crate) const SERIAL: &[u8; 12] = b"272820150001";
+/// template (see [`serial`]).
+const SERIAL: &[u8; 12] = b"272820150001";
+
+/// The game's serial template, '*' for any character (all '*' until the scripts set it).
+const SERIAL_TEMPLATE: usize = 0x16b3248;
 
 /// The game's gun parameters (dome geometry, window size), set when it opens the port.
 const GUN_PARAMS: usize = 0x181ff70;
@@ -48,8 +54,28 @@ pub(crate) fn is_lla() -> bool {
 }
 
 unsafe extern "C" fn usb_key_enum(_a: i32, _b: i32, _c: u16, _d: u16, out: *mut u8) -> i32 {
-    unsafe { patches::usb_key(out, 0x0c10, SERIAL) };
+    let serial = serial();
+    unsafe { patches::usb_key(out, 0x0c10, &serial) };
+    static LOGGED: std::sync::Once = std::sync::Once::new();
+    LOGGED.call_once(|| log!("lla: usb key serial {}", String::from_utf8_lossy(&serial)));
     1
+}
+
+/// [`SERIAL`] with the fixed characters of the game's template (as it is in the launcher).
+pub(crate) fn serial() -> [u8; 12] {
+    let mut serial = *SERIAL;
+    let base = crate::game_base();
+    if base == 0 {
+        return serial;
+    }
+    let template = base + SERIAL_TEMPLATE;
+    for (i, c) in serial.iter_mut().enumerate() {
+        let t = unsafe { *((template + i) as *const u8) };
+        if t != b'*' && t != 0 {
+            *c = t;
+        }
+    }
+    serial
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
