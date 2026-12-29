@@ -1131,9 +1131,37 @@ static REFUSED_MODE: AtomicU32 = AtomicU32::new(0);
 
 /// [`requested`], or on native Windows the display mode the game asked for when its window was
 /// not resized by the payload (Frenzy Express: a screen-sized window after a 640x480 mode change,
-/// its OpenGL picture in the corner).
+/// its OpenGL picture in the corner). The same for a window that asked for the whole screen: the
+/// payload's is one line taller there ([`gl_window_height`]), so that size is remembered too.
 pub fn requested_or_mode(hwnd: HWND) -> Option<(u32, u32)> {
-    requested(hwnd).or_else(|| mode_fallback(REFUSED_MODE.load(Ordering::Relaxed), crate::registry::under_wine()))
+    let mode = mode_fallback(REFUSED_MODE.load(Ordering::Relaxed), crate::registry::under_wine());
+    let (w, h) = crate::desktop::screen_size();
+    picture_size(requested(hwnd), mode, (w as u32, h as u32))
+}
+
+fn picture_size(requested: Option<(u32, u32)>, mode: Option<(u32, u32)>, screen: (u32, u32)) -> Option<(u32, u32)> {
+    match requested {
+        Some(size) if size != screen => Some(size),
+        _ => mode.or(requested),
+    }
+}
+
+#[cfg(test)]
+mod picture_size_tests {
+    use super::picture_size;
+
+    #[test]
+    fn the_mode_for_a_window_asking_for_the_screen() {
+        let screen = (3840, 2160);
+        // Frenzy Express at 4K: its window the screen's size, its mode 640x480
+        assert_eq!(picture_size(Some(screen), Some((640, 480)), screen), Some((640, 480)));
+        assert_eq!(picture_size(None, Some((640, 480)), screen), Some((640, 480)));
+        // a window's own size first
+        assert_eq!(picture_size(Some((1024, 768)), Some((640, 480)), screen), Some((1024, 768)));
+        // no mode asked for
+        assert_eq!(picture_size(Some(screen), None, screen), Some(screen));
+        assert_eq!(picture_size(None, None, screen), None);
+    }
 }
 
 fn mode_fallback(mode: u32, wine: bool) -> Option<(u32, u32)> {
