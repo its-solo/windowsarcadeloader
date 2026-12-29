@@ -581,10 +581,40 @@ unsafe fn wrap_device_slots(dev: P) {
         if QUERY_FIX.load(Ordering::Relaxed) {
             patch(dev, DEV_CREATE_QUERY, create_query as *const () as usize, &ORIG_CREATE_QUERY);
         }
+        if SPLIT_CONSTANTS.load(Ordering::Relaxed) {
+            patch(dev, DEV_CREATE_PIXEL_SHADER, create_pixel_shader as *const () as usize, &ORIG_CREATE_PIXEL_SHADER);
+        }
         if crate::desktop::size().is_some() {
             patch(dev, DEV_GET_DISPLAY_MODE, dev_display_mode as *const () as usize, &ORIG_DEV_DISPLAY_MODE);
         }
     }
+}
+
+/// The game's pixel shaders that Windows refuses for an instruction reading two constant
+/// registers are created with it split (`ps_constants`). Before the device's creation.
+pub fn split_shader_constants() {
+    SPLIT_CONSTANTS.store(true, Ordering::Relaxed);
+}
+
+static SPLIT_CONSTANTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ORIG_CREATE_PIXEL_SHADER: AtomicUsize = AtomicUsize::new(0);
+const DEV_CREATE_PIXEL_SHADER: usize = 106;
+
+unsafe extern "system" fn create_pixel_shader(dev: P, code: *const u32, out: *mut P) -> HRESULT {
+    let orig: unsafe extern "system" fn(P, *const u32, *mut P) -> HRESULT = unsafe { std::mem::transmute(ORIG_CREATE_PIXEL_SHADER.load(Ordering::Relaxed)) };
+    let hr = unsafe { orig(dev, code, out) };
+    if hr >= 0 || code.is_null() {
+        return hr;
+    }
+    let Some(fixed) = crate::ps_constants::split(unsafe { std::slice::from_raw_parts(code, crate::ps_constants::len(code)) }) else {
+        return hr;
+    };
+    let fixed_hr = unsafe { orig(dev, fixed.as_ptr(), out) };
+    static LOGGED: AtomicUsize = AtomicUsize::new(0);
+    if LOGGED.fetch_add(1, Ordering::Relaxed) < 4 {
+        log!("d3d9: pixel shader refused ({hr:#x}), its two-constant instructions split: {fixed_hr:#x}");
+    }
+    fixed_hr
 }
 
 /// TextureCaps of the caps just read: logged, and power of two only with `WAL_D3D9_POW2`.

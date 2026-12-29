@@ -52,6 +52,9 @@
 //!   x87 code divides by zero (nGlide: goose's exception handler, the game closed). goose's
 //!   `_control87` keeps every exception masked and the MXCSR as it was.
 //!
+//! - **Sky on Windows.** nGlide's pixel shaders for the backgrounds read two constant registers in
+//!   one instruction: Windows refuses them, the sky was drawn yellow and green (issue #113);
+//!   they are created with it split (`ps_constants`).
 //! - **Operator menu.** On the cabinet the test mode is dip switch S2-1 (the dip word +6, bit 0,
 //!   active low): wincsm closes the game and runs `diagnostics\diag.exe` (GDI menus, the game's
 //!   `diagdll.dll` tests), which carries its own copy of goose's I/O code (wincsm search
@@ -817,6 +820,7 @@ fn init_game() {
         return;
     };
     log!("arcticthunder: {}", build.name);
+    wal_payload_common::screenshot::split_shader_constants();
     if let Some((rva, session)) = build.dongle {
         if unsafe { std::slice::from_raw_parts((exe + rva) as *const u8, 6) } == DONGLE_CODE
             && unsafe { std::slice::from_raw_parts((exe + session) as *const u8, 5) } == DONGLE_SESSION_CODE
