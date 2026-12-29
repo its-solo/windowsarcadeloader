@@ -2,6 +2,16 @@ name: Bug report
 description: A game or the loader does not work as expected
 labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **Before reporting: use a clean dump.** The game's folder must hold the original game files only, without any other loader, patch or plugin. They conflict with this loader (controls not working, crashes, black screen). Remove, or start again from a clean dump:
+        - BepInEx / Unity Doorstop: the `BepInEx` folder, `doorstop_config.ini`, and the `winhttp.dll` or `version.dll` that comes with them
+        - DemulShooter plugins
+        - JConfig and any other arcade loader: their DLLs, executables and settings files
+        - Force feedback plugins, and other controls or graphics wrappers added to the game
+
+        Then try the game again, and report the issue if it is still there.
   - type: dropdown
     id: os
     attributes:
