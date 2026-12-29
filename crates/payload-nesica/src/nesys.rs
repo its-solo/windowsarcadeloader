@@ -238,8 +238,16 @@ fn http_access(pipe: &Pipe, data: &[u8]) {
     // overflows its stack: the game ended at the start of a credit)
     let alive = url.contains("/alive/") && std::env::var("WAL_NESICA_GAME").is_ok_and(|g| g.trim() == "puzzledragons");
     let custom_body;
+    // Groove Coaster's credits of the day of a card (`.../PlayInfo.php?card_id=...`): `1` and the count
+    let plays = (crate::groovecoaster::detected() && url.contains("/PlayInfo.php")).then(|| {
+        let id: String = url.split_once("card_id=").map_or("", |(_, id)| id).chars().take_while(char::is_ascii_digit).collect();
+        format!("1\n{}", crate::groovecoaster_server::play_count(&id)).into_bytes()
+    });
     let (status, status_line, reply_body): (u32, &str, &[u8]) = if alive {
         (200, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n", b"60")
+    } else if let Some(plays) = plays {
+        custom_body = plays;
+        (200, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n", &custom_body)
     } else if object_storage && let Some((status, body)) = object_reply {
         custom_body = body;
         (status, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n", &custom_body)
@@ -704,6 +712,18 @@ fn handle(pipe: &Pipe, command: u32, data: &[u8]) {
         CARD_REISSUE_REQUEST => send(pipe, CARD_REISSUE_REPLY, &card_status(100, &[])),
         INCOME_START_REQUEST | INCOME_END_REQUEST | INCOME_CONTINUE_REQUEST | INCOME_FREE_START_REQUEST => {
             send(pipe, INCOME_STATUS_REPLY, &Out::default().u32(0).u32(1).0)
+        }
+        // Groove Coaster's rankings: { u32 cmd_type; u32 tenpo_id; u32 paramSize; param }, answered
+        // { u32 result (1: OK); u32 size; data } (NesysService.exe 0x41F280 / 0x41F6D0)
+        RANKING_DATA_REQUEST
+            if crate::groovecoaster::detected()
+                && let Some(mut rank) = crate::groovecoaster_server::ranking(
+                    u32_at(data, 0),
+                    &String::from_utf8_lossy(&data[12.min(data.len())..]),
+                ) =>
+        {
+            rank.push(0);
+            send(pipe, RANKING_DATA_REPLY, &Out::default().u32(1).u32(rank.len() as u32).bytes(&rank).0)
         }
         RANKING_DATA_REQUEST => send(pipe, RANKING_DATA_REPLY, &Out::default().u32(1).u32(0).0),
         UPLOAD_CONFIG_REQUEST => send(pipe, UPLOAD_CONFIG_REPLY, &Out::default().u32(1).0),

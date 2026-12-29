@@ -9,8 +9,11 @@
 //! clears, play counts), `bdata.xml` (the player's settings block); each the fields of the game's
 //! last write. A card without `card.xml` is unregistered (status 23): the game offers the new
 //! player's registration, which creates it. Everything is unlocked: the avatars, items, skins and
-//! titles of the game's `data/boot` lists (their counts, the first 16 bits big-endian), the songs
-//! of `data/boot/stage_param.dat`.
+//! titles, navigators and sound effects of the game's `data/boot` lists (their counts, the first
+//! 16 bits big-endian), the songs of `data/boot/stage_param.dat` and their EXTRA charts.
+//!
+//! The rankings ([`ranking`], NESYS 0x13) are those of the cabinet's saved cards; `plays.txt` of a
+//! card counts its credits of the day ([`play_count`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -35,11 +38,36 @@ const READ_NAVIGATOR: u32 = 443;
 const READ_MUSIC_EXTRA: u32 = 465;
 const READ_MUSIC_AOU: u32 = 467;
 const READ_COIN: u32 = 468;
+const READ_UNLOCK_REWARD: u32 = 507;
+const READ_UNLOCK_KEYNUM: u32 = 509;
+const READ_SOUND_EFFECT: u32 = 8458;
+const READ_GET_MESSAGE: u32 = 8461;
+const READ_COND: u32 = 8465;
+const READ_TOTAL_TROPHY: u32 = 8468;
 const GET_SESSION: u32 = 401;
 const START_SESSION: u32 = 402;
 const WRITE_CARD: u32 = 771;
 const WRITE_DETAIL: u32 = 772;
 const WRITE_BDATA: u32 = 776;
+
+/// Ranking requests (`cmd_type`).
+const RANK_SHOP: u32 = 4098;
+const RANK_GLOBAL: u32 = 4119;
+const RANK_PLAY_NUM: u32 = 6657;
+const RANK_EVENT: u32 = 6661;
+const RANK_W_SCORE: u32 = 6663;
+const RANK_W_PLAY_NUM: u32 = 6664;
+const RANK_W_SHOP: u32 = 6665;
+const RANK_MONTHLY: u32 = 6666;
+
+/// The rows of a score ranking.
+const RANK_ROWS: usize = 30;
+
+/// The shop of the NESYS certificate (nesys.rs), every card's.
+const TENPO_ID: u32 = 1337;
+
+/// The trophies of every card (the card server's fixed number).
+const TROPHIES: u32 = 8;
 
 /// The coins of every card (the card server's default).
 const COINS: u32 = 900000;
@@ -122,11 +150,29 @@ fn count(file: &str) -> usize {
     std::fs::read(format!("data\\boot\\{file}")).ok().filter(|d| d.len() >= 2).map_or(0, |d| u16::from_be_bytes([d[0], d[1]]) as usize)
 }
 
-/// The songs of `data/boot/stage_param.dat`: id, title, artist. Records are a 32-bit id and
+struct Song {
+    id: u32,
+    title: String,
+    artist: String,
+    /// The levels of its charts (SIMPLE, NORMAL, HARD, EXTRA), 0 without a chart: all 0 for the
+    /// random picks, the tutorials and the removed songs.
+    levels: [u8; 4],
+}
+
+/// The chart levels of a song record (the bytes after its artist): they follow its length, a
+/// string `m:ss`. The strings before the length differ per version.
+fn levels(record: &[u8]) -> [u8; 4] {
+    record
+        .windows(9)
+        .find(|w| w[0] == 4 && w[1].is_ascii_digit() && w[2] == b':' && w[3].is_ascii_digit() && w[4].is_ascii_digit())
+        .map_or([0; 4], |w| [w[5], w[6], w[7], w[8]])
+}
+
+/// The songs of `data/boot/stage_param.dat`. Records are a 32-bit id and
 /// length-prefixed strings (title, short ASCII name, artist) followed by other fields: found by
 /// that pattern, ids increasing.
-fn songs() -> &'static Vec<(u32, String, String)> {
-    static SONGS: OnceLock<Vec<(u32, String, String)>> = OnceLock::new();
+fn songs() -> &'static Vec<Song> {
+    static SONGS: OnceLock<Vec<Song>> = OnceLock::new();
     SONGS.get_or_init(|| {
         let d = std::fs::read("data\\boot\\stage_param.dat").unwrap_or_default();
         let string = |pos: usize, empty: bool| -> Option<(&[u8], usize)> {
@@ -134,7 +180,9 @@ fn songs() -> &'static Vec<(u32, String, String)> {
             ((len > 0 || empty) && pos + 1 + len <= d.len()).then(|| (&d[pos + 1..pos + 1 + len], pos + 1 + len))
         };
         let text = |b: &[u8]| std::str::from_utf8(b).ok().filter(|t| t.chars().all(|c| c >= ' ')).map(str::to_string);
-        let mut out = Vec::new();
+        let mut out: Vec<Song> = Vec::new();
+        // where the fields after each song's artist start, and where its record does
+        let mut places: Vec<(usize, usize)> = Vec::new();
         let (mut i, mut last) = (2usize, 0u32);
         while i + 8 < d.len() {
             let id = u32::from_be_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
@@ -151,14 +199,19 @@ fn songs() -> &'static Vec<(u32, String, String)> {
             });
             match found {
                 Some((title, artist, next)) => {
-                    out.push((id, title, artist));
+                    out.push(Song { id, title, artist, levels: [0; 4] });
+                    places.push((next, i));
                     last = id;
                     i = next;
                 }
                 None => i += 1,
             }
         }
-        log!("groovecoaster: {} songs in stage_param.dat", out.len());
+        for (n, song) in out.iter_mut().enumerate() {
+            let end = places.get(n + 1).map_or(d.len(), |(_, start)| *start);
+            song.levels = levels(&d[places[n].0..end]);
+        }
+        log!("groovecoaster: {} songs in stage_param.dat, {} with an EXTRA chart", out.len(), out.iter().filter(|s| s.levels[3] != 0).count());
         out
     })
 }
@@ -219,13 +272,23 @@ pub(crate) fn select(card_id: &str, data_type: u32, param: &str) -> Option<(u32,
         READ_ITEM => (OK, unlocks("item", "item_id", card_id, count("item.dat"), "<item_num>90</item_num>", "2013-01-01")),
         READ_SKIN => (OK, unlocks("skin", "skin_id", card_id, count("skin.dat"), "", DATE)),
         READ_TITLE => (OK, unlocks("title", "title_id", card_id, count("title.dat"), "", DATE)),
-        READ_NAVIGATOR => (OK, document(&element("navigator", ""))),
+        READ_NAVIGATOR => (OK, unlocks("navigator", "navigator_id", card_id, count("navigator.dat"), "", DATE)),
+        READ_SOUND_EFFECT => (OK, unlocks("sound_effect", "sound_effect_id", card_id, count("se.dat"), "", DATE)),
+        // no reward to unlock with keys: everything is unlocked
+        READ_UNLOCK_REWARD => (OK, document(&element("unlock_reward", ""))),
+        READ_UNLOCK_KEYNUM => (OK, document(&element("unlock_keynum", ""))),
+        READ_GET_MESSAGE => (OK, document(&element("get_message", ""))),
+        READ_COND => (OK, document(&element("cond", ""))),
+        READ_TOTAL_TROPHY => (
+            OK,
+            document(&element("total_trophy", &format!("<card_id>{card_id}</card_id><total_trophy_num>{TROPHIES}</total_trophy_num>"))),
+        ),
         READ_EVENT_REWARD => (OK, document(&element("event_reward", ""))),
         READ_MUSIC => (
             OK,
             document(&records(
                 "music",
-                songs().iter().map(|(id, title, artist)| {
+                songs().iter().map(|Song { id, title, artist, .. }| {
                     format!(
                         "<music_id>{id}</music_id><title>{}</title><artist>{}</artist><release_date>2021-01-01</release_date><end_date>2030-01-01</end_date><new_flag>0</new_flag><use_flag>1</use_flag><calc_flag>0</calc_flag>",
                         escape(title),
@@ -234,7 +297,13 @@ pub(crate) fn select(card_id: &str, data_type: u32, param: &str) -> Option<(u32,
                 }),
             )),
         ),
-        READ_MUSIC_EXTRA => (OK, document(&element("music_extra", ""))),
+        READ_MUSIC_EXTRA => (
+            OK,
+            document(&records(
+                "music_extra",
+                songs().iter().filter(|s| s.levels[3] != 0).map(|s| format!("<music_id>{}</music_id><use_flag>1</use_flag>", s.id)),
+            )),
+        ),
         READ_MUSIC_AOU => (OK, document(&element("music_aou", ""))),
         READ_COIN => (
             OK,
@@ -279,7 +348,11 @@ pub(crate) fn update(card_id: &str, data_type: u32, xml: &str) -> u32 {
             write(&dir.join("card.xml"), &fields);
         }
         WRITE_DETAIL => write(&detail_path(card_id, xml), &data_fields(xml)),
-        WRITE_BDATA => write(&dir.join("bdata.xml"), &data_fields(xml)),
+        WRITE_BDATA => {
+            write(&dir.join("bdata.xml"), &data_fields(xml));
+            // written once per credit
+            write(&dir.join("plays.txt"), &format!("{} {}", game_day(), play_count(card_id) + 1));
+        }
         _ => log!("groovecoaster: card write type {data_type} acknowledged"),
     }
     OK
@@ -296,12 +369,174 @@ pub(crate) fn register(card_id: &str, xml: &str) -> u32 {
     OK
 }
 
-/// The local time, `yyyy-mm-dd hh:mm:ss`.
-fn now() -> String {
-    let t = unsafe {
+/// The game day: days since 1601 of the local time, a day starting at 08:00.
+fn game_day() -> u64 {
+    use windows_sys::Win32::Foundation::FILETIME;
+    const HOUR: u64 = 3600 * 10_000_000;
+    let mut t = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let time = local_time();
+    unsafe { windows_sys::Win32::System::Time::SystemTimeToFileTime(&time, &mut t) };
+    let t = u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+    t.saturating_sub(8 * HOUR) / (24 * HOUR)
+}
+
+/// The credits a card played in the current game day (the card server's `PlayInfo.php`).
+pub(crate) fn play_count(card_id: &str) -> u32 {
+    let text = read(&card_dir(card_id).join("plays.txt")).unwrap_or_default();
+    let mut words = text.split_whitespace();
+    let day = words.next().and_then(|w| w.parse::<u64>().ok());
+    let plays = words.next().and_then(|w| w.parse().ok()).unwrap_or(0);
+    if day == Some(game_day()) { plays } else { 0 }
+}
+
+/// The song records of a card (`detail_<pcol1>_...`) of one kind, with their files.
+fn details(dir: &Path, pcol1: u32) -> Vec<(PathBuf, String)> {
+    let prefix = format!("detail_{pcol1}_");
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix))
+        .filter_map(|e| read(&e.path()).map(|text| (e.path(), text)))
+        .collect()
+}
+
+/// The folders of the registered cards, with their ids.
+fn cards() -> Vec<(String, PathBuf)> {
+    std::fs::read_dir(card_dir(""))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().join("card.xml").exists())
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+        .collect()
+}
+
+/// The score ranking of the cabinet's cards, best first: card id and record. A card's score is the
+/// sum of its songs' best scores (records 21, `score_ui1`); of the songs played in the last 30
+/// days when `monthly`. Its avatar and title are those of its record 0.
+fn score_ranks(monthly: bool) -> Vec<(String, String)> {
+    const MONTH: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 3600);
+    let recent = |path: &Path| {
+        let age = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        age.is_none_or(|age| age <= MONTH)
+    };
+    let mut ranks: Vec<(i64, String, String)> = cards()
+        .into_iter()
+        .filter_map(|(id, dir)| {
+            let songs: Vec<i64> =
+                details(&dir, 21).iter().filter(|(path, _)| !monthly || recent(path)).map(|(_, d)| number(d, "score_ui1")).collect();
+            if songs.is_empty() {
+                return None;
+            }
+            let score: i64 = songs.iter().sum();
+            let card = read(&dir.join("card.xml"))?;
+            let look = read(&dir.join("detail_0_0_0.xml")).unwrap_or_default();
+            // the name as the game wrote it: already escaped
+            let fields = format!(
+                "<score_bi1>{score}</score_bi1><score_i1>{}</score_i1><fcol2>{}</fcol2><fcol1>{}</fcol1><pref_id>{TENPO_ID}</pref_id><pref>nesys</pref><area_id>1</area_id><area>Local</area><last_play_tenpo_id>{TENPO_ID}</last_play_tenpo_id><tenpo_name>LOCAL</tenpo_name><title>Title</title>",
+                number(&look, "score_i1"),
+                number(&look, "fcol2"),
+                number(&look, "fcol1"),
+            );
+            let name = tag(&card, "player_name").unwrap_or("");
+            Some((score, id.clone(), format!("<card_id>{id}</card_id><player_name>{name}</player_name>\0{fields}")))
+        })
+        .collect();
+    ranks.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    ranks
+        .into_iter()
+        .enumerate()
+        .map(|(i, (_, id, record))| {
+            let rank = i + 1;
+            (id, record.replace('\0', &format!("<rank>{rank}</rank><rank2>{rank}</rank2>")))
+        })
+        .collect()
+}
+
+/// The most played songs of the cabinet's cards (records 20, `score_ui1`), then the other songs in
+/// an order that changes: the game drops the songs it does not offer before it wants 30 of them.
+fn play_ranks() -> Vec<String> {
+    let mut plays = std::collections::HashMap::<i64, i64>::new();
+    for (_, dir) in cards() {
+        for (_, d) in details(&dir, 20) {
+            *plays.entry(number(&d, "pcol2")).or_default() += number(&d, "score_ui1");
+        }
+    }
+    let seed = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount() } | 1;
+    let mut order: Vec<(i64, u32, &Song)> = songs()
+        .iter()
+        .filter(|s| s.levels != [0; 4])
+        .map(|s| (plays.get(&i64::from(s.id)).copied().unwrap_or(0), s.id.wrapping_mul(0x9E37_79B1).wrapping_mul(seed).rotate_left(13), s))
+        .collect();
+    order.sort_by_key(|(count, mix, _)| (std::cmp::Reverse(*count), *mix));
+    order
+        .into_iter()
+        .enumerate()
+        .map(|(i, (count, _, s))| {
+            format!(
+                "<rank>{0}</rank><rank2>{0}</rank2><prev_rank>0</prev_rank><prev_rank2>0</prev_rank2><pcol1>{1}</pcol1><score_bi1>{count}</score_bi1><title>{2}</title><artist>{3}</artist>",
+                i + 1,
+                s.id,
+                escape(&s.title),
+                escape(&s.artist)
+            )
+        })
+        .collect()
+}
+
+/// A ranking request (NESYS 0x13): its `cmd_type` and parameter, a document whose data may name a
+/// card (its own rank only). `None` for a ranking the server does not know.
+pub(crate) fn ranking(kind: u32, param: &str) -> Option<Vec<u8>> {
+    let card = number(tag(param, "data").unwrap_or(""), "card_id");
+    let (list, table) = match kind {
+        RANK_GLOBAL => ("score_rank", "GlobalScoreRank"),
+        RANK_W_SCORE => ("w_score_rank", "GlobalScoreRank"),
+        RANK_SHOP => ("t_score_rank", "CardTenpoScoreRank"),
+        RANK_W_SHOP => ("w_t_score_rank", "TenpoScoreRank"),
+        RANK_MONTHLY => ("m_score_rank", "MonthlyScoreRank"),
+        RANK_PLAY_NUM => ("play_num_rank", "PlayNumRank"),
+        RANK_W_PLAY_NUM => ("w_play_num_rank", "PlayNumRank"),
+        RANK_EVENT => ("event_rank", "EventRank"),
+        _ => {
+            log!("groovecoaster: ranking {kind} not answered");
+            return None;
+        }
+    };
+    let rows: Vec<String> = match kind {
+        RANK_EVENT => Vec::new(),
+        RANK_PLAY_NUM => play_ranks(),
+        RANK_W_PLAY_NUM => play_ranks().into_iter().take(RANK_ROWS).collect(),
+        _ => score_ranks(kind == RANK_MONTHLY)
+            .into_iter()
+            .filter(|(id, _)| card == 0 || id.parse() == Ok(card))
+            .map(|(_, record)| record)
+            .take(RANK_ROWS)
+            .collect(),
+    };
+    log!("groovecoaster: ranking {kind} ({list}) card {card}: {} rows", rows.len());
+    let status = element(
+        "ranking_status",
+        &format!(
+            "<table_name>{table}</table_name><start_date>{0}</start_date><end_date>{0}</end_date><status>{1}</status><rows>{2}</rows>",
+            format!("{} 00:00:00", now()[..10].replace('-', "/")),
+            u32::from(kind != RANK_EVENT),
+            rows.len()
+        ),
+    );
+    Some(document(&format!("{}{status}", records(list, rows.into_iter()))))
+}
+
+fn local_time() -> windows_sys::Win32::Foundation::SYSTEMTIME {
+    unsafe {
         let mut t = std::mem::zeroed();
         windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
         t
-    };
+    }
+}
+
+/// The local time, `yyyy-mm-dd hh:mm:ss`.
+fn now() -> String {
+    let t = local_time();
     format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
 }

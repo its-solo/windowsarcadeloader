@@ -1175,10 +1175,22 @@ dump's `game.exe` is the decrypted build, `game.exe.original` the encrypted one,
   game's version, a card without it is offered the RHYTHMVADERS EX data transfer). Saves in
   `D:\groovecoaster\<card id>\`: `card.xml` (259, write 771), `detail_<pcol1>_<pcol2>_<pcol3>.xml`
   (260 one, 261 all, write 772), `bdata.xml` (264, write 776). Everything unlocked: avatars,
-  items (90 each), skins, titles (418/420/422/424, counts from `data/boot/*.dat`), the songs of
-  `data/boot/stage_param.dat` (428, `music_id` / `release_date`), coins 900000 (468); sessions
-  401 / 402 the card server's fixed session; navigator, event reward, extra / AOU songs empty;
-  the other writes (929-980) acknowledged. Rankings (NESYS 0x13) answer none.
+  items (90 each), skins, titles (418/420/422/424), navigators (443) and sound effects (8458), counts
+  from `data/boot/*.dat`; the songs of `data/boot/stage_param.dat` (428) and those with an EXTRA
+  chart (465: a song's four levels are the bytes after its `m:ss` length, the fourth not 0), coins
+  900000 (468), 8 trophies (8468); sessions 401 / 402 the card server's fixed session; event rewards,
+  AOU songs, messages, conditions and key rewards (441, 467, 8461, 8465, 507 / 509: everything is
+  unlocked) empty; the other writes (929-1020, 8969, 8976) acknowledged. `plays.txt` counts the
+  card's credits of the game day (from 08:00), answered to the game's
+  `service/option/PlayInfo.php` (`1` and the count): GC4's daily stamp card.
+* **Rankings** (NESYS 0x13, `{ u32 cmd_type; u32 tenpo_id; u32 param size; param }`, answered
+  `{ u32 result; u32 size; XML }`, as the game's own `NesysService.exe` does): the cabinet's saved
+  cards. Total scores (the sum of records 21's `score_ui1`), 30 rows or one card's: 4119 / 6663
+  (GC2 and EX's `w_` lists), the shop's 4098 / 6665, the month's 6666 (the songs played in the last
+  30 days). Hit chart 6657 / 6664: the songs by plays (records 20's `score_ui1`), then the others in
+  a changing order (the game wants 30), without the random picks and tutorials (no chart level).
+  Event ranking 6661 empty. Not served: the server's events (its files come from the operator) and
+  the online matching they open (8705 / 8961 / 8709 and its UDP relay).
 
 Verified headless: boot, attract, test menu and I/O test, free play, guest play (tutorial,
 song select, songs), a new card (registration, name entry), a full credit with the card (song
@@ -13680,7 +13692,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `house-of-the-dead-overkill` | The House of the Dead: Overkill | arcadepc | user 100% (2026-11-10), 2 guns | The Typing of the Dead: Overkill's Steam build (BlitzTech, Direct3D 9, 32-bit, §6.3i, board `hotdo`), with gbe_fork's `steam_api.dll` and `steam_settings\` (the game's interface versions): Overkill's menu opened at start (the Typing of the Dead's menu clicked behind a black screen); player 1's gun is the mouse (`GetCursorPos`, DirectInput's system mouse and keyboard); player 2 is a fake online player inside the same game (`hotdo_peer.rs`: Multi Player, Search for online player, Ready), the host running its score, health, reload and weapons; d-pad weapon switch, gun shop cash kept, every level and game mode unlocked (Director's Cut) |
 | `left-4-dead-survivors` | Left 4 Dead: Survivors | nesica | user 100% (2026-11-16), NESiCA card (new player, CPU play), mouse and pad | Type X3 Source engine (§6.2): `bin\inputsystem.dll` loads the payload; Type X3 reader security and commands, FastIO hub/universal board registers, HID mouse and winmm grip emulated, the gun's mouse from the sticks or the mouse (menus point and click), `+arcade_NESiCA_Accept 1`, getCardInfo record for a new card, lobby server answered with no rooms |
 | `groove-coaster-2` | Groove Coaster 2: Heavenly Festival | nesica | user 100% (2026-11-16), boosters, NESiCA card (registration, saves), free play | Type X3 portrait rhythm game (§6.2): windowed 9:16 with black bezel, GetAdaptersInfo MAC for the LAN link, update downloader answered (NESYS thread deadlock under Wine), Type X3 reader with C:\TypeXZEROTemp.dat, the boosters on FastIO, free play patch, Groove Coaster card server (registration, player, song records, settings) |
-| `groove-coaster-ex` | Groove Coaster EX | nesica | works (headless tests 2026-12-22, Linux and Windows: attract, coin, guest play, NESiCA card read -> registration and name entry), boosters, reader on COM1, portrait; saves across cards not tested; no free play | Type X Zero portrait rhythm game (§6.2 "Groove Coaster EX"): the Groove Coaster 2 integration, its reader on COM1 with the game's own security LCG (`WAL_NESICA_RFID_LCG` 22AD:198F) |
+| `groove-coaster-ex` | Groove Coaster EX | nesica | works (headless tests 2026-12-22, Linux and Windows: attract, coin, guest play, NESiCA card read -> registration and name entry), boosters, reader on COM1, portrait; card saves and rankings (headless 2026-12-29); no free play | Type X Zero portrait rhythm game (§6.2 "Groove Coaster EX"): the Groove Coaster 2 integration, its reader on COM1 with the game's own security LCG (`WAL_NESICA_RFID_LCG` 22AD:198F) |
 | `puzzle-and-dragons-battle-tournament` | Puzzle & Dragons Battle Tournament | nesica | works (user: 100%); headless (2026-11-23): NESiCA play (registration, saves, returning card), story battles, gacha, free play, test menu; user: free play, red dot | Type X3 touch puzzle game (§6.2): Windows touches (`wmtouch.rs`: digitizer, WM_TOUCH from the mouse / gun / touchpad), SELECT on FastIO 0x08, coin counters, Type X3 reader, free play byte of the play settings kept on; NESYS HTTPS requests (0x26 / 0x27) to its title server (`puzzledragons_server.rs`), NESiCA registration and JSON card saves, Alive.txt answer |
 | `gunslinger-stratos-2` | Gunslinger Stratos 2 | nesica | user 100% (2026-11-17), G devices, two lightguns, free play, intro and attract movies; NESiCA play unavailable (no game server) | Type X3 64-bit twin-gun game (§6.2): x86_64 iDmacDrv64.dll, the two 2D sensor boards on COM1/COM3 (aim, triggers), levers and buttons on FastIO, two lightguns, reader bus reset fix, time mode kept off for free play, movies through GE quartz/msrle32 fixes (0123-0125) |
 | `gunslinger-stratos-3` | Gunslinger Stratos 3 | nesica | works (headless tests: first boot G device setup, test menu, attract with its movies, free play, guest play into a mission); NESiCA play and voice chat unavailable (no game servers) | Gunslinger Stratos 2's cabinet (§6.2): the same G devices and FastIO, the headset amplifier on COM4 emulated, the sound engine's "スピーカー" device name match patched (sound device error 10000008), the voice chat HUD skipped (no server: red box), free play in its settings object (+0x100) |
