@@ -4,6 +4,7 @@
 # its dump file from it.
 - {game: 2spicy, exe: elf/apacheM.elf, size: 6517812, md5: e796e6672c00dde996eb3f1146d694fc}
 - {game: 3d-cosplay-mahjong, exe: game.exe, size: 1159168, md5: 2825835998530ea165e62b3a64019095}
+- {game: abc-rev-b, exe: abc, size: 20719093, md5: af73f47c33c3cb71148ce6f9b2b51762}
 - {game: abc-sdx, exe: abc, size: 20733526, md5: b241fd6c29571f2d908249044bde11a1}
 - {game: action-deka, exe: deka.exe, size: 2375680, md5: 945046931f511da3039748a2449c2773}
 - {game: after-dark, exe: GamePlayer.exe, size: 4814336, md5: 714035288bf85593293648825fb2418e, marker: CommPort.dll, marker_size: 194048}
