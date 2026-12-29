@@ -16,6 +16,9 @@ args: [-logFile, Player.log]
 payload_loader: true
 dll_overrides:
   xinput1_3: "n,b"
+  # Wine's winhttp: the Unity Doorstop of the dumps with the old arcade plugin (BepInEx) not
+  # loaded, it takes the title and the guns from our arcade mode (hidden on Windows)
+  winhttp: "b"
 
 env:
   WAL_ARCADEPC_BOARD: hotdr

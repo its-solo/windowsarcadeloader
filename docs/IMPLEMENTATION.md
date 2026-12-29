@@ -7396,6 +7396,9 @@ Board `hotdr` (`hotdr.rs`, x64 build), loaded by `payload_loader`.
   cutscenes, the level's end and rank closing themselves, the agent name (shot letters, start
   confirms, AAA by default) saved in the arcade leaderboard, the PC menus, pause, focus pause,
   hints, achievements and the controller popup off, saves in the game's `NVRAM\saveData.sav`.
+  Dumps that still carry the plugin: Wine loads the `winhttp.dll` (Unity Doorstop) beside the
+  game without any override, and the plugin's title replaces ours (start ignored, the guns not
+  read: issue #105). `winhttp: "b"` keeps it out (hidden on native Windows).
 - **Hooks without Harmony.** Unity's Mono has no `DynamicMethod.EmitCalli`, so the prefixes and
   postfixes are a native stub of the payload (`mono::hook_at`): it saves the arguments
   (`rcx`, `rdx`, `r8`, `r9`, `xmm0`..`3`, the stack ones), calls the C# prefix with them and the
