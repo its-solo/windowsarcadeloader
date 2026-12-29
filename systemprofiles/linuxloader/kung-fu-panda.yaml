@@ -7,12 +7,27 @@ name: "Kung Fu Panda: Dojo Mojo"
 env:
   # a wide picture stretched over a 4:3 screen (1: letterboxed; Batocera's KEEP ASPECT RATIO)
   WAL_KEEP_ASPECT_RATIO: "0"
+  # the Linux loader's crosshairs (the games that draw them)
+  WAL_CROSSHAIR: "1"
 
 linuxloader:
   ini:
     Display:
       # a wide picture: stretched over a 4:3 screen unless KEEP ASPECT RATIO is on
       KEEP_ASPECT_RATIO: "{WAL_KEEP_ASPECT_RATIO}"
+    CrossHairs:
+      ENABLE_CROSSHAIRS: "{WAL_CROSSHAIR}"
+
+input:
+  # Not the cabinet's: a gun (or the mouse) plays it too, a shot at a target hits its pad (the
+  # Linux loader after v3.18.21). Its aim on the right stick's axes: the left stick is the pads'.
+  guns_enabled: true
+  gun:
+    x: rx
+    y: ry
+    BTN_LEFT: b1
+    BTN_RIGHT: none
+    BTN_2: none
 
 # The virtual sticks' inputs -> the Linux loader's actions (its controls.ini names). The cabinet
 # has six pads around the screen, three for each hand (the top and the bottom of a side, the
@@ -23,7 +38,10 @@ native_map:
   left: Left
   down: Down
   right: none
-  b1: none
+  rx: GunX
+  ry: GunY
+  # the gun's trigger (no pad's)
+  b1: Button4
   b2: Button3
   b3: Button6
   b4: Button5
@@ -38,7 +56,9 @@ controls:
   left: Left pad, bottom
   down: Bottom pad, left
   right: none
-  b1: none
+  rx: Gun aim (x)
+  ry: Gun aim (y)
+  b1: Gun trigger
   b2: Right pad, top
   b3: Right pad, top
   b4: Left pad, top
