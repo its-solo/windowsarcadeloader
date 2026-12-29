@@ -56,7 +56,7 @@ options:
         choices: [default, english, japanese]
         description: >-
           The game's texts: English or Japanese (this dump has these two only). default: what
-          the cabinet launcher asks for.
+          the cabinet launcher asks for. With Banapass cards on, the texts are always Japanese.
       - key: WAL_NAMCOES3_VOICE
         label: Voice language
         kind: choice
@@ -71,7 +71,8 @@ options:
         kind: bool
         description: >-
           The cabinet online with a built-in server and the Banapassport card on the reader
-          (card button, F4). The player account is made on the first card and kept.
+          (card button, F4). The player account is made on the first card and kept. The cards
+          are the Japanese version's: the texts are in Japanese.
           Off: offline play (network errors in the operator menu).
 
 input:

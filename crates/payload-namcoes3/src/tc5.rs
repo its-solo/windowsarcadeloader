@@ -769,9 +769,12 @@ static CREATE_PROCESS_W: std::sync::atomic::AtomicUsize = std::sync::atomic::Ato
 /// lines: TC5200-1-NA only `-NOINI`, INT; the earlier build `-Language=JPN
 /// -voicelanguage=English(US)`, and it has no JPN texts: INT). Texts in the earlier build: INT,
 /// ESN, ITA, KOR, POR, RUS, THA, IND; in TC5200-1-NA: INT, JPN. Voices: English(US), Japanese.
-/// `default` (or unset) keeps the launcher's.
+/// `default` (or unset) keeps the launcher's. Banapass cards are the Japanese online build's:
+/// TC5200-1-NA stays on a black screen with `-Language=INT` there, its text option is ignored.
 fn language_args() -> Option<String> {
     let get = |key| std::env::var(key).ok().map(|v| v.trim().to_ascii_lowercase());
+    let japanese_only = get("WAL_NAMCOES3_BANAPASS").as_deref() == Some("1")
+        && std::path::Path::new("TC5/TimeCrisisGame/Localization/JPN").is_dir();
     let text = match get("WAL_NAMCOES3_LANGUAGE").as_deref() {
         Some("english") => Some("INT"),
         Some("japanese") => Some("JPN"),
@@ -783,6 +786,13 @@ fn language_args() -> Option<String> {
         Some("thai") => Some("THA"),
         Some("indonesian") => Some("IND"),
         _ => None,
+    };
+    let text = match text {
+        Some(t) if japanese_only && t != "JPN" => {
+            log!("tc5: Banapass cards are Japanese only: -Language={t} ignored");
+            None
+        }
+        t => t,
     };
     let voice = match get("WAL_NAMCOES3_VOICE").as_deref() {
         Some("english") => Some("English(US)"),
