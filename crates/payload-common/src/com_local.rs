@@ -4,7 +4,9 @@
 //! Heart 2's XACT 3.5 engine stayed null, the game crashed at its first sound category). A
 //! `CoCreateInstance` answering "class not registered" asks those DLLs' `DllGetClassObject` for
 //! the class and makes the object from its factory (Wine: the prefix's `xact` verb registers
-//! them; nothing to do). The game's own folder is asked first: the dump's DLLs (Exception's
+//! them; nothing to do). So does a class Windows has registered but cannot make: its DLL missing
+//! or not loading (a DirectX runtime half removed), any failure for XAudio2 (Transformers:
+//! Shadows Rising stopped itself, exit code 0x80000003). The game's own folder is asked first: the dump's DLLs (Exception's
 //! `XAudio2_3.dll`) before the runtimes' copies.
 //!
 //! DirectPlay: Windows 10/11 registers its classes to stub DLLs that ask to install the DirectPlay
@@ -29,6 +31,8 @@ type CoCreateFn = unsafe extern "system" fn(*const GUID, P, u32, *const GUID, *m
 type GetClassObjectFn = unsafe extern "system" fn(*const GUID, *const GUID, *mut P) -> HRESULT;
 
 const REGDB_E_CLASSNOTREG: HRESULT = 0x8004_0154_u32 as i32;
+const CO_E_DLLNOTFOUND: HRESULT = 0x8004_01F8_u32 as i32;
+const CO_E_ERRORINDLL: HRESULT = 0x8004_01F9_u32 as i32;
 const IID_ICLASS_FACTORY: GUID = GUID::from_u128(0x00000001_0000_0000_c000_000000000046);
 /// The COM servers among the runtime DLLs.
 const SERVERS: [&str; 2] = ["xactengine", "xaudio2_"];
@@ -560,6 +564,7 @@ fn load_servers(directplay: bool) -> Vec<(String, usize)> {
         let path: Vec<u16> = file.encode_utf16().chain([0]).collect();
         let module = unsafe { LoadLibraryExW(path.as_ptr(), std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH) };
         if module.is_null() {
+            log!("com: {file} not loaded: error {}", unsafe { windows_sys::Win32::Foundation::GetLastError() });
             continue;
         }
         // an XACT engine creates its XAudio2 object through its own CoCreateInstance
@@ -702,6 +707,39 @@ unsafe extern "system" fn server_host(this: P, desc: *const u32, devices: P, cou
     unsafe { host(&ORIG_SERVER_HOST, this, desc, devices, count, security, credentials, context, flags) }
 }
 
+/// Whether a class Windows failed to make (`hr`) is asked from the runtime DLLs: not registered,
+/// registered with a DLL that is missing or does not load (Win32 errors: 0x8007007e, 0x800700c1),
+/// or an XAudio2 engine, whatever the error.
+fn asked_locally(hr: HRESULT, iid: Option<&GUID>) -> bool {
+    let win32 = (hr as u32) >> 16 == 0x8007;
+    hr == REGDB_E_CLASSNOTREG
+        || hr == CO_E_DLLNOTFOUND
+        || hr == CO_E_ERRORINDLL
+        || win32
+        || hr < 0 && iid.is_some_and(|i| same_guid(i, crate::xaudio2::IID_IXAUDIO2))
+}
+
+#[cfg(test)]
+mod fallback_tests {
+    use super::*;
+
+    #[test]
+    fn broken_registrations_asked_locally() {
+        let xaudio2 = GUID::from_u128(crate::xaudio2::IID_IXAUDIO2);
+        let other = GUID::from_u128(1);
+        for hr in [0x8004_0154_u32, 0x8007_007e, 0x8007_00c1, 0x8004_01f8, 0x8004_01f9] {
+            assert!(asked_locally(hr as i32, Some(&other)), "{hr:#x}");
+        }
+        // E_FAIL, E_NOINTERFACE: the class's own answer, but for XAudio2
+        for hr in [0x8000_4005_u32, 0x8000_4002] {
+            assert!(!asked_locally(hr as i32, Some(&other)), "{hr:#x}");
+            assert!(!asked_locally(hr as i32, None), "{hr:#x}");
+            assert!(asked_locally(hr as i32, Some(&xaudio2)), "{hr:#x}");
+        }
+        assert!(!asked_locally(0, Some(&xaudio2)));
+    }
+}
+
 unsafe extern "system" fn co_create_instance(clsid: *const GUID, outer: P, ctx: u32, iid: *const GUID, out: *mut P) -> HRESULT {
     let orig: CoCreateFn = unsafe { std::mem::transmute(ORIG_CO_CREATE.load(Ordering::Relaxed)) };
     if !clsid.is_null() && NAT_HELPER_CLASSES.iter().any(|&c| same_guid(unsafe { &*clsid }, c)) {
@@ -726,7 +764,11 @@ unsafe extern "system" fn co_create_instance(clsid: *const GUID, outer: P, ctx: 
         let c = unsafe { &*clsid };
         log!("com: CoCreateInstance {:08x}-{:04x}-{:04x}-{:02x}{:02x} -> {hr:#x}", c.data1, c.data2, c.data3, c.data4[0], c.data4[1]);
     }
-    if hr == REGDB_E_CLASSNOTREG && !clsid.is_null() && !out.is_null() {
+    if !clsid.is_null() && !out.is_null() && asked_locally(hr, unsafe { iid.as_ref() }) {
+        if hr != REGDB_E_CLASSNOTREG {
+            let c = unsafe { &*clsid };
+            log!("com: class {:08x}-{:04x}-{:04x} registered in Windows but not made: {hr:#x}, the runtime DLLs asked", c.data1, c.data2, c.data3);
+        }
         if let Some(local) = unsafe { create_local(false, clsid, outer, iid, out) } {
             if local >= 0 {
                 unsafe { crate::xaudio2::created(iid, *out) };

@@ -16,7 +16,7 @@ type InitializeFn = unsafe extern "system" fn(P, u32, u32) -> i32;
 type MasteringFn = unsafe extern "system" fn(P, *mut P, u32, u32, u32, u32, P) -> i32;
 
 /// `IXAudio2`, the same in 2.0 to 2.7 (2.8 and later: another interface, not a COM class).
-const IID_IXAUDIO2: u128 = 0x8bcf1f58_9fe7_4583_8ac6_e2adc465c8bb;
+pub const IID_IXAUDIO2: u128 = 0x8bcf1f58_9fe7_4583_8ac6_e2adc465c8bb;
 const INITIALIZE: usize = 5;
 const CREATE_MASTERING_VOICE: usize = 10;
 
