@@ -85,6 +85,9 @@
 //!   non-power-of-two), as the GPUs of the time.
 //! * `WAL_D3D9_MULTITHREADED=1`: devices are created with `D3DCREATE_MULTITHREADED`, for
 //!   games using the device from more than one thread without it.
+//! * `WAL_D3D9_SOFTWARE_VERTEX=1`: devices are created with software vertex processing
+//!   ([`software_vertex`]), for games drawing their models with indexed vertex blending
+//!   (Raiden III's ship: its parts drawn at the wrong places).
 //! * `WAL_HANG_REPORT=1`: each `Present` is the hang reporter's heartbeat
 //!   ([`crate::crash::heartbeat`]): a main loop stopped for 5 s logs where its thread waits.
 //!
@@ -883,9 +886,29 @@ impl Asked {
     }
 }
 
+/// `WAL_D3D9_SOFTWARE_VERTEX=1`: the device's behavior flags with software vertex processing in
+/// place of the hardware's. The fixed pipeline's indexed vertex blending (a model's vertices
+/// each following a numbered matrix) is done by the arcade boards' GPUs of the time, but today's
+/// drivers and DXVK have few or no numbered matrices in hardware; software processing has 256.
+fn software_vertex(flags: u32) -> u32 {
+    if std::env::var("WAL_D3D9_SOFTWARE_VERTEX").is_ok_and(|v| v == "1") {
+        log!("d3d9: device with software vertex processing (behavior {flags:#x})");
+        software_behavior(flags)
+    } else {
+        flags
+    }
+}
+
+/// D3DCREATE_SOFTWARE_VERTEXPROCESSING alone: D3DCREATE_HARDWARE_VERTEXPROCESSING, _MIXED_ and
+/// _PUREDEVICE (hardware only) are refused with it.
+fn software_behavior(flags: u32) -> u32 {
+    flags & !(0x40 | 0x80 | 0x10) | 0x20
+}
+
 unsafe extern "system" fn create_device_ex(d3d: P, adapter: u32, kind: u32, window: P, flags: u32, params: P, mode: P, out: *mut P) -> HRESULT {
     let orig: unsafe extern "system" fn(P, u32, u32, P, u32, P, P, *mut P) -> HRESULT =
         unsafe { std::mem::transmute(ORIG_CREATE_DEVICE_EX.load(Ordering::Relaxed)) };
+    let flags = software_vertex(flags);
     FOCUS_WINDOW.store(window as usize, Ordering::Relaxed);
     let asked = unsafe { Asked::save(params, D3D9_WINDOWED) };
     unsafe { override_size(params) };
@@ -1741,6 +1764,7 @@ unsafe extern "system" fn create_device(d3d: P, adapter: u32, kind: u32, window:
         unsafe { std::mem::transmute(ORIG_CREATE_DEVICE.load(Ordering::Relaxed)) };
     // D3DCREATE_MULTITHREADED
     let flags = if MULTITHREADED.load(Ordering::Relaxed) { flags | 0x4 } else { flags };
+    let flags = software_vertex(flags);
     FOCUS_WINDOW.store(window as usize, Ordering::Relaxed);
     let asked = unsafe { Asked::save(params, D3D9_WINDOWED) };
     unsafe { override_size(params) };
@@ -1810,6 +1834,12 @@ fn sane_quality(kind: u32, quality: u32) -> Option<u32> {
 
 #[cfg(test)]
 mod quality_tests {
+    #[test]
+    fn software_vertex_replaces_hardware() {
+        assert_eq!(super::software_behavior(0x40), 0x20);
+        assert_eq!(super::software_behavior(0x54), 0x24);
+    }
+
     #[test]
     fn quality_cleared_without_multisampling() {
         assert_eq!(super::sane_quality(0, 3), Some(0));

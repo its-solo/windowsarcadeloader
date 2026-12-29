@@ -22,6 +22,9 @@ env:
   # blits only, no GL or Vulkan device beside the game's DXVK one; the dumps' ReShade hooked
   # opengl32 and crashed the movie there).
   WINE_D3D_CONFIG: "renderer=gdi"
+  # The ship is one model of numbered parts (indexed vertex blending), which today's GPUs do not
+  # do in hardware: only pieces of it were drawn, at the wrong places (issue #106).
+  WAL_D3D9_SOFTWARE_VERTEX: "1"
 
 # Buttons Shoot, Bomb = b1, b2 (default mapping).
 
