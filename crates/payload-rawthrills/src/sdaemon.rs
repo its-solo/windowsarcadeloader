@@ -26,7 +26,7 @@
 //! board answers they read 0xFF: networking on, and the game waited for its linked cabinets.
 //!
 //! H2O Overdrive's frame clock: `WAL_RAWTHRILLS_REAL_TIME` (`1` real time, `0` the game's fixed
-//! 1/60 s per frame; default real time on native Windows only, see `h2o_real_time`).
+//! 1/60 s per frame; default real time on native Windows only, see `real_time`).
 //!
 //! Pedals released read 1, not 0: the calibration (test menu) takes the smallest throttle seen
 //! other than 0 as the minimum (a real throttle never rests at 0), "Max Must Be Greater Than
@@ -622,7 +622,7 @@ struct H2o {
     movie_sound: Site,
     /// The frame clock's mode setter (`mov eax, 2`, stored in the clock's mode field): mode 2
     /// steps every frame by a fixed 1/60 s, the game's own limiter off, the cabinet's 60 Hz
-    /// vsync pacing it; made mode 1 (see [`h2o_real_time`]).
+    /// vsync pacing it; made mode 1 (see [`real_time`]).
     real_time: Site,
     /// The game's wheel force float (positive pushes right), its spring stiffness the float
     /// before it (0..1.25).
@@ -698,7 +698,7 @@ fn h2o_keypad() -> &'static bool {
 /// time elapsed since the previous frame (`QueryPerformanceCounter`, clamped by the game at
 /// 1/15 s): the game's speed no longer depends on the frame rate. Under Wine the fixed step
 /// is kept (vsync paces it, the game unchanged there).
-fn h2o_real_time() -> bool {
+pub(crate) fn real_time() -> bool {
     match std::env::var("WAL_RAWTHRILLS_REAL_TIME").ok().as_deref().map(str::trim) {
         Some("1") => true,
         Some("0") => false,
@@ -726,7 +726,7 @@ fn h2o_init() {
     write(h.pressdet.0, &h2o_pressdet_jmp());
     redirect(h.status.0, h2o_status_block as *const () as usize);
     write(h.movie_sound.0, &[0xeb]);
-    if h2o_real_time() {
+    if real_time() {
         write(h.real_time.0 + 1, &[0x01]);
         log!("{}: frame clock on real time (not a fixed 1/60 s per frame)", h.name);
     }

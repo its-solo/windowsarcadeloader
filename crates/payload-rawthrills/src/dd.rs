@@ -28,6 +28,13 @@
 //! Build fixes: the hardware init result ignored, no reboot, no watchdog/Watson, no hang on
 //! a missing device.
 //!
+//! Frame clock (`0x99d7f0`): the main loop gives it the time elapsed (`QueryPerformanceCounter`,
+//! clamped at 1/15 s), but the boot turns its fixed step on (`+0xa8`, by `0x402785` and
+//! `0x404d9a`): 1/60 s per frame whatever its time, the cabinet's vsync pacing it. Left off on
+//! native Windows (`WAL_RAWTHRILLS_REAL_TIME`, see [`real_time`]). The clock's total (`+0x60`,
+//! what the game's timers read) then takes the clamped step too: it took all of the time since
+//! the last frame, 23 s at once after a race's loading.
+//!
 //! Force feedback: the force the game's thread gives the wheel every 4 ms (`0x5a52f0`), read
 //! from its parts: the force before the gain (`0x88735c`, > 0 pushing right), the vibrations'
 //! sum (`0x8875bc`) and the operator's strength (`0x887358`, brought in over 3 s at the race's
@@ -49,6 +56,7 @@ use wal_payload_common::{log, mapping::ButtonMap};
 use wal_protocol::{Axis, button};
 
 use crate::common::{FfbSender, Site, matches, set_motor, write};
+use crate::sdaemon::real_time;
 
 /// Checked sites and their replacement.
 const PATCHES: &[(Site, &[u8])] = &[
@@ -67,6 +75,15 @@ const PATCHES: &[(Site, &[u8])] = &[
     ((0x45159a, &[0xd9, 0x04, 0x24, 0xd9, 0x59, 0x4c]), &[0x90; 6]),
     ((0x4515ac, &[0xd9, 0x04, 0x24, 0xd9, 0x59, 0x4c]), &[0x90; 6]),
 ];
+
+/// The boot turning the frame clock's fixed step on, unless it is already (`jne` made `jmp`).
+const FIXED_STEP: [Site; 2] = [
+    (0x402785, &[0x83, 0x3d, 0x98, 0xd8, 0x99, 0x00, 0x00, 0x75, 0x1b]),
+    (0x404d9a, &[0x83, 0x3d, 0x98, 0xd8, 0x99, 0x00, 0x00, 0x75, 0x1b]),
+];
+
+/// The clock's total moved by `time - last time` (`+0x70`); made to move by the step (`+0x50`).
+const TOTAL_TIME: Site = (0x561649, &[0xd9, 0xc0, 0xdc, 0x66, 0x70, 0xd9, 0xc9, 0xdd, 0x5e, 0x70]);
 
 /// The developer keyboard's throttle and steering floats.
 const THROTTLE: usize = 0x8ad0f8;
@@ -198,6 +215,18 @@ pub(crate) fn init(name: &str) -> bool {
         }
     } else {
         log!("dirtydrivin: unexpected brake / auto gas code, left alone");
+    }
+    if real_time() {
+        if FIXED_STEP.iter().all(|s| matches(*s)) && matches(TOTAL_TIME) {
+            for (at, _) in FIXED_STEP {
+                write(at + 7, &[0xeb]);
+            }
+            // fstp qword [esi + 0x70]; fld dword [esi + 0x50]
+            write(TOTAL_TIME.0, &[0xdd, 0x5e, 0x70, 0xd9, 0x46, 0x50, 0x90, 0x90, 0x90, 0x90]);
+            log!("dirtydrivin: frame clock on real time (not a fixed 1/60 s per frame)");
+        } else {
+            log!("dirtydrivin: unexpected frame clock code, left alone");
+        }
     }
     if unsafe { wal_payload_common::iat::hook("user32.dll", "GetAsyncKeyState", get_async_key_state as *const () as usize) }.is_none() {
         log!("dirtydrivin: GetAsyncKeyState not imported, no START / VIEW");
