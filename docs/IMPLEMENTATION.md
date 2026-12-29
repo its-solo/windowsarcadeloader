@@ -6171,7 +6171,7 @@ references):
   x86): its 13 bytes call `GetUartData()`, whose 78 bytes (only the calibration menu reads it
   otherwise) compute `((Percent + 1) * 0.5) * Screen.width / height`.
 - **Dongle.** `RetoolHandle` (`BoysFrameworkTools`) no longer starts `HaspRetoolBuilder.Handle`
-  (`pop; ldnull`), `IsFinish` read as true; `C:\Boys` created. `DinosaurPC.CoinDown` and
+  (`pop; ldnull`), `IsFinish` read as true (the switch `C:\Boys` is then not asked). `DinosaurPC.CoinDown` and
   `NeverMouse` answer false.
 - **Free play** (`WAL_FREEPLAY`, on by default): `GameSetting.IsFreePlay` (the menu's
   `Value_FreeGame`) answers the option.
@@ -6298,7 +6298,10 @@ The payload:
 - **Triggers.** The board has no trigger (`ShootButton<n>` is in no layout); the game also asks
   the debug keys (`SoftDebugKey.PlayerShootButtonKey`: Z X C V): `ReceiveInput` replaced
   (`Mono::replace`), those keys the players' triggers, the others never pressed.
-- **Dongle.** `C:\Boys` created (no retool request, no licence time).
+- **Dongle.** The developer's switch `C:\Boys` (no retool request, no licence time):
+  `HASP.EvnConfig.IsBoys` replaced, answers true. The payload created the file before: a Windows
+  user cannot in `C:`'s root, and the retool request stayed in the operator menu's scene, its
+  cursor off, no key leaving it (issue #110).
 - **Free play** (`WAL_FREEPLAY`, on by default): `Value_FreeGame` of `BackstageDataBase.db`'s
   `GlobalSettingTable` (`Name1`), written at start through the game's own `sqlite3.dll`.
 - **Display.** Unity full screen at `{aspect_width}` x `{aspect_height}` (`WAL_D3D9_ASPECT`

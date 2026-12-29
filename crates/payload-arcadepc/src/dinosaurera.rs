@@ -487,13 +487,6 @@ fn mono_hooks() {
 }
 
 pub(crate) fn init() {
-    // the developer's switch: no dongle, no licence time (`HASP.EvnConfig.IsBoys`)
-    if std::fs::metadata("C:\\Boys").is_err() {
-        match std::fs::write("C:\\Boys", b"") {
-            Ok(()) => log!("dinosaurera: C:\\Boys created"),
-            Err(e) => log!("dinosaurera: C:\\Boys: {e}"),
-        }
-    }
     log!("dinosaurera: board layout {} inputs, {} outputs", read_layout().len(), write_layout().len());
     // the common crosshairs (`WAL_CROSSHAIR`): each gun's, over the whole picture
     if wal_payload_common::crosshair::init_d3d11(|x, y| Some((x, y)), PLAYERS) {

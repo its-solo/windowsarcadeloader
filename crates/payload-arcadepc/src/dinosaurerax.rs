@@ -26,7 +26,9 @@
 //!   Z X C V). `HandleKeyboardInput.ReceiveInput` is replaced: those keys are the players'
 //!   triggers, the other keys never pressed (the real keyboard is filtered).
 //! - **Dongle.** The developer's switch `C:\Boys` (the HASP retool request and the licence time
-//!   skipped): the payload creates it.
+//!   skipped): its check, `HASP.EvnConfig.IsBoys`, answers true. The file itself cannot be made
+//!   by a Windows user (`C:`'s root): the retool request then stayed in the operator menu's
+//!   scene, its cursor off, no key leaving it.
 //! - **Free play** (`WAL_FREEPLAY`): `Value_FreeGame` of the operator menu's database
 //!   (`BackstageDataBase.db`, `GlobalSettingTable`), set through the game's own `sqlite3.dll`.
 //!
@@ -215,7 +217,13 @@ extern "C" fn receive_input(this: *const u8) -> i32 {
     held as i32
 }
 
-/// Once Mono has loaded the game: `HandleKeyboardInput.ReceiveInput` replaced.
+/// `HASP.EvnConfig.IsBoys()` (static, no argument): the developer's switch present.
+extern "C" fn is_boys() -> i32 {
+    1
+}
+
+/// Once Mono has loaded the game: `EvnConfig.IsBoys` and `HandleKeyboardInput.ReceiveInput`
+/// replaced.
 fn mono_hooks() {
     let start = Instant::now();
     let (m, image) = loop {
@@ -241,6 +249,11 @@ fn mono_hooks() {
             log!("dinosaurerax: Mono thread attach failed: no triggers");
             return;
         }
+        // first: the retool request asks it at the first scene (a small method: kept a call)
+        let method = m.method(m.class(image, "HASP", "EvnConfig"), "IsBoys", 0);
+        let call = m.no_inlining(method);
+        let ok = m.replace(method, is_boys as *const () as usize);
+        log!("dinosaurerax: EvnConfig.IsBoys {} (kept a call: {call})", if ok { "answers true: no dongle" } else { "not replaced: the dongle is asked" });
         let class = m.class(image, "", "HandleKeyboardInput");
         let field = m.field(class, "SoftKey");
         if field.is_null() {
@@ -307,13 +320,6 @@ pub fn prepare() {
 }
 
 pub fn init() {
-    // the developer's switch: no dongle, no licence time
-    if std::fs::metadata("C:\\Boys").is_err() {
-        match std::fs::write("C:\\Boys", b"") {
-            Ok(()) => log!("dinosaurerax: C:\\Boys created"),
-            Err(e) => log!("dinosaurerax: C:\\Boys: {e}"),
-        }
-    }
     free_play();
     mono_imports::hook(resolve);
     std::thread::spawn(mono_hooks);
