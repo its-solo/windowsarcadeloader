@@ -67,10 +67,29 @@ env:
   WAL_DESKTOP_STRETCH: "1"
   WAL_KEEP_ASPECT_RATIO: "0"
   WAL_DESKTOP_CLIENT: "1"
+  # Unreal's cursor (a thin cross at the desktop's pointer, not where the gun aims) hidden; the
+  # crosshairs at the guns' aim: an option (off, as on the cabinet)
+  WAL_HIDE_CURSOR: "1"
+  WAL_CROSSHAIR: "0"
+  WAL_CROSSHAIR_SIZE: "6"
   # Wine's full screen mode emulation scales a lower mode to the screen with AMD FSR 1
   WINE_FULLSCREEN_FSR: "1"
 
 options:
+  - title: Guns
+    options:
+      - key: WAL_CROSSHAIR
+        label: Crosshairs
+        kind: bool
+        description: >-
+          Each player's crosshair where the shots go (player 1 blue, player 2 red): for a mouse
+          or a pad. Off (the default): none in game, as on the cabinet.
+      - key: WAL_CROSSHAIR_SIZE
+        label: Crosshair size
+        kind: number
+        min: 1
+        max: 20
+        description: In percent of the screen's height. 6 (the default).
   - title: Display
     options:
       - key: WAL_HOTD_RENDER_SCALE

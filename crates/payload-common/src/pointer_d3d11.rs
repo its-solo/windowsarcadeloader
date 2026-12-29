@@ -49,6 +49,14 @@ static PLAYERS: OnceLock<(usize, fn(usize) -> Option<(f32, f32)>)> = OnceLock::n
 /// Players 2 to 4's colors (blue, green, yellow).
 const COLORS: [[f32; 3]; 3] = [[0.15, 0.45, 1.0], [0.25, 0.9, 0.2], [1.0, 0.85, 0.1]];
 
+/// Player 2's color instead ([`player2_color`]).
+static PLAYER2: OnceLock<[f32; 3]> = OnceLock::new();
+
+/// Player 2's crosshair in the game's own color for that player.
+pub fn player2_color(color: [f32; 3]) {
+    let _ = PLAYER2.set(color);
+}
+
 /// Where players 2 to 4 pointed last and when they moved: an idle gun (a player not playing,
 /// its stick at the picture's center) is not shown, as the common crosshairs (`WAL_CROSSHAIR_HIDE`).
 static MOVED: Mutex<[Option<((f32, f32), Option<Instant>)>; 3]> = Mutex::new([None; 3]);
@@ -251,7 +259,7 @@ fn overlay(swap: P) {
                 *last = Some((p, last.is_some().then_some(now)));
             }
             if last.and_then(|(_, m)| m).is_some_and(|m| crate::crosshair::idle().is_none_or(|idle| now.duration_since(m) < idle)) {
-                dots.push((p, COLORS[player - 1]));
+                dots.push((p, PLAYER2.get().copied().filter(|_| player == 1).unwrap_or(COLORS[player - 1])));
             }
         }
     }

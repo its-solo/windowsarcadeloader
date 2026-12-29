@@ -11795,6 +11795,12 @@ Mario & Sonic at the Tokyo 2020 Olympic Games Arcade (SDFV, 64-bit, portrait). s
     (COM22) is absent. The aim's update (0x1401ded89) is hooked: identity calibrations for
     both guns (the factory's targets are inset from the edges) and the screen size: the menus'
     canvas (1920 wide) or the 3D view's in game (DemulShooter's method).
+  - Crosshairs (issue #111): Unreal's own cursor (a thin cross) stayed at the desktop's
+    pointer, not where the guns aim: hidden (`WAL_HIDE_CURSOR`). `WAL_CROSSHAIR=1` (off by
+    default) draws each player's at the gun sensor's aim (`pointer_d3d11.rs`; player 1 blue,
+    player 2 red, the game's colors), hidden off the screen (reload). The game's
+    `DevelopSetting_PlayerGunDevice=1` (the Windows mouse as the gun) is not used: one pointer
+    for both players, the gun sensor board and lightguns bypassed.
   - Graphics (`hotd.rs`, `unreal_ini.rs`): `[SystemSettings]` console variables in the game's
     `Saved\Config\WindowsNoEditor\Engine.ini` (render scale, sharpening, shadows, AA, AO,
     SSR, motion blur, DoF, bloom; `WAL_HOTD_EXCLUSIVE=1`: exclusive full screen at

@@ -15,8 +15,14 @@
 //!   of field, bloom and lens flares)
 //!
 //! The cut gore: `gore.rs` (`WAL_HOTD_GORE`).
+//!
+//! `WAL_CROSSHAIR=1`: each player's crosshair over the picture, where the gun sensor board
+//! (`gunsensor.rs`) says it aims, hidden while it points off the screen (`WAL_CROSSHAIR_SIZE`:
+//! its size in percent of the screen height, 6). Unreal's own cursor, at the desktop's pointer
+//! and not where the shots go, is hidden by the profile (`WAL_HIDE_CURSOR`).
 
-use wal_payload_common::unreal_ini;
+use wal_payload_common::{gun, input, pointer_d3d11, unreal_ini};
+use wal_protocol::button;
 
 fn var(key: &str) -> Option<String> {
     std::env::var(key).ok().map(|v| v.trim().to_ascii_lowercase()).filter(|v| !v.is_empty())
@@ -63,7 +69,24 @@ fn settings() -> Vec<(&'static str, String)> {
     s
 }
 
+/// Where `player`'s gun aims, as the gun sensor board tells the game (b2: off the screen).
+fn aim(player: usize) -> Option<(f32, f32)> {
+    gun::gun_of_player_in_picture(player).filter(|_| input(player).buttons & button::B2 == 0)
+}
+
+fn crosshairs() {
+    if !wal_payload_common::crosshairs(false) {
+        return;
+    }
+    let size = var("WAL_CROSSHAIR_SIZE").and_then(|v| v.parse::<f32>().ok()).unwrap_or(6.0);
+    // the game's own player colors: player 1 blue, player 2 red
+    pointer_d3d11::player2_color([1.0, 0.125, 0.125]);
+    pointer_d3d11::init(pointer_d3d11::Dot { color: [0.15, 0.45, 1.0], size: (size / 100.0).clamp(0.005, 0.2), position: || aim(0), crosshair: true });
+    pointer_d3d11::more_players(2, aim);
+}
+
 pub(crate) fn init() {
+    crosshairs();
     let Ok(exe) = std::env::current_exe() else { return };
     // Binaries\Win64\<exe> -> Saved\Config\WindowsNoEditor\Engine.ini
     let Some(project) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) else { return };
