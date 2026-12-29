@@ -2575,7 +2575,10 @@ wait for it forever): only the input init (DirectInput keyboard/mouse) is remove
 thread feeds `SetControl`. Ski games: swing `adc1`, edge / tilt `adc3` (calibrated in the test
 menu), views `0x10001` / `0x10002`; Super Alpine Racer draws for a vertical monitor (rotated in
 its 1360x768 back buffer), X-Games Snowboarder is landscape. Their dumps' `d3d8.dll` (d3d8to9)
-crashes assembling shaders with Wine's d3dx9: hidden, DXVK's d3d8. SnoCross: handlebar,
+crashes assembling shaders with Wine's d3dx9: hidden, DXVK's d3d8. The engine keeps its current
+folder (the files' base path) in 64 bytes: the run folder of a Windows install is often longer,
+the path was cut and no file opened, a crash at the first font (issue #89): the base path is left
+empty (these three and SuperCars). SnoCross: handlebar,
 throttle, brake `adc1..3`, START also the nitro, snowballs `0x10001`, view `0x10004`; its dump
 carries protection traps, undone (fatal C runtime heap check, a `jmp $` once a counter reaches
 2, a feature check made 1), the cabinet mode flag (USB restarts, reboots on board errors) not

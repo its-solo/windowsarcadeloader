@@ -67,7 +67,9 @@ struct Game {
     board_on: Option<Site>,
     /// Board message sender: `ret`.
     board_send: Option<Site>,
-    /// Base path of the files: `xor eax, eax; ret`.
+    /// Base path of the files: `xor eax, eax; ret`, left empty (files relative to the current
+    /// folder). The game keeps its current folder there in 64 bytes: a longer run folder (the
+    /// loader's own on Windows) is cut and no file opens, a crash at the first font (issue #89).
     base_path: Option<Site>,
     /// Force board's force function (`cdecl void(float)`), replaced by [`motor_force`].
     ffb: Option<Site>,
@@ -139,7 +141,7 @@ const ALPINE: Game = Game {
     input_init: (0x414d9c, &[0xe8, 0xaf, 0x84, 0x0a, 0x00]),
     board_on: None,
     board_send: None,
-    base_path: None,
+    base_path: Some((0x4b46a0, &[0x55, 0x8b, 0xec, 0x8b, 0x45, 0x08, 0x57, 0x85, 0xc0])),
     ffb: None,
     ffb_float: None,
     natives: SKI_NATIVES,
@@ -211,6 +213,7 @@ const SNOWBOARDER: Game = Game {
     name: "snowboarder",
     set_control: (0x4a5680, &[0x55, 0x8b, 0xec, 0x8b, 0x45, 0x08, 0xa9, 0x00, 0x00, 0x01, 0x00]),
     input_init: (0x412217, &[0xe8, 0xc4, 0x3a, 0x09, 0x00]),
+    base_path: Some((0x49cc90, &[0x55, 0x8b, 0xec, 0x8b, 0x45, 0x08, 0x57, 0x85, 0xc0])),
     ..ALPINE
 };
 
