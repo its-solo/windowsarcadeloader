@@ -23,6 +23,9 @@ env:
   WAL_FREEPLAY: "1"
   # Banapass cards (the launcher's network and a built-in game server): off, work in progress
   WAL_NAMCOES3_BANAPASS: "0"
+  # the card's 20-digit access code, the same in both Time Crisis 5 profiles to share one card
+  # (empty: a card made once, kept in the dump's F\banapass.txt)
+  WAL_NAMCOES3_ACCESS_CODE: ""
   # the cabinet has no crosshair: the common option, off by default
   WAL_CROSSHAIR: "0"
   # the cabinet side this PC plays: 1 or 2
@@ -73,6 +76,12 @@ options:
           The cabinet online with a built-in server and the Banapassport card on the reader
           (card button, F4). The player account is made on the first card and kept.
           Off: offline play (network errors in the operator menu).
+      - key: WAL_NAMCOES3_ACCESS_CODE
+        label: Access code
+        kind: text
+        description: >-
+          The card's 20-digit access code. Enter the same code in both Time Crisis 5 games to
+          share one card. Empty: a card made once for this dump (F\banapass.txt).
 
 input:
   # the gun (or mouse) aims, its trigger shoots
@@ -93,6 +102,7 @@ input:
     p1:
       KEY_C: b7
       KEY_V: b8
+      KEY_F4: card
 
 # No start button on the cabinet: step on a pedal. Keyboard C / V: left / right pedal.
 controls:
@@ -112,3 +122,4 @@ controls:
   coin: Coin
   service: Service
   test: Test (operator menu)
+  card: Banapass card

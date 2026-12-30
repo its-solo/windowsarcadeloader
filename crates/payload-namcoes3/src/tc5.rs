@@ -726,9 +726,10 @@ unsafe extern "C" fn fopen_s(file: *mut *mut c_void, name: *const u8, mode: *con
 
 /// `WAL_NAMCOES3_BANAPASS=1`: the network the Banapass cards need. The launcher's AMCUS auth
 /// daemon (`IAuth`) in-process, the game server (`spp.rs`, players in `F:\tc5srv`) at its
-/// ALL.Net uri, the player's card on the reader with the `card` button. The launcher is online
-/// and reads the card, but the game does not load its player yet (the touch shows an empty
-/// message). Off: offline, network errors 05-20 / 05-34 on the test menu.
+/// ALL.Net uri, the player's card on the reader with the `card` button. The launcher's own
+/// maintenance window (01:30-07:00 Japan time) is switched off with it: else it reports the
+/// network under maintenance (05-52), the game's network icon offline and no card. Off:
+/// offline, network errors 05-20 / 05-34 on the test menu.
 fn network(base: usize) {
     let card = crate::bpreader::player_card();
     crate::bpreader::card_button(card);
@@ -897,6 +898,15 @@ pub(crate) fn attach(exe: &str, base: usize) {
         crate::projector::init("COM1", &[base]);
         if std::env::var("WAL_NAMCOES3_BANAPASS").is_ok_and(|v| v == "1") {
             network(base);
+            // the launcher's own maintenance window (01:30-07:00 Japan time, 05-52 SERVER UNDER
+            // MAINTENANCE, the game's network icon offline and no card): never
+            patches::patch(
+                "maintenance window",
+                base,
+                0x16ef0,
+                &[0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74],
+                &[0x31, 0xc0, 0xc3, 0x90, 0x90, 0x90, 0x90, 0x90],
+            );
         } else {
             match unsafe {
                 wal_payload_common::iat::hook_module(
