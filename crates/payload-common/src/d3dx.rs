@@ -11,6 +11,8 @@
 //! Address Aware game: its memory above 2 GB on 64-bit Windows, native d3dx9 otherwise takes
 //! such handles for name strings (Transformers: Shadows Rising: crash at boot reading one).
 //! Name strings are then no handles: only for a game taking them from `GetConstantByName`.
+//! Its effects too (`D3DXFX_LARGEADDRESSAWARE`, `D3DXCreateEffectFromFileA`): without it d3dx9
+//! refuses an effect with an object above 2 GB (`E_OUTOFMEMORY`, no effect).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -21,6 +23,14 @@ static ORIG_COMPILE: AtomicUsize = AtomicUsize::new(0);
 static TABLE_EX: AtomicUsize = AtomicUsize::new(0);
 const D3DXCONSTTABLE_LARGEADDRESSAWARE: u32 = 0x20000;
 type TableEx = unsafe extern "system" fn(function: *const u32, flags: u32, table: *mut usize) -> i32;
+
+/// `D3DXFX_LARGEADDRESSAWARE`, the same bit.
+const D3DXFX_LARGEADDRESSAWARE: u32 = 0x20000;
+static ORIG_EFFECT_FILE: AtomicUsize = AtomicUsize::new(0);
+type EffectFromFile = unsafe extern "system" fn(
+    device: usize, file: *const u8, defines: *const u8, include: *const Include, flags: u32,
+    pool: usize, effect: *mut usize, errors: *mut usize,
+) -> i32;
 
 type CompileShader = unsafe extern "system" fn(
     src: *const u8, len: u32, defines: *const u8, include: *const Include, function: *const u8,
@@ -74,7 +84,24 @@ unsafe fn large_address(dll: &str) {
     let Some(ex) = (unsafe { GetProcAddress(module, c"D3DXGetShaderConstantTableEx".as_ptr().cast()) }) else { return };
     TABLE_EX.store(ex as usize, Ordering::Relaxed);
     unsafe { iat::hook(dll, "D3DXGetShaderConstantTable", get_constant_table as *const () as usize) };
-    log!("d3dx: {dll}: shader constant tables large address aware");
+    if let Some(orig) = unsafe { iat::hook(dll, "D3DXCreateEffectFromFileA", effect_from_file as *const () as usize) } {
+        ORIG_EFFECT_FILE.store(orig, Ordering::Relaxed);
+    }
+    crate::crash::watch_fast_fail(module as usize);
+    log!("d3dx: {dll}: shader constant tables and effects large address aware");
+}
+
+unsafe extern "system" fn effect_from_file(
+    device: usize, file: *const u8, defines: *const u8, include: *const Include, flags: u32,
+    pool: usize, effect: *mut usize, errors: *mut usize,
+) -> i32 {
+    let orig: EffectFromFile = unsafe { std::mem::transmute(ORIG_EFFECT_FILE.load(Ordering::Relaxed)) };
+    let hr = unsafe { orig(device, file, defines, include, flags | D3DXFX_LARGEADDRESSAWARE, pool, effect, errors) };
+    if hr < 0 {
+        let name = if file.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(file.cast()) }.to_string_lossy().into_owned() };
+        log!("d3dx: effect {name} not made: {hr:#x}");
+    }
+    hr
 }
 
 unsafe extern "system" fn get_constant_table(function: *const u32, table: *mut usize) -> i32 {

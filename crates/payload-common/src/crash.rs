@@ -105,6 +105,51 @@ pub fn init() {
             crate::late_hooks::hook("kernel32.dll", "ExitProcess", exit_process as *const () as usize, &ORIG_EXIT_PROCESS);
         });
     }
+    if !wine {
+        watch_fast_fail(crate::iat::game_module());
+    }
+}
+
+static ORIG_FEATURE: AtomicUsize = AtomicUsize::new(0);
+static ORIG_UNHANDLED: AtomicUsize = AtomicUsize::new(0);
+static FAST_FAIL_REPORTS: AtomicU32 = AtomicU32::new(0);
+const PF_FASTFAIL_AVAILABLE: u32 = 23;
+
+/// Native Windows: who ends the game by a C runtime check in `module` (stack cookie, invalid
+/// parameter: exit code 0xc0000409). No exception handler sees it: a C runtime of 2012 or later
+/// asks `IsProcessorFeaturePresent(PF_FASTFAIL_AVAILABLE)`, then `int 0x29`; an older one calls
+/// `UnhandledExceptionFilter`, then `TerminateProcess` (Transformers: Shadows Rising, issue #88).
+pub fn watch_fast_fail(module: usize) {
+    unsafe {
+        if let Some(o) = crate::iat::hook_module(module, "kernel32.dll", "IsProcessorFeaturePresent", feature_present as *const () as usize) {
+            ORIG_FEATURE.store(o, Ordering::Relaxed);
+        }
+        if let Some(o) = crate::iat::hook_module(module, "kernel32.dll", "UnhandledExceptionFilter", unhandled_filter as *const () as usize) {
+            ORIG_UNHANDLED.store(o, Ordering::Relaxed);
+        }
+    }
+}
+
+unsafe extern "system" fn feature_present(feature: u32) -> i32 {
+    if feature == PF_FASTFAIL_AVAILABLE && FAST_FAIL_REPORTS.fetch_add(1, Ordering::Relaxed) < 3 {
+        log!("crash: C runtime check failed (exit code 0xc0000409 if it ends here), from:");
+        log_caller_frames("crash:");
+    }
+    let orig: unsafe extern "system" fn(u32) -> i32 = unsafe { std::mem::transmute(ORIG_FEATURE.load(Ordering::Relaxed)) };
+    unsafe { orig(feature) }
+}
+
+unsafe extern "system" fn unhandled_filter(info: *const EXCEPTION_POINTERS) -> i32 {
+    if !info.is_null() && FAST_FAIL_REPORTS.fetch_add(1, Ordering::Relaxed) < 3 {
+        let record = unsafe { (*info).ExceptionRecord };
+        if !record.is_null() {
+            let (code, addr) = unsafe { ((*record).ExceptionCode as u32, (*record).ExceptionAddress as usize) };
+            log!("crash: unhandled exception {code:#x} at {addr:#x} ({}), from:", symbolize(addr).unwrap_or_default());
+            log_caller_frames("crash:");
+        }
+    }
+    let orig: unsafe extern "system" fn(*const EXCEPTION_POINTERS) -> i32 = unsafe { std::mem::transmute(ORIG_UNHANDLED.load(Ordering::Relaxed)) };
+    unsafe { orig(info) }
 }
 
 static ORIG_EXIT_PROCESS: AtomicUsize = AtomicUsize::new(0);
