@@ -18,10 +18,33 @@ linuxloader:
       # a wide picture: stretched over a 4:3 screen unless KEEP ASPECT RATIO is on
       KEEP_ASPECT_RATIO: "{WAL_KEEP_ASPECT_RATIO}"
 
+input:
+  gamepad:
+    # the four face buttons the fish 5 to 8, L1 / R1 no shell / shell, R2 the shark, L2 repeat
+    y: b4
+    b: b2
+    a: b1
+    x: b3
+    l1: b5
+    r1: b6
+    r2: b7
+    l2: b8
+
 controls:
-  b1: Button 1
-  b2: Button 2
-  b3: Button 3
-  b4: Button 4
-  b5: Button 5
-  b6: Button 6
+  # the seat's panel, as the Linux loader's opSample reads the virtual stick
+  up: Fish 1
+  right: Fish 2
+  down: Fish 3
+  left: Fish 4
+  b4: Fish 5
+  b2: Fish 6
+  b1: Fish 7
+  b3: Fish 8 (menus, enter)
+  b7: Shark
+  b5: No shell x2
+  b6: Shell x2
+  b8: Repeat bet
+  start: Bet switch (menus, exit)
+  coin: Key in (credits)
+  service: Cancel bet
+  test: Test
