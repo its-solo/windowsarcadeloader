@@ -35,7 +35,7 @@ env:
   WAL_FONT_CODEPAGE: "932"
   # Its network check waits 10800 frames (3 minutes) for the world relay (WMR) before going on
   # offline: 60 frames.
-  WAL_PATCHES: "0xD2866:3C000000"
+  WAL_PATCHES: "0xD2866:3C000000/302A0000"
   # The touch screen is the JVS screen position input (25): the raw values at the picture's
   # top left, top right, bottom left and bottom right corners with the game's default
   # calibration (gameconf.txt CENTERX/Y 3332/2748, CHANGEX/Y 1923/1939, no skew: x =
@@ -62,6 +62,8 @@ native_map:
   b3: none
   b5: none
   b6: none
+  # Start touches the screen too, where the pointer is (its centre until it moves)
+  start: btn14
 
 input:
   # the mouse (or a gun) is the touch screen
@@ -106,7 +108,7 @@ controls:
   b4: Touch the screen
   rx: Touch position (x)
   ry: Touch position (y)
-  start: none
+  start: Touch the screen
   coin: Coin
   service: Service
   test: Test
