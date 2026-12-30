@@ -45,7 +45,8 @@ const EXCEPTION_MSVC_CPP: i32 = 0xE06D_7363_u32 as i32;
 const EXCEPTION_CONTINUE_SEARCH: i32 = 0;
 const MAX_REPORTS: u32 = 8;
 
-/// Reports per kind: `WAL_CRASH_REPORTS` (default 8; a game throwing at boot uses them up).
+/// Reports per kind: `WAL_CRASH_REPORTS` (default 8; a new address is reported past them,
+/// [`to_report`]).
 fn max_reports() -> u32 {
     static MAX: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *MAX.get_or_init(|| std::env::var("WAL_CRASH_REPORTS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(MAX_REPORTS))
@@ -221,7 +222,59 @@ unsafe extern "system" fn thread_name_handler(info: *mut EXCEPTION_POINTERS) -> 
     EXCEPTION_CONTINUE_SEARCH
 }
 
-static OTHER_REPORTS: AtomicUsize = AtomicUsize::new(0);
+static OTHER_REPORTS: AtomicU32 = AtomicU32::new(0);
+
+/// The code addresses already reported (0: free).
+struct Seen([AtomicUsize; 64]);
+
+static AV_SEEN: Seen = Seen::new();
+static OTHER_SEEN: Seen = Seen::new();
+
+impl Seen {
+    const fn new() -> Self {
+        Self([const { AtomicUsize::new(0) }; 64])
+    }
+
+    /// The first exception at `addr` (false once the table is full).
+    fn first(&self, addr: usize) -> bool {
+        for slot in &self.0 {
+            match slot.compare_exchange(0, addr, Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => return true,
+                Err(a) if a == addr => return false,
+                Err(_) => {}
+            }
+        }
+        false
+    }
+}
+
+/// An exception at `addr` to report: the first one of each address always, its repeats within
+/// the quota `max`. A protector faulting on purpose hundreds of times at one address at boot
+/// (The House of the Dead: Overkill's totdo.dll) must not use up the real crash's report.
+fn to_report(seen: &Seen, reports: &AtomicU32, addr: usize, max: u32) -> bool {
+    seen.first(addr) || reports.fetch_add(1, Ordering::Relaxed) < max
+}
+
+#[cfg(test)]
+mod to_report_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_address_after_the_quota() {
+        let (seen, reports) = (Seen::new(), AtomicU32::new(0));
+        let logged = (0..300).filter(|_| to_report(&seen, &reports, 0x101c3c41, 8)).count();
+        assert_eq!(logged, 9);
+        assert!(to_report(&seen, &reports, 0x401000, 8));
+        assert!(!to_report(&seen, &reports, 0x401000, 8));
+    }
+
+    #[test]
+    fn bounded() {
+        let (seen, reports) = (Seen::new(), AtomicU32::new(0));
+        let logged = (1..1000).filter(|&a| to_report(&seen, &reports, a, 8)).count();
+        assert_eq!(logged, 64 + 8);
+    }
+}
 
 /// An exception code worth logging: not a system status of its own report (access violation,
 /// ...), not the debugger notifications programs raise routinely (OutputDebugString, thread
@@ -423,7 +476,7 @@ unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i32 {
     } else {
         // a program's own exception code (RaiseException): Arctic Thunder ended by an unhandled
         // exception 0x3 on native Windows, nothing in the log
-        if unusual_exception(code as u32) && OTHER_REPORTS.fetch_add(1, Ordering::Relaxed) < 4 {
+        if unusual_exception(code as u32) && to_report(&OTHER_SEEN, &OTHER_REPORTS, record.ExceptionAddress as usize, 4) {
             let addr = record.ExceptionAddress as usize;
             let params: Vec<String> = record.ExceptionInformation[..(record.NumberParameters as usize).min(4)].iter().map(|p| format!("{p:#x}")).collect();
             log!("crash: [tid {:x}] exception {:#x} at {addr:#x} ({}), flags {:#x}, parameters [{}]", unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }, code as u32, symbolize(addr).unwrap_or_default(), record.ExceptionFlags, params.join(", "));
@@ -431,10 +484,16 @@ unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i32 {
         }
         return EXCEPTION_CONTINUE_SEARCH;
     };
-    if reports.fetch_add(1, Ordering::Relaxed) >= max_reports() {
+    let addr = record.ExceptionAddress as usize;
+    // (C++ exceptions are all raised at RaiseException's address: the quota alone)
+    let report = if code == EXCEPTION_ACCESS_VIOLATION {
+        to_report(&AV_SEEN, reports, addr, max_reports())
+    } else {
+        reports.fetch_add(1, Ordering::Relaxed) < max_reports()
+    };
+    if !report {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    let addr = record.ExceptionAddress as usize;
     log!(
         "crash: [tid {:x}] {}",
         unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() },
