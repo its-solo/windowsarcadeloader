@@ -708,7 +708,10 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   front when the foreground is another program's.
 * `win/guns.rs`: Raw Input mice, one by one (`RIDEV_INPUTSINK`). Guns: known USB ids (Sinden
   16C0:0F01/0F02/0F38/0F39, Gun4IR 2341:8042-8045, AimTrak D209:1601-1608) or a product name
-  naming a gun (Retro Shooter: 0483:575x is a generic id); mice fill the other players. Absolute reports (0..65535) aim directly, with
+  naming a gun (Retro Shooter: 0483:575x is a generic id); mice fill the other players (the mouse
+  of a wireless receiver shared with a keyboard, Logitech Unifying, comes after the other mice, as
+  does a keyboard's mouse part when it is the only pointer; a keyboard's macro node never plays:
+  `players::keyboard_mouse_plays`, issue #154). Absolute reports (0..65535) aim directly, with
   the off-screen debounce; relative ones move over `mouse_screen`; `mouse_wrap` trackball.
   `guns_grab` has no Windows equivalent.
 * `fsutil.rs`: run directory links: folders are junctions (symlinks when the dump is on a
@@ -2201,7 +2204,20 @@ is replaced by the full range while uncalibrated (for the test menu's I/O test).
 movies' info windows (`movinfowin_top` / `_bottom`, black GDI popups created visible, shown
 only when a flag changes) are created hidden: black boxes over the game otherwise. Its 2D
 screens follow the window's client size, so a 1360x768 gamescope screen (a screen-sized window
-or the engine's fullscreen left them in a corner).
+or the engine's fullscreen left them in a corner). On Windows the borderless cover answers the
+picture's client size from the moment the device is made (`cover_borderless`, before the window
+is placed): from the second start the video memory was already measured and the game read the
+size at once, laying its screens out for the whole screen (logos and menus in the top left corner).
+Mouse buttons: every posted mouse message carries all the buttons held (the `MK_` flags after the
+change), a mouse move restates them, repeated every 60 ms while a button is held and for 600 ms
+after the last release: a message the engine missed never leaves fire stuck down. Keyboard: the
+profile adds Space / C / R for jump / duck / reload and clears the default keys of players 2 and 3
+(A S D W R F G Q, I J K L...) that pressed their buttons along with the movement and aim keys.
+Free play is held on (`keep_free_play`: `g_Global` written again whenever the game changed it, a
+mode's start or the test menu's settings read again). Free play off (coin play): a coin weight of
+0 (no `config.bin`) becomes 2 coins a credit, and the coins and credits (`m_CoinCount` +0x4,
+`m_CreditCount` +0x8) are kept between runs in `hl2ac_credits.txt` (`WAL_TYPEX_HL2AC_CREDITS`
+for another file), restored 3 s after the start (`keep_credits`).
 Offline: "NESYS card can't be used now", the game start screen's START plays without a card.
 Two dumps: the original (hl2.exe imports `Xio_Init` from xioman.dll and starts XIO itself: the
 payload's own start is left out, a second one fails and leaves no input; engine.dll checks the
@@ -13733,6 +13749,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `ongeki-bright-memory` | O.N.G.E.K.I. bright MEMORY | alls | headless tests (2026-11-16, dump 1.45): boot, title server (data 1.45.00, options A001-A028), new Aime player (name entry, login bonus, story, tutorial song) to the save | `ongeki`'s (§6.3l): packed images, SEGAguide's unpacked 1.45 set and ICFs, Sleep patch +0x26fd, title URI /SDDT/145/ |
 | `ongeki-re-fresh-152` | O.N.G.E.K.I. Re:Fresh 1.52 | alls | headless tests (2026-11-15): boot, title server (data 1.50.00, plain requests), new Aime player to the save | `ongeki`'s (§6.3l): Re:Fresh 1.50's unpacked set with the 1.52 update, options A001-A052 and AOMN, `plain_requests`, Sleep patch +0x26fd, title URI /SDDT/152/ |
 | `kemono-friends-3-planet-tours` | Kemono Friends 3 Planet Tours | alls | user (2026-11-16, desktop): "game 100% working"; headless: self test, attract, new Aime player (name, tutorial, card printed, saved), returning player, card scene, battle | Nu SX with amdaemon (§6.3l, `WAL_ALLS_BOARD=kemono`): keychip model type, cabinet user / Windows 8.1, LED board via SerialPortAPI, CHC-C300 printer, two virtual webcams with the printed cards in the card slot, its own title server (players, ranking) |
+| `eiketsu-taisen` | Eiketsu Taisen | alls | WIP: profile only, not tested | Sega ALLS, game id SDGY 1.01.00 (ekt.exe): `payload_loader`, `amdaemon.exe` in the background with `config_wal.json` (`systemprofiles/alls/files/eiketsu-taisen/`), drives e: amfs, x: App, y: AppData, `WAL_ALLS_GAME_ID=SDGY`, platform ACA2, subnet 192.168.155.0, Aime reader COM3 |
 | `teratoma` | Teratoma: The Last Rebellion | ringedge | works (user: 100%) | Skonec 2014 lightgun game on the Operation G.H.O.S.T. engine (amLib, gs2.ini, game id `SBWA`, RingWide platform AAM). `TT.exe` is packed: `wal-loader` (`WAL_LOADER_TERATOMA`, `crates/loader/src/teratoma.rs`, SHA-256 checked) runs the unpacker past its checks and loads the payload from the game's startup call. Its code calls the system through the packer's stubs: `WAL_PACKED_IMPORTS=kernel32.dll,setupapi.dll,d3d9.dll` hot patches kernelbase's functions (setupapi's and d3d9's: the unpacked import table's pointers). Its 1280x720 fullscreen device (no such mode on a 1600x1200 Xorg screen) made a 1280x720 back buffer in a borderless screen-sized window, stretched (`WAL_D3D9_WINDOWED_SIZE`, `WAL_WINDOW_POPUP`, `WAL_WINDOW_SIZE`). The dump's `root/lua/Sound/Sound.lua` wraps the game's (music and gun shot at 0.25, dialogue doubled): the game's own script, extracted from it, put back (`files`). The dump's gs2.ini (PC mouse mode) replaced by a profile file with `EnableAMLib`, `EnableJvs`, `GunController` on: amLib's JVS on `mxjvs`, the game's own JVS reader (guns, buttons, coins) on the first COM port Windows lists (`COM*`), an overlapped reader (`WaitCommEvent`, reads armed after each reply: `WAL_SERIAL_PENDING_READS`, replies 2 ms after the write's completion, else polled 5 times a second). Test menu: F2 sets `root/TestMode.sac` and asks amMaster for the next application, it stays: the payload ends it after 2 s, the launcher starts it again. The protector's watchdog threads end the game about a minute into a level (`TerminateProcess` from +0x28162a6, not every run): ignored (`WAL_IGNORE_TERMINATE_FROM`). `logo.avi` and the promo movie are WMV2 re-encodes in the dump; the in-game movies WMV3 |
 | `chaos-code-ringwide` | Chaos Code (RingWide) | ringedge | works (user: 100%) | RingWide boards in the RingEdge payload |
 | `ko-drive` | K.O. Drive | ringedge | works (user: 100%); cabinet link across PCs | RingWide; cabinet link across PCs (§6.8) |

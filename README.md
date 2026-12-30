@@ -117,6 +117,117 @@ With PulseAudio in place of PipeWire, its 32-bit ALSA plugin: `libasound2-plugin
   [DESIGN.md](DESIGN.md) (research notes),
   [docs/VIDEO-RECORDING.md](docs/VIDEO-RECORDING.md) (recording gameplay videos)
 
+### Starting a game
+
+The GUI and the command line do the same thing. Esc (or Back+Start on a gamepad) quits a game.
+
+#### From the GUI (Windows and Linux)
+
+1. Start `arcade-loader.exe` (Windows) or `arcade-loader` (Linux) with no game. The GUI opens.
+2. Pick the game in the list ("Scan a folder of dumps..." finds them; "Installed only" hides the
+   ones you do not have; "Choose folder..." or "Choose image..." adds a single game).
+3. Press Launch.
+
+#### From the command line, without the GUI
+
+Open a terminal in the loader's folder (as a normal user, not root) and give `run` the game:
+
+```sh
+.\arcade-loader.exe run "D:\Games\Monster Eye 5D"           # Windows
+./arcade-loader run "/home/you/games/Monster Eye 5D"       # Linux
+```
+
+Quote paths with spaces. The game can be on any drive or folder, and be given as:
+
+* a game folder holding a small `<gameid>.windowsloader` (or `.linuxloader`) file: it names the
+  game's program inside the folder (for example `MonsterEye.exe`), and its name is the game's id;
+  the games' "Open Arcade Loader" packs include it;
+* that small file itself (`monster-eye-5d.windowsloader`);
+* a `.squashfs` image (on Windows it needs WinFsp 1.10 or later).
+
+Options go after the game:
+
+| Option | Effect |
+|---|---|
+| `--dry-run` | prints the settings and the launch command without starting the game |
+| `--debug` | records more detail in the game's log |
+| `--no-bezel` | plain black around the picture, no bezel artwork |
+| `--bezel IMAGE` | your own PNG or JPEG as the bezel (16:9, transparent or black opening) |
+| `--profile FILE` | one more settings file on top of the game's; can be repeated |
+| `--root DIR` | the loader's folder, where `systemprofiles` is; normally not needed |
+| `--headless` | the game with no window on the desktop (background tests) |
+| `--no-input` | ignores keyboards, gamepads and guns (tests) |
+| `--input-script FILE` | replays timed button presses from a file (tests) |
+
+Other commands (`arcade-loader --help` lists them all): `show <game>` prints the game's final
+settings; `input-test [<game>]` shows the virtual arcade sticks while you press buttons;
+`prepare <game>` (Linux) sets up the Wine environment without starting the game;
+`exe-index <folder>` lets the GUI recognise game folders that have no `.windowsloader` file;
+`windows-runtimes [DIR]` downloads every Windows runtime the loader can use, to work offline.
+
+The first run of a Windows game on Linux downloads GE-Proton (about 600 MB, into
+`wine-runners/`; `runner_install: false` in `launcher.yaml` turns this off). Logs are in the
+`logs` folder and saves in the `saves` folder next to the loader; a game's own settings and
+controls are in `userprofiles/<system>/<game>.yaml`.
+
+#### With a launcher file: Windows
+
+Start a game with one double-click, using a small `.bat` file you make once for it. The simplest
+setup is three things in the same folder:
+
+```text
+Big Buck Hunter Pro.bat      <- the launcher file (you make it below)
+Big Buck Hunter Pro\         <- the game's folder
+openarcadeloader\            <- the loader's folder (has arcade-loader.exe in it)
+```
+
+1. Put the game and the loader side by side in one folder (any folder, any name), or anywhere
+   else (option B).
+2. Right-click an empty spot, **New**, **Text Document**, rename it to `Big Buck Hunter Pro.bat`
+   (the game's name, then `.bat`; answer **Yes**; turn on **View**, **Show**, **File name
+   extensions** if you cannot see `.txt`). Right-click it, **Edit**, paste the lines of A or B and
+   save.
+3. Double-click the `.bat` file. Esc quits.
+
+**A. Everything in the same folder.** `%~dp0` is the folder the `.bat` file is in, so it works
+wherever you put or copy the folder (no space between `%~dp0` and the name):
+
+```bat
+@echo off
+"%~dp0openarcadeloader\arcade-loader.exe" run "%~dp0Big Buck Hunter Pro"
+```
+
+**B. The loader and the game in different places.** Full paths; `--root` names the loader's
+folder, so it always finds its own files:
+
+```bat
+@echo off
+"C:\openarcade launcher\arcade-loader.exe" run "C:\Games\Big Buck Hunter Pro" --root "C:\openarcade launcher"
+```
+
+For another game, change only the game's folder name and keep the quotes. **The game does not
+start?** Add `pause` as a third line: the window stays open and shows the error (more in the
+`logs` folder).
+
+#### With a launcher file: Linux
+
+```text
+bigbuck.sh                   <- the launcher file
+Big Buck Hunter Pro/         <- the game's folder
+openarcadeloader/            <- the loader's folder (has arcade-loader in it)
+```
+
+Put the game folder and `openarcadeloader` side by side, and save these two lines next to them as
+`bigbuck.sh` (change only the game's folder name):
+
+```sh
+#!/bin/sh
+cd "$(dirname "$0")" && ./openarcadeloader/arcade-loader run "Big Buck Hunter Pro"
+```
+
+Run it from a terminal in that folder with `sh bigbuck.sh`, or make it runnable once with
+`chmod +x bigbuck.sh` and double-click it in the file manager ("Run").
+
 ### Players and devices
 
 Every device is found at launch, and the players are given out with no setup; the GUI's
@@ -374,7 +485,7 @@ the Windows payloads (`crates/protocol`).
 This is in progress (game-by-game input modules, per-game library paths):
 [docs/LINUXLOADER-INTEGRATION.md](docs/LINUXLOADER-INTEGRATION.md).
 
-## Games (635)
+## Games (637)
 
 Status: as verified by hand (docs/IMPLEMENTATION.md). Regression test: the game's latest
 automated run (started, still running, a window, a picture, sound; attract mode, coin and start
@@ -659,6 +770,7 @@ as EmulationStation does (120 s), checked for attract mode at full screen or its
 | `ongeki-bright-memory` | O.N.G.E.K.I. bright MEMORY | alls | headless tests (2026-11-16, dump 1.45): boot, title server (data 1.45.00, options A001-A028), new Aime player (name entry, login bonus, story, tutorial song) to the save | runs: attract mode / title screen | runs: attract mode after a 200-260 s boot (2026-12-16; the black headless capture is the WAL_BEZEL window in gamescope) |  | lamps (IO4) | not in the test |  |
 | `ongeki-re-fresh-152` | O.N.G.E.K.I. Re:Fresh 1.52 | alls | headless tests (2026-11-15): boot, title server (data 1.50.00, plain requests), new Aime player to the save | runs: attract mode / title screen | attract mode after a ~270 s boot (rerun without WAL_BEZEL: the bezel's gamescope capture is black, the game draws) (2026-12-16) |  | lamps (IO4) | not in the test |  |
 | `kemono-friends-3-planet-tours` | Kemono Friends 3 Planet Tours | alls | user (2026-11-16, desktop): "game 100% working"; headless: self test, attract, new Aime player (name, tutorial, card printed, saved), returning player, card scene, battle | runs: attract mode / title screen | runs: attract mode (2026-12-16; the black headless capture is the WAL_BEZEL window in gamescope) |  | lamps (IO4) | not in the test |  |
+| `eiketsu-taisen` | Eiketsu Taisen | alls | WIP: profile only (SDGY 1.01.00, amdaemon in the background with `config_wal.json`, Aime reader on COM3), not tested | not tested | not tested yet |  |  | not in the test |  |
 | `teratoma` | Teratoma: The Last Rebellion | ringedge | works (user: 100%) | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
 | `chaos-code-ringwide` | Chaos Code (RingWide) | ringedge | works (user: 100%) | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
 | `ko-drive` | K.O. Drive | ringedge | works (user: 100%); cabinet link across PCs | runs: attract mode (drive board init about 1 min) | attract mode (2026-12-16) | cabinet link | lamps (JVS), drive board | not in the test |  |
