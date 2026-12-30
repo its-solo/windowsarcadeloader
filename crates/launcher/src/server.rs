@@ -21,7 +21,9 @@ pub struct Server {
 
 impl Server {
     pub fn start(port: u16) -> Result<Server> {
-        let listener = TcpListener::bind(("127.0.0.1", port)).with_context(|| format!("binding 127.0.0.1:{port}"))?;
+        let listener = TcpListener::bind(("127.0.0.1", port)).with_context(|| {
+            format!("a game is already running (its launcher holds the port 127.0.0.1:{port}): end it first")
+        })?;
         let clients: Arc<Mutex<Vec<TcpStream>>> = Arc::default();
         let last: Arc<Mutex<InputFrame>> = Arc::default();
         let (c, l) = (clients.clone(), last.clone());

@@ -818,6 +818,9 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   doing `fopen("D:/...")` go through the CRT (Chaos Code crashed on `fseek(NULL)`, Ikaruga
   showed a storage error). `winmm!mmioOpenA/W` paths are redirected too (Battle Gear 4 opens its
   music WAVs through them: sound effects but no music otherwise).
+  Native Windows, a game folder of more than 100 characters: paths over 260 characters are
+  allowed (`allow_long_paths`: the process' long path flag). Block King Ball Shooter's saves are
+  127 characters under its folder: it ended itself after 20 seconds.
   `WAL_GAME_DRIVE=<letter>`: the game runs from the root of that drive, as on the cabinet:
   paths on it go to the game directory, `GetCurrentDirectoryA/W` answer `<letter>:\`,
   `GetLogicalDrives` and `GetDriveTypeA/W` report C:, the redirected drive and it as fixed
@@ -842,7 +845,8 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   device's channels): Pokkén Tournament's movies on a Windows PC with a 4 / 6 / 8-channel output.
 * `patches`: `WAL_PATCHES=<rva>:<hex>,...` game code patches from the profile (keeps game
   knowledge in profiles, e.g. known per-game patches). `WAL_PATCHES_EXE=<file>` limits
-  them to one executable: test menus (`TestMode.exe`) load the payload too.
+  them to one executable: test menus (`TestMode.exe`) load the payload too. `<rva>:<new>/<old>`
+  writes only over the `<old>` bytes: another build of the game is left alone.
 * `crash`: hang watchdog (`heartbeat()`, called by a per-frame game API: the NESiCA 2
   `NxL2Update`): when it stops for 5 s every thread of the game is suspended in turn and its
   stack logged (`hang:` lines; on x64 the exact call stack from the unwind tables, else a

@@ -597,6 +597,33 @@ fn ansi_path(path: &str) -> Vec<u8> {
     out
 }
 
+/// A game folder longer than this (UTF-16 units) gets [`allow_long_paths`]: what a redirected
+/// drive adds after it (Block King Ball Shooter's saves: 127) passes Windows' 260 characters.
+const DEEP_FOLDER: usize = 100;
+
+/// Native Windows, a game in a deep folder: its paths may pass 260 characters (`MAX_PATH`), as a
+/// program with `longPathAware` in its manifest on a PC with the long paths on: the process'
+/// flag in its PEB, which ntdll reads at every path (Go's runtime sets it the same way). Block
+/// King Ball Shooter could not write its saves and ended itself after 20 seconds.
+fn allow_long_paths() {
+    let (_, wide) = game_exe_path();
+    let folder = wide.iter().rposition(|c| *c == b'\\' as u16).unwrap_or(0);
+    if folder <= DEEP_FOLDER || crate::registry::under_wine() {
+        return;
+    }
+    // PEB.BitField (+3), IsLongPathAwareProcess
+    unsafe {
+        let peb: *mut u8;
+        #[cfg(target_arch = "x86")]
+        std::arch::asm!("mov {}, fs:[0x30]", out(reg) peb, options(nostack, preserves_flags, readonly));
+        #[cfg(target_arch = "x86_64")]
+        std::arch::asm!("mov {}, gs:[0x60]", out(reg) peb, options(nostack, preserves_flags, readonly));
+        let bits = peb.add(3);
+        bits.write_volatile(bits.read_volatile() | 0x80);
+    }
+    log!("drive: game folder of {folder} characters: paths over 260 characters allowed");
+}
+
 /// `WAL_GAME_DRIVE=<letter>`: the game runs from the root of that drive, as on the cabinet
 /// (Battle Gear 4: `E:\`, its data found from the current directory's drive). Paths on that
 /// drive go to the game directory, `GetCurrentDirectory` answers its root, and
@@ -1227,6 +1254,7 @@ macro_rules! hooks {
         fn install() {
             static ONCE: std::sync::Once = std::sync::Once::new();
             ONCE.call_once(|| {
+                allow_long_paths();
                 init_game_drive();
                 init_mmio(None);
                 init_shell();
