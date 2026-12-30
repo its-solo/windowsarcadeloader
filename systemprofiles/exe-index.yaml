@@ -328,6 +328,7 @@
 - {game: monster-retsuden-oreca-battle, exe: modules/arkkep.dll, size: 998544, md5: 36a0255d706fb78d39922d6d306bce94}
 - {game: monsterous, exe: PX.exe, size: 194664, md5: 68e5dfd24171a6a62d86465cbf87d4ec}
 - {game: motogp, exe: game, size: 22093860, md5: a60c3796dcdecd0ebd52273b4142c9ef}
+- {game: motogp, exe: game, size: 23109135, md5: a71b4d392fe98e1e19e54c6aaeac55e4}
 - {game: mushiking-battle-gacchu-guts, exe: mk4expRingR.exe, size: 3212800, md5: 51d839fa60680b6191168f6ef6be43f8}
 - {game: music-gungun-2, exe: game.exe, size: 3257856, md5: 590677da06b758728a1dd607cbf032de}
 - {game: muzibox, exe: game/mb, size: 5634016, md5: ec82bbadb2bcf5e41435e45d5ac9a48d}
