@@ -949,7 +949,7 @@ as EmulationStation does (120 s), checked for attract mode at full screen or its
 | `nirin` | Nirin | namcoes3 | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested; headless: every button, the wheel and the pedals reach the game's board (2026-12-28) | not tested | attract mode (2026-12-20, Batocera box) |  |  | not in the test |  |
 | `nitro-trucks` | Nitro Trucks | rawthrills | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | not tested | attract mode (2026-12-20, Batocera box) |  |  | not in the test |  |
 | `ocean-party` | Ocean Party | igspc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | not tested | attract mode (2026-12-20, Batocera box) |  |  | not in the test |  |
-| `sango-mario` | SangoMario | igspc | works (user, 2026-12-30), six seat panel | not tested | not tested yet |  |  | not in the test |  |
+| `sango-mario` | SangoMario | igspc | works (user, 2026-12-30), six seat panel; no music nor sound while betting (37 sounds lost from the recovered dump) | not tested | not tested yet |  |  | not in the test |  |
 | `occ-pinball` | Orange County Choppers Pinball | arcadepc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | not tested | attract mode; portrait, fitted (2026-12-20, Batocera box) |  |  | not in the test |  |
 | `outrun2` | Outrun 2 SP SDX | lindbergh | not tested: no image on the roms share yet | not tested | no image to test |  |  | not in the test |  |
 | `outrun2-rev-a` | Outrun 2 SP SDX Rev A | lindbergh | not tested: no image on the roms share yet | not tested | no image to test |  |  | not in the test |  |

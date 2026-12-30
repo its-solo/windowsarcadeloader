@@ -18,10 +18,35 @@ linuxloader:
       # a wide picture: stretched over a 4:3 screen unless KEEP ASPECT RATIO is on
       KEEP_ASPECT_RATIO: "{WAL_KEEP_ASPECT_RATIO}"
 
+input:
+  gamepad:
+    # the d-pad heroes 1 to 4, Y B heroes 5 and 6, A X L1 R1 L2 R2 the weapons
+    y: b4
+    b: b2
+    a: b1
+    x: b3
+    l1: b5
+    r1: b6
+    r2: b7
+    l2: b8
+    righty: ry
+
 controls:
-  b1: Button 1
-  b2: Button 2
-  b3: Button 3
-  b4: Button 4
-  b5: Button 5
-  b6: Button 6
+  # the seat's panel, as the Linux loader's sangoSample reads the virtual stick
+  up: Bet hero 1
+  right: Bet hero 2
+  down: Bet hero 3
+  left: Bet hero 4
+  b4: Bet hero 5
+  b2: Bet hero 6
+  b1: Bet weapon 1
+  b3: Bet weapon 2 (menus, enter)
+  b5: Bet weapon 3
+  b6: Bet weapon 4
+  b8: Bet weapon 5
+  b7: Bet weapon 6
+  ry: Hide bets (down; menus, down)
+  start: Bet unit (10 / 100; menus, exit)
+  coin: Key in (100 credits)
+  service: Repeat / cancel bets
+  test: Operator menu
