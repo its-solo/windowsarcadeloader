@@ -52,13 +52,16 @@ copied between the projects (this one is GPL-3.0, the Linux loader CC BY-NC-SA 4
 3. **Outputs**: the Linux loader's force feedback arrives as `FFB_CONSTANT` / `FFB_SPRING` /
    `FFB_DAMPER` / `FFB_VIBRATION` (`Output`), lamps and recoil as `Named` (MAME names): the
    session loop plays them like a payload's.
-4. Still to do, from Batocera's generator (rgs `generators/linuxloader/linuxloaderGenerator.py`):
+4. **Relaunch**: a game that ends for the cabinet's segaboot to start it again asks the launcher
+   for it (`Relaunch`, `tcpClientRelaunch`): Ghost Squad Evolution's TEST button (again with `-t`:
+   its test menu) and the menu's EXIT (the game again; issue #158).
+5. Still to do, from Batocera's generator (rgs `generators/linuxloader/linuxloaderGenerator.py`):
    the per-game library path (`LD_LIBRARY_PATH`: the dump's `lib/`, `lib_extra/`, `libso/`,
    the IGS games' own folders first, Batocera's `/lib32` ones), its own commands (Counter
    Strike NEO's `hlds_amd`, Temple Run's and Sea Wolf's FreeBSD players), Police Trainer 2's
    sound daemon mode fixed.
-5. Later: per-system Linux loader profiles (`lindbergh`, `rawthrills-linux`...) if their saves
-   or GUI grouping need it; relaunch requests; split screen.
+6. Later: per-system Linux loader profiles (`lindbergh`, `rawthrills-linux`...) if their saves
+   or GUI grouping need it; split screen.
 
 ### The images
 

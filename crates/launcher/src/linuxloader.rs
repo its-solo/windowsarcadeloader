@@ -373,73 +373,81 @@ pub fn run(profile: &Profile, opts: &RunOptions, script: Option<crate::script::S
     if cfg!(target_os = "linux") && !own_command {
         library_path = without_cabinet_libc(&library_path);
     }
-    let mut cmd = if own_command {
-        // a game the Linux loader does not run: the profile's command
-        let place = |v: &str| {
-            screen_placeholders(
-                &library_files(v, &library_path)
-                    .replace("{game}", &exe_dir.to_string_lossy())
-                    .replace("{dump}", &dump_root.to_string_lossy())
-                    .replace("{exe}", &exe.to_string_lossy())
-                    .replace("{loader}", &loader_dir.to_string_lossy())
-                    .replace("{library_path}", &library_path),
-                screen,
-                &profile.env,
-            )
+    let gun_count = (profile.input.guns_enabled && !opts.no_input).then(crate::guns::count);
+    if let Some(count) = gun_count {
+        eprintln!("launcher: {count} lightgun(s) (WAL_GUN_COUNT)");
+    }
+    // the game's command, with these arguments more (a relaunch's)
+    let game_command = |more: &[&str]| {
+        let mut cmd = if own_command {
+            // a game the Linux loader does not run: the profile's command
+            let place = |v: &str| {
+                screen_placeholders(
+                    &library_files(v, &library_path)
+                        .replace("{game}", &exe_dir.to_string_lossy())
+                        .replace("{dump}", &dump_root.to_string_lossy())
+                        .replace("{exe}", &exe.to_string_lossy())
+                        .replace("{loader}", &loader_dir.to_string_lossy())
+                        .replace("{library_path}", &library_path),
+                    screen,
+                    &profile.env,
+                )
+            };
+            let argv: Vec<String> = command.iter().map(|a| place(a)).collect();
+            let mut cmd = Command::new(&argv[0]);
+            cmd.args(&argv[1..]).args(profile.args.iter().map(|a| screen_placeholders(a, screen, &profile.env))).args(more);
+            let dir = &profile.linuxloader.command_dir;
+            cmd.current_dir(if dir.is_empty() { exe_dir.to_path_buf() } else { PathBuf::from(place(dir)) });
+            cmd
+        } else {
+            let mut cmd = Command::new(&bin);
+            cmd.args(&profile.linuxloader.args)
+                .args(profile.args.iter().map(|a| screen_placeholders(a, screen, &profile.env)))
+                .args(more)
+                .arg("-c")
+                .arg(&ini_file)
+                // the game's folder and its ELF there (as Batocera's generator, `-g`: the Linux loader's
+                // Windows build hands a Unity game over to its launcher from it); the name, not its own
+                // search among its known file names
+                .arg("-g")
+                .arg(exe_dir)
+                .arg(exe_name)
+                // from its own folder (as Batocera's generator): it finds linuxloader.so there
+                .current_dir(bin.parent().unwrap_or(exe_dir));
+            cmd
         };
-        let argv: Vec<String> = command.iter().map(|a| place(a)).collect();
-        let mut cmd = Command::new(&argv[0]);
-        cmd.args(&argv[1..]).args(profile.args.iter().map(|a| screen_placeholders(a, screen, &profile.env)));
-        let dir = &profile.linuxloader.command_dir;
-        cmd.current_dir(if dir.is_empty() { exe_dir.to_path_buf() } else { PathBuf::from(place(dir)) });
         cmd
-    } else {
-        let mut cmd = Command::new(&bin);
-        cmd.args(&profile.linuxloader.args)
-            .args(profile.args.iter().map(|a| screen_placeholders(a, screen, &profile.env)))
-            .arg("-c")
-            .arg(&ini_file)
-            // the game's folder and its ELF there (as Batocera's generator, `-g`: the Linux loader's
-            // Windows build hands a Unity game over to its launcher from it); the name, not its own
-            // search among its known file names
-            .arg("-g")
-            .arg(exe_dir)
-            .arg(exe_name)
-            // from its own folder (as Batocera's generator): it finds linuxloader.so there
-            .current_dir(bin.parent().unwrap_or(exe_dir));
+            // the profile's environment, but the launcher's own options (WAL_*: in the ini)
+            .envs(game_env.iter().filter(|(k, _)| !k.starts_with("WAL_")))
+            .envs(&profile.linuxloader.env)
+            // the game's libraries, the loader's runtimes
+            .env("LD_LIBRARY_PATH", &library_path)
+            // the Linux loader's TCP input (its input/tcpInput.c)
+            .env(TCP_PORT, profile.port.to_string())
+            // the virtual sticks' inputs to the Linux loader's actions (`b1=Trigger,lx=GunX`)
+            .env(TCP_MAP, profile.native_map.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(","));
+        if opts.debug {
+            // its 64-bit Windows bridge's log
+            cmd.env("LL64_LOG", "1");
+        }
+        if let Some(count) = gun_count {
+            cmd.env("WAL_GUN_COUNT", count.to_string());
+        }
+        let stretch = profile.env.get("WAL_KEEP_ASPECT_RATIO").is_some_and(|v| v.trim() == "0");
+        if opts.headless {
+            cmd = gamescope(&stretched(&headless_gamescope(&profile.gamescope), stretch), cmd);
+        } else if use_gamescope {
+            cmd = gamescope(&stretched(&profile.gamescope, stretch), cmd);
+        }
+        // own process group: whatever the game leaves is killed with it at the end
+        own_group(&mut cmd);
+        // its messages (standard output) with the launcher's: in the game's log
+        if !opts.dry_run {
+            cmd.stdout(std::io::stderr());
+        }
         cmd
     };
-    cmd
-        // the profile's environment, but the launcher's own options (WAL_*: in the ini)
-        .envs(game_env.iter().filter(|(k, _)| !k.starts_with("WAL_")))
-        .envs(&profile.linuxloader.env)
-        // the game's libraries, the loader's runtimes
-        .env("LD_LIBRARY_PATH", &library_path)
-        // the Linux loader's TCP input (its input/tcpInput.c)
-        .env(TCP_PORT, profile.port.to_string())
-        // the virtual sticks' inputs to the Linux loader's actions (`b1=Trigger,lx=GunX`)
-        .env(TCP_MAP, profile.native_map.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(","));
-    if opts.debug {
-        // its 64-bit Windows bridge's log
-        cmd.env("LL64_LOG", "1");
-    }
-    if profile.input.guns_enabled && !opts.no_input {
-        let count = crate::guns::count();
-        eprintln!("launcher: {count} lightgun(s) (WAL_GUN_COUNT)");
-        cmd.env("WAL_GUN_COUNT", count.to_string());
-    }
-    let stretch = profile.env.get("WAL_KEEP_ASPECT_RATIO").is_some_and(|v| v.trim() == "0");
-    if opts.headless {
-        cmd = gamescope(&stretched(&headless_gamescope(&profile.gamescope), stretch), cmd);
-    } else if use_gamescope {
-        cmd = gamescope(&stretched(&profile.gamescope, stretch), cmd);
-    }
-    // own process group: whatever the game leaves is killed with it at the end
-    own_group(&mut cmd);
-    // its messages (standard output) with the launcher's: in the game's log
-    if !opts.dry_run {
-        cmd.stdout(std::io::stderr());
-    }
+    let mut cmd = game_command(&[]);
 
     eprintln!("game: {} ({}), Linux loader", profile.name.as_deref().unwrap_or(&profile.id), profile.id);
     eprintln!("profile layers: {:?}", profile.sources);
@@ -475,7 +483,12 @@ pub fn run(profile: &Profile, opts: &RunOptions, script: Option<crate::script::S
         stop: Box::new(|child| kill_tree(child, "-TERM")),
         kill: Box::new(|child| kill_tree(child, "-KILL")),
         adopt: Box::new(|_| {}),
-        relaunch: None,
+        // Ghost Squad Evolution's test menu: another run of the game, with `-t`
+        relaunch: Some(Box::new(|args: &str| {
+            let more: Vec<&str> = args.split_whitespace().collect();
+            let mut cmd = game_command(&more);
+            cmd.spawn().with_context(|| format!("starting {}", cmd.get_program().to_string_lossy()))
+        })),
         quit_first: false,
     };
     let s = session::Session {
