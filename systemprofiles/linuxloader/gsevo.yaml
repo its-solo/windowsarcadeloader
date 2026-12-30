@@ -7,7 +7,7 @@ platform: lindbergh
 name: Ghost Squad Evolution
 
 env:
-  # the Linux loader's crosshairs (the games that draw them)
+  # the game's own crosshair during play too (0: on its menus only)
   WAL_CROSSHAIR: "1"
 
 linuxloader:
@@ -16,8 +16,6 @@ linuxloader:
       # its own shape kept (black bars on a wide screen)
       KEEP_ASPECT_RATIO: 1
     CrossHairs:
-      ENABLE_CROSSHAIRS: "{WAL_CROSSHAIR}"
-      # the game's own crosshair during play too, not on its menus only
       GSEVO_CROSSHAIR_ALWAYS_ON: "{WAL_CROSSHAIR}"
 
 input:
