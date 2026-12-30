@@ -153,6 +153,8 @@ fn binds() {
     use wal_protocol::{Axis, button};
     use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowA, GetWindowThreadProcessId};
     let mut window: windows_sys::Win32::Foundation::HWND = std::ptr::null_mut();
+    let mut last_held: Option<std::time::Instant> = None;
+    let mut last_sync = std::time::Instant::now();
     loop {
         std::thread::sleep(std::time::Duration::from_millis(10));
         if window.is_null() {
@@ -185,12 +187,29 @@ fn binds() {
                 wal_payload_common::input_filter::post_key(window, key, wanted & 1 << i != 0);
             }
         }
-        for (i, &(down, up, flag)) in BUTTONS.iter().enumerate() {
+        // the engine takes its button state from each mouse message's MK_ flags: every message
+        // carries all the buttons held (after the change), a mouse move restates the state, and
+        // it is repeated while a button is held and a moment after the last release: a message
+        // the engine missed or mixed up never leaves a button (fire) stuck down
+        let state: usize = BUTTONS.iter().enumerate().filter(|(i, _)| wanted & 1 << (MOUSE_BIT + i) != 0).map(|(_, b)| b.2).sum();
+        let mut resync = false;
+        for (i, &(down, up, _)) in BUTTONS.iter().enumerate() {
             if changed & 1 << (MOUSE_BIT + i) != 0 {
                 let pressed = wanted & 1 << (MOUSE_BIT + i) != 0;
+                log!("hl2ac: mouse button {} {}", i + 1, if pressed { "down" } else { "up" });
                 // the window's center (the engine's cursor)
-                wal_payload_common::input_filter::post_mouse(window, if pressed { down } else { up }, 680, 384, if pressed { flag } else { 0 });
+                wal_payload_common::input_filter::post_mouse(window, if pressed { down } else { up }, 680, 384, state);
+                resync = true;
             }
+        }
+        let now = std::time::Instant::now();
+        if state != 0 {
+            last_held = Some(now);
+        }
+        let recent = last_held.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_millis(600));
+        if resync || (recent && now.duration_since(last_sync) >= std::time::Duration::from_millis(60)) {
+            wal_payload_common::input_filter::post_mouse(window, 0x0200, 680, 384, state);
+            last_sync = now;
         }
     }
 }
@@ -283,6 +302,16 @@ unsafe extern "C" fn income_open() -> bool {
                     unsafe { *g.add(FREE_PLAY) = free as u8 };
                     if free {
                         unsafe { (g.add(CREDIT_WEIGHT) as *mut u32).write_unaligned(0) };
+                        keep_free_play(g as usize);
+                    } else {
+                        // coin play: without a config.bin the weight may be 0, a coin worth nothing
+                        let w = unsafe { (g.add(CREDIT_WEIGHT) as *const u32).read_unaligned() };
+                        log!("hl2ac: coin weight {w}");
+                        if w == 0 {
+                            unsafe { (g.add(CREDIT_WEIGHT) as *mut u32).write_unaligned(2) };
+                            log!("hl2ac: coin weight set to 2 coins a credit");
+                        }
+                        keep_credits(g as usize);
                     }
                     log!("hl2ac: free play {}", if free { "on" } else { "off" });
                 }
@@ -371,4 +400,63 @@ unsafe extern "system" fn create_process(
     }
     let orig: CreateProcessA = unsafe { std::mem::transmute(ORIG_CREATE_PROCESS.load(Ordering::Relaxed)) };
     unsafe { orig(app, cmd, pa, ta, inherit, flags, env, dir, si, pi) }
+}
+
+/// Coin play: the coins and credits (`m_CoinCount` +0x4, `m_CreditCount` +0x8) kept between
+/// runs in `hl2ac_credits.txt` (`WAL_TYPEX_HL2AC_CREDITS` for another file), as a cabinet keeps
+/// its credits through a power cycle: read back once the game has set itself up, written when
+/// they change.
+fn keep_credits(g: usize) {
+    const COINS: usize = 0x4;
+    const CREDITS: usize = 0x8;
+    std::thread::spawn(move || {
+        let g = g as *mut u32;
+        let path = std::env::var("WAL_TYPEX_HL2AC_CREDITS").unwrap_or_else(|_| "hl2ac_credits.txt".into());
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        let saved = std::fs::read_to_string(&path).ok().and_then(|s| {
+            let mut n = s.split_whitespace().map(|v| v.parse::<u32>().ok());
+            Some((n.next()??, n.next()??))
+        });
+        if let Some((coins, credits)) = saved.filter(|&(c, r)| c < 100 && r < 1000) {
+            unsafe {
+                g.byte_add(COINS).write_unaligned(coins);
+                g.byte_add(CREDITS).write_unaligned(credits);
+            }
+            log!("hl2ac: {credits} credit(s), {coins} coin(s) restored from {path}");
+        }
+        let mut last = unsafe { (g.byte_add(COINS).read_unaligned(), g.byte_add(CREDITS).read_unaligned()) };
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let now = unsafe { (g.byte_add(COINS).read_unaligned(), g.byte_add(CREDITS).read_unaligned()) };
+            if now != last && now.0 < 100 && now.1 < 1000 {
+                last = now;
+                let _ = std::fs::write(&path, format!("{} {}\n", now.0, now.1));
+            }
+        }
+    });
+}
+
+/// Free play held on: the game's settings (`g_Global`) are written again whenever the game
+/// changed them (a mode's start, the test menu's settings read again): no coin or credit asked
+/// for after the first start.
+fn keep_free_play(g: usize) {
+    std::thread::spawn(move || {
+        let g = g as *mut u8;
+        let mut fixed = 0u32;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let on = unsafe { *g.add(FREE_PLAY) };
+            let weight = unsafe { (g.add(CREDIT_WEIGHT) as *const u32).read_unaligned() };
+            if on != 1 || weight != 0 {
+                unsafe {
+                    *g.add(FREE_PLAY) = 1;
+                    (g.add(CREDIT_WEIGHT) as *mut u32).write_unaligned(0);
+                }
+                fixed += 1;
+                if fixed <= 5 {
+                    log!("hl2ac: free play set again by the game (flag {on}, coin weight {weight}), held on");
+                }
+            }
+        }
+    });
 }

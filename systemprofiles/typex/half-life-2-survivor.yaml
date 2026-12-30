@@ -124,6 +124,32 @@ input:
       KEY_L: rx
       KEY_I: -ry
       KEY_K: ry
+      KEY_SPACE: b4
+      KEY_C: b3
+      KEY_R: b5
+    # single player: the default keys of players 2 / 3 (A S D W R F G Q, I J K L...) would press
+    # their buttons along with the movement and aim keys above
+    p2:
+      KEY_R: none
+      KEY_F: none
+      KEY_D: none
+      KEY_G: none
+      KEY_A: none
+      KEY_S: none
+      KEY_Q: none
+      KEY_W: none
+      KEY_2: none
+      KEY_6: none
+    p3:
+      KEY_I: none
+      KEY_K: none
+      KEY_J: none
+      KEY_L: none
+      KEY_RIGHTCTRL: none
+      KEY_RIGHTSHIFT: none
+      KEY_ENTER: none
+      KEY_3: none
+      KEY_7: none
 
 options:
   - title: Controls
