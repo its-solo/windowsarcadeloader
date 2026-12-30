@@ -68,12 +68,13 @@ fn opening(w: u32, h: u32, alpha: impl Fn(u32, u32) -> u8) -> [f32; 4] {
     [left as f32 / w as f32, top as f32 / h as f32, right as f32 / w as f32, bottom as f32 / h as f32]
 }
 
-/// Whether the image at `at` leaves `picture` seen through its `opening`: at most a tenth of it
-/// hidden on each side.
+/// Whether the image at `at` leaves `picture` seen through its `opening`: at most 12% of it
+/// hidden on each side (a 4:3 bezel over Battle Fantasia's and BlazBlue's 5:3 picture hides 10.2%,
+/// issue #75; over a 16:9 one 12.5%: refused).
 fn fits(at: [f32; 4], opening: [f32; 4], picture: [i32; 4]) -> bool {
     let [x, y, w, h] = at;
     let [l, t, r, b] = picture.map(|v| v as f32);
-    let (mx, my) = ((r - l) / 10.0, (b - t) / 10.0);
+    let (mx, my) = ((r - l) * 0.12, (b - t) * 0.12);
     x + opening[0] * w <= l + mx && y + opening[1] * h <= t + my && x + opening[2] * w >= r - mx && y + opening[3] * h >= b - my
 }
 
@@ -217,6 +218,9 @@ mod tests {
         // a frame a little over the picture's edges; a picture stretched to the screen
         assert!(fits(at, [0.15, 0.05, 0.85, 0.95], [240, 0, 1680, 1080]));
         assert!(!fits(at, sides, [0, 0, 1920, 1080]));
+        // issue #75: a 4:3 bezel over a 1280x768 picture on a 2560x1440 screen
+        let user = [0.1265625, 0.0018518518, 0.87395835, 0.99722224];
+        assert!(fits([0.0, 0.0, 2560.0, 1440.0], user, [80, 0, 2480, 1440]));
         // art above and below (two screens side by side) over a 4:3 picture
         assert!(!fits(at, [0.0, 0.17, 1.0, 0.83], [240, 0, 1680, 1080]));
         assert!(fits(at, [0.0, 0.17, 1.0, 0.83], [0, 180, 1920, 900]));

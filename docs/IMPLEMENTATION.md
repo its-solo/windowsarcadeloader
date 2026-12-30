@@ -5942,7 +5942,7 @@ SpiderZSoft's Top Gun ("BiuBiuGun", Unity 2019.3, Mono, 32-bit: the x86 payload
   just before the real swap, after the payload's scaling and the Sinden frame; fixed functions in a
   compatibility context, a shader in a core one. Linux: `WAL_D3D_BORDERLESS=1` with it, as with a shader (a full screen
   window left no strips), not with the Sinden frame. In the Sinden frame, only over a picture whose
-  aspect is known. Never when the image's opening would hide more than a tenth of a side of the
+  aspect is known. Never when the image's opening would hide more than 12% of a side of the
   picture (Lethal Enforcers 3's and Gashaaaan's art for the 2.67:1 picture, stretched by default).
 - **Fonts.** The settings menu's texts use Unity's built-in `Arial.ttf`, the system's Arial:
   the registry names `arial.ttf` in `C:\windows\Fonts`, which held none (invisible texts). The

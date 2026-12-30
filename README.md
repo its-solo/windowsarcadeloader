@@ -236,7 +236,7 @@ fill the screen. `--bezel <image>` and "No bezel" (`--no-bezel`) go before it.
 
 A PNG with a transparent middle is also drawn over the picture, its translucent parts blended (a
 glass effect, reflections, a frame's curved corners), in Direct3D 8 to 11 and OpenGL games. Only
-when its opening is where the game's picture is: one that would hide more than a tenth of a side of
+when its opening is where the game's picture is: one that would hide more than 12% of a side of
 the picture stays around it (a 4:3 bezel with a game stretched to the screen).
 
 Linux loader games: only those the Linux loader draws a bezel for (vertical Raw Thrills games as

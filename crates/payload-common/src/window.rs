@@ -1398,18 +1398,30 @@ mod placeholder_tests {
 
 /// Natively, the taskbar told `hwnd` is a full-screen window (`ITaskbarList2::MarkFullscreenWindow`):
 /// Windows only puts it behind an active window covering the whole screen, not the picture's
-/// window between the black strips. Once per window, off the game's thread (COM).
+/// window between the black strips. Called again after each move of the window: marked while it
+/// still covered the screen, then made smaller, it had the taskbar over it (Battle Fantasia,
+/// issue #75). On a thread of its own (COM), which keeps the list: the mark lasts while it lives.
 pub(crate) fn mark_fullscreen(hwnd: P) {
+    use std::sync::{Mutex, OnceLock, mpsc};
+    static QUEUE: OnceLock<Mutex<mpsc::Sender<usize>>> = OnceLock::new();
+    if hwnd.is_null() || crate::registry::under_wine() {
+        return;
+    }
+    let queue = QUEUE.get_or_init(|| {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || unsafe { mark_windows(rx) });
+        Mutex::new(tx)
+    });
+    let _ = queue.lock().unwrap().send(hwnd as usize);
+}
+
+/// [`mark_fullscreen`]'s thread: marks each window received.
+unsafe fn mark_windows(windows: std::sync::mpsc::Receiver<usize>) {
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     type Guid = windows_sys::core::GUID;
     const CLSID_TASKBAR_LIST: Guid = Guid::from_u128(0x56fdf344_fd6d_11d0_958a_006097c9a090);
     const IID_ITASKBAR_LIST2: Guid = Guid::from_u128(0x602d4995_b13a_429b_a66e_1935e44f4317);
-    static MARKED: AtomicUsize = AtomicUsize::new(0);
-    if hwnd.is_null() || crate::registry::under_wine() || MARKED.swap(hwnd as usize, Ordering::Relaxed) == hwnd as usize {
-        return;
-    }
-    let hwnd = hwnd as usize;
-    std::thread::spawn(move || unsafe {
-        use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    unsafe {
         let ole32 = LoadLibraryW(windows_sys::w!("ole32.dll"));
         let (Some(co_init), Some(co_create)) =
             (GetProcAddress(ole32, c"CoInitializeEx".as_ptr().cast()), GetProcAddress(ole32, c"CoCreateInstance".as_ptr().cast()))
@@ -1432,15 +1444,21 @@ pub(crate) fn mark_fullscreen(hwnd: P) {
         let init: unsafe extern "system" fn(P) -> i32 = std::mem::transmute(method(3));
         let mark: unsafe extern "system" fn(P, P, i32) -> i32 = std::mem::transmute(method(8));
         let hr = init(list);
-        let hr = if hr < 0 { hr } else { mark(list, hwnd as P, 1) };
         if hr < 0 {
-            log!("window: {hwnd:#x} not marked full screen for the taskbar ({:#x})", hr as u32);
-        } else {
-            log!("window: {hwnd:#x} marked full screen for the taskbar");
+            log!("window: taskbar not ready ({:#x})", hr as u32);
+            return;
         }
-        // kept: the mark lasts while the list lives
-        std::thread::park();
-    });
+        for hwnd in windows {
+            // unmarked first: the taskbar looks at the window's new place
+            mark(list, hwnd as P, 0);
+            let hr = mark(list, hwnd as P, 1);
+            if hr < 0 {
+                log!("window: {hwnd:#x} not marked full screen for the taskbar ({:#x})", hr as u32);
+            } else {
+                log!("window: {hwnd:#x} marked full screen for the taskbar");
+            }
+        }
+    }
 }
 
 #[cfg(test)]
