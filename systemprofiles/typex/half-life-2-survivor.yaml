@@ -54,6 +54,7 @@ env:
   WAL_TYPEX_JVS_DLLS: xioman.dll
   # XIO started before launcher.dll's HL2IO_Init: the original hl2.exe did, the dump's rebuilt
   # one does not (COM2 never opened: no coin, switch or stick)
+  # (skipped for an hl2.exe that imports Xio_Init: the original's own start)
   WAL_TYPEX_XIO_INIT: "ac.dll!?HL2IO_Init@@YA_NXZ"
   # bin\engine.dll (loaded later) reads the PC mouse through DirectInput: a fake one, no device
   WAL_DINPUT_DISABLE: "1"
@@ -77,13 +78,15 @@ env:
   WAL_EXE_ENV: "testmode.exe: WAL_TYPEX_JVS_DLLS=xioman_testmode.dll, WAL_TYPEX_XIO_INIT="
   # mouse aim: the engine's mouse look, this many percent of a cursor pixel a mouse count
   WAL_TYPEX_HL2AC_MOUSE: "800"
+  # right stick aim: its speed at full tilt, in percent
+  WAL_TYPEX_HL2AC_STICK: "100"
   WAL_TYPEX_JVS_LAYOUT: cyber-diver
-  # XIO channels: 1 the head stick's up / down, 2 its twist, 3 / 4 (inverted) the movement
+  # XIO channels: 1 the head stick's up / down, 2 its twist, 4 / 5 (inverted) the movement
   # stick. The client moves neither from them (the payload drives the engine's movement keys
   # and mouse look, WAL_TYPEX_HL2AC): the head stick's centered, the movement stick's kept for
-  # the test menu's I/O test.
+  # the menus (left / right the 4th channel, up / down the 5th) and the test menu's I/O test.
   WAL_TYPEX_JVS_ANALOG: 8000,8000,8000,8000,8000,8000,8000,8000
-  WAL_TYPEX_JVS_ANALOG_INPUTS: ",,,-ly,-lx"
+  WAL_TYPEX_JVS_ANALOG_INPUTS: ",,,-lx,-ly"
 
 input:
   # its gamepad buttons are physical choices, not panel positions: no button layout
@@ -132,6 +135,13 @@ options:
         max: 1000
         description: >-
           How fast the mouse turns the view, in percent (0: the mouse does not aim).
+      - key: WAL_TYPEX_HL2AC_STICK
+        label: Right stick aim speed
+        kind: number
+        min: 0
+        max: 1000
+        description: >-
+          How fast the gamepad's right stick turns the view, in percent (0: it does not aim).
   - title: Game
     options:
       - key: WAL_FREEPLAY

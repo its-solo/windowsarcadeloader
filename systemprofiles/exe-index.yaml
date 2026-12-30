@@ -205,6 +205,7 @@
 - {game: gunslinger-stratos-3, exe: game.exe, size: 52772352, md5: 714252f38ba8d1c622fc4eacef522dc9}
 - {game: h2o-overdrive, exe: sdaemon.exe, size: 6094848, md5: 1899a747f50e0d3a29735b60428e876b}
 - {game: half-life-2-survivor, exe: hl2.exe, size: 96256, md5: ec6005f05670b75c13ce203c78595cd6}
+- {game: half-life-2-survivor, exe: hl2.exe, size: 81920, md5: 302b550d7805f66ce6db9d547972be6d}
 - {game: halo-fireteam-raven, exe: game, size: 33554432, md5: 279f21163f0c3832d4d180b5e2671b58}
 - {game: happy-water-sprite-2, exe: WaterSprite2.exe, size: 8797696, md5: b661b7641759f37cba7513336b24dc95}
 - {game: harikiri-professional-baseball, exe: launcher.exe, size: 2925568, md5: a69ec8d5d00e261c273fade841496999}

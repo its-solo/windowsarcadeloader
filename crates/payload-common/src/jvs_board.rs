@@ -570,7 +570,7 @@ pub fn init(default_port: &str) {
                 }
                 // empty: none (a program of the game that starts XIO itself, its test menu)
                 if let Some(at) = std::env::var("WAL_TYPEX_XIO_INIT").ok().filter(|v| !v.trim().is_empty()) {
-                    install_xio_init(module, &at);
+                    install_xio_init(module, name, &at);
                 }
             }
         }
@@ -587,8 +587,10 @@ static XIO_INIT_BEFORE: std::sync::atomic::AtomicUsize = std::sync::atomic::Atom
 
 /// `Xio_Init` of `module` called before the game's first call of the import `at`
 /// (`dll!export`, a function without arguments): on the game's thread, not in the payload's
-/// `DllMain` (its reader thread would wait for the loader lock).
-fn install_xio_init(module: windows_sys::Win32::Foundation::HMODULE, at: &str) {
+/// `DllMain` (its reader thread would wait for the loader lock). Not for an executable that
+/// imports `Xio_Init` from the I/O module `io`: it starts XIO itself, a second start fails and
+/// leaves the game without a board (Half-Life 2: Survivor's original hl2.exe, no input).
+fn install_xio_init(module: windows_sys::Win32::Foundation::HMODULE, io: &str, at: &str) {
     use windows_sys::Win32::System::LibraryLoader::GetProcAddress;
     let Some((dll, name)) = at.trim().split_once('!') else {
         log!("jvs: bad WAL_TYPEX_XIO_INIT {at:?} (dll!export)");
@@ -598,6 +600,10 @@ fn install_xio_init(module: windows_sys::Win32::Foundation::HMODULE, at: &str) {
         log!("jvs: no Xio_Init in the I/O module");
         return;
     };
+    if unsafe { crate::iat::hook_addr(io, "?Xio_Init@@YA_NXZ") }.is_some() {
+        log!("jvs: the game starts XIO itself");
+        return;
+    }
     XIO_INIT.store(init as usize, Ordering::Relaxed);
     let (dll, name): (&'static str, &'static str) = (Box::leak(dll.into()), Box::leak(name.into()));
     crate::late_hooks::hook(dll, name, xio_init_before as *const () as usize, &XIO_INIT_BEFORE);

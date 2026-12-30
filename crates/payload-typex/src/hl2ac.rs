@@ -28,7 +28,8 @@
 //! moved nothing (as the movement stick), the engine's mouse look does. Its cursor polls answer
 //! the point it centered the cursor at plus the motion since the last poll: the launcher's
 //! mouse (a counter on player 1's pedal axes, `accel` x, `brake` y, wrapping; times
-//! `WAL_TYPEX_HL2AC_MOUSE` percent, 0 off) and player 1's right stick (its tilt). The real
+//! `WAL_TYPEX_HL2AC_MOUSE` percent, 0 off) and player 1's right stick (its tilt, a speed in time, not a poll: the same at
+//! any frame rate; `WAL_TYPEX_HL2AC_STICK` percent). The real
 //! mouse's moves never reach it (window messages dropped, no DirectInput device).
 //!
 //! Sticks: launcher.dll's factory calibration (aim 0x8000..0x8100, movement 0x200..0) does not
@@ -89,6 +90,10 @@ pub fn init() {
     if speed > 0.0 {
         MOUSE.lock().unwrap().speed = speed;
         log!("hl2ac: mouse aim, speed {speed}");
+    }
+    if let Some(stick) = std::env::var("WAL_TYPEX_HL2AC_STICK").ok().and_then(|v| v.trim().parse::<f32>().ok()) {
+        MOUSE.lock().unwrap().stick = stick.max(0.0);
+        log!("hl2ac: right stick aim, speed {stick}");
     }
 }
 
@@ -193,16 +198,32 @@ fn binds() {
 struct Mouse {
     /// Cursor pixels a mouse count, in percent.
     speed: f32,
+    /// The right stick's speed, in percent of [`STICK_SPEED`].
+    stick: f32,
+    /// The last cursor poll.
+    polled: Option<std::time::Instant>,
     /// The mouse's counters at the last cursor poll (x, y).
     last: [Option<i16>; 2],
     /// The motion not handed yet (fractions of a pixel: the engine's look is very sensitive).
     rest: [f32; 2],
 }
 
-static MOUSE: std::sync::Mutex<Mouse> = std::sync::Mutex::new(Mouse { speed: 0.0, last: [None; 2], rest: [0.0; 2] });
+static MOUSE: std::sync::Mutex<Mouse> = std::sync::Mutex::new(Mouse { speed: 0.0, stick: 100.0, polled: None, last: [None; 2], rest: [0.0; 2] });
 
-/// Cursor pixels a poll at the right stick's full tilt.
-const STICK_SPEED: f32 = 0.25;
+/// Cursor pixels a second at the right stick's full tilt, at 100 percent
+/// (`WAL_TYPEX_HL2AC_STICK`).
+const STICK_SPEED: f32 = 2400.0;
+/// The longest time between two polls the tilt counts for (seconds): no jump of the view after
+/// a pause of the polls (a menu, a load).
+const LONGEST_POLL: f32 = 0.05;
+
+/// The right stick's tilt (-1..1) as a share of its full speed: a dead zone, then a square
+/// curve (fine aim near the center).
+fn stick_curve(tilt: f32) -> f32 {
+    const DEAD: f32 = 0.15;
+    let t = ((tilt.abs() - DEAD) / (1.0 - DEAD)).clamp(0.0, 1.0);
+    (t * t).copysign(tilt)
+}
 
 /// The cursor's motion since the engine's last poll: the launcher's mouse (its counters on
 /// `accel` / `brake` moved) and player 1's right stick (its tilt).
@@ -210,15 +231,16 @@ fn aim_motion() -> (i32, i32) {
     use wal_protocol::Axis;
     let stick = wal_payload_common::input(0);
     let mut mouse = MOUSE.lock().unwrap();
+    let now = std::time::Instant::now();
+    let elapsed = mouse.polled.replace(now).map_or(0.0, |last| (now - last).as_secs_f32().min(LONGEST_POLL));
     let mut motion = [0.0f32; 2];
     for (i, (counter, tilt)) in [(Axis::Accel, Axis::RightX), (Axis::Brake, Axis::RightY)].into_iter().enumerate() {
         let counter = stick.axis(counter);
         // the counter wraps (2 units a count): the shortest way
         let moved = mouse.last[i].map_or(0, |last| counter.wrapping_sub(last)) as f32 / 2.0;
         mouse.last[i] = Some(counter);
-        let tilt = stick.axis(tilt) as f32 / 32768.0;
-        let tilt = if tilt.abs() < 0.15 { 0.0 } else { tilt };
-        let total = mouse.rest[i] + moved * mouse.speed / 100.0 + tilt * STICK_SPEED;
+        let tilt = stick_curve(stick.axis(tilt) as f32 / 32767.0);
+        let total = mouse.rest[i] + moved * mouse.speed / 100.0 + tilt * STICK_SPEED * mouse.stick / 100.0 * elapsed;
         motion[i] = total.trunc();
         mouse.rest[i] = total - motion[i];
     }
