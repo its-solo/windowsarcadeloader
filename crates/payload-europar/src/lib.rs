@@ -163,11 +163,6 @@ fn credit_cell() -> Option<&'static std::sync::atomic::AtomicU32> {
     Some(unsafe { &*((base + rva) as *const std::sync::atomic::AtomicU32) })
 }
 
-/// A credit more (the test menu's SERVICE button): the count now.
-pub(crate) fn add_credit() -> Option<u32> {
-    credit_cell().map(|c| c.fetch_add(1, Ordering::Relaxed) + 1)
-}
-
 /// The credits now.
 pub(crate) fn credits() -> Option<u32> {
     credit_cell().map(|c| c.load(Ordering::Relaxed))

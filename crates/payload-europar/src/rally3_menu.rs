@@ -8,7 +8,7 @@
 //!   the input test, the wheel, the pedals and each board button as the game gets them (the
 //!   profile's mapping, so a swapped or missing button shows here). The game sees a board at
 //!   rest while the menu is open.
-//! * SERVICE adds a credit, in the menu or in the game.
+//! * SERVICE opens and closes it too. A credit: COIN (the profile's coin button).
 
 use std::ffi::c_void;
 use std::sync::Mutex;
@@ -49,26 +49,20 @@ static RES: Mutex<Option<Res>> = Mutex::new(None);
 pub(crate) fn init() {
     screenshot::set_overlay(draw, reset);
     std::thread::spawn(|| {
-        // a button held at start is not a press
-        let (mut test, mut service) = (true, true);
+        // TEST or SERVICE; held at start is not a press
+        let mut held = true;
         loop {
             let stick = input(0);
-            let (t, s) = (stick.pressed(button::TEST), stick.pressed(button::SERVICE));
-            if t && !test {
+            let down = stick.pressed(button::TEST) || stick.pressed(button::SERVICE);
+            if down && !held {
                 let open = !OPEN.fetch_xor(true, Ordering::Relaxed);
-                log!("rally3 menu: TEST, {}", if open { "open" } else { "closed" });
+                log!("rally3 menu: {}", if open { "open" } else { "closed" });
             }
-            if s && !service {
-                match crate::add_credit() {
-                    Some(n) => log!("rally3 menu: SERVICE, {n} credits"),
-                    None => log!("rally3 menu: SERVICE, no credit count (WAL_EUROPAR_CREDITS)"),
-                }
-            }
-            (test, service) = (t, s);
+            held = down;
             std::thread::sleep(Duration::from_millis(10));
         }
     });
-    log!("rally3 menu: TEST opens the test menu, SERVICE adds a credit");
+    log!("rally3 menu: TEST opens the test menu, SERVICE too");
 }
 
 unsafe fn reset(_dev: P) {
@@ -191,6 +185,6 @@ fn page() -> Canvas {
         cell(&mut c, label, stick.pressed(bit), &mut x, y);
     }
 
-    c.write(32.0, H as f32 - 64.0, look::FAINT, "TEST: close      SERVICE: add a credit");
+    c.write(32.0, H as f32 - 64.0, look::FAINT, "TEST or SERVICE: close      COIN: add a credit");
     c
 }

@@ -4193,8 +4193,8 @@ System `europar` (also `segaeuropa-r`), payload `wal_europar.dll` installed as `
   The game has no test or service menu (the cabinet's GameShell had them, absent from the
   package; its only command line option is `/h=<shell window>`): `rally3_menu.rs` draws one
   over the game (`WAL_D3D9_OVERLAY=1`): TEST opens it (settings, input test of the wheel,
-  pedals and board buttons as the game gets them, the game sees a board at rest), SERVICE adds
-  a credit.
+  pedals and board buttons as the game gets them, the game sees a board at rest), SERVICE too
+  (a credit: COIN).
   Credits: no GameShell window; `WAL_EUROPAR_CREDITS=0x741748` (the credit count of the
   object at `0x741738`, a game starts when it is above 0 unless free play) gets one per coin;
   free play from `config.ini` `[Credit] Freeplay` (`WAL_EUROPAR_FREEPLAY`). Resolution
