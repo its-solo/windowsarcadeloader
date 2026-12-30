@@ -86,3 +86,6 @@ controls:
   b2: Shift Down
   b3: View Change
   b4: Handbrake
+  # the test menu (TEST or SERVICE opens it): one entry
+  test: Test Menu
+  service: none
