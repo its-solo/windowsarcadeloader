@@ -1,6 +1,6 @@
 //! The gamepad buttons held together to quit a game, machine-wide (`userprofiles/exit-combo.yaml`,
-//! set in the GUI): over the defaults' and the machine's `input.exit_combo`, under a game's own
-//! (a game needing those buttons turns the combo off in its system profile).
+//! set in the GUI): over the defaults' and the machine's `input.exit_combo`. It quits
+//! every game, whatever the game does with these buttons: no system profile sets its own.
 
 use std::path::{Path, PathBuf};
 

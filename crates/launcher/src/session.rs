@@ -72,6 +72,10 @@ pub fn drive(s: Session, host: &Host, mut child: Child) -> Result<ExitStatus> {
         if opts.no_input {
             hub.exit_requested = false;
         }
+        // the exit combo is the launcher's: the game sees no more input while it is stopped
+        if hub.exit_requested || killing {
+            frame = InputFrame::default();
+        }
         if let Some(script) = script {
             for (p, stick) in frame.players.iter_mut().enumerate() {
                 script.apply(p, stick);

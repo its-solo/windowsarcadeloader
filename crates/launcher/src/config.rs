@@ -1081,17 +1081,28 @@ mod tests {
         let dir = root.join(SYSTEM_PROFILES).join("test");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("plain.yaml"), "{system: test}").unwrap();
-        std::fs::write(dir.join("off.yaml"), "{system: test, input: {exit_combo: []}}").unwrap();
         std::fs::write(root.join("launcher.local.yaml"), "{input: {exit_combo: [guide]}}").unwrap();
         let combo = |id: &str| Layers::load(id, &root).unwrap().profile(&root).unwrap().input.exit_combo;
         assert_eq!(combo("test/plain"), ["guide"]);
         crate::exit_combo::save(&root, Some(&["l3".to_string(), "r2".to_string()])).unwrap();
         assert_eq!(combo("test/plain"), ["l3", "r2"]);
-        // a game needing the buttons keeps the combo off
-        assert!(combo("test/off").is_empty());
         crate::exit_combo::save(&root, None).unwrap();
         assert_eq!(combo("test/plain"), ["guide"]);
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The exit combo quits every game: no system profile has its own or turns it off.
+    #[test]
+    fn no_system_profile_changes_the_exit_combo() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(SYSTEM_PROFILES);
+        for system in std::fs::read_dir(dir).unwrap().flatten().filter(|d| d.path().is_dir()) {
+            for file in std::fs::read_dir(system.path()).unwrap().flatten().map(|f| f.path()) {
+                if file.extension().is_some_and(|e| e == "yaml") {
+                    let profile = read_yaml(&file).unwrap();
+                    assert!(profile.get("input").and_then(|i| i.get("exit_combo")).is_none(), "{}", file.display());
+                }
+            }
+        }
     }
 
     fn tmp(name: &str) -> PathBuf {

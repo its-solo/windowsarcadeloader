@@ -167,7 +167,7 @@ impl App {
             }
         });
         ui.add_space(4.0);
-        ui.weak("Used from the next game launch. A few games need these buttons and have no quit combo: Esc on the keyboard.");
+        ui.weak("Quits every game, whatever the game does with these buttons. Used from the next game launch.");
     }
 }
 

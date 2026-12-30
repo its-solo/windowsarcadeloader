@@ -100,8 +100,6 @@ options:
 # the pad's touchpad is the touch panel: the finger moves the pointer, pressed it taps
 input:
   touch: true
-  # coin (Share) and Enter (Options) are pressed together: only Esc quits
-  exit_combo: []
   gamepad:
     # the triggers as pedals (analog), springing back to neutral
     r2: accel

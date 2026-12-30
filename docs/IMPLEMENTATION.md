@@ -345,7 +345,9 @@ those profiles add `tricks: [d3dcompiler_47]`.
   * evdev keyboards: one reader thread per device that has KEY_A and KEY_ENTER, no grab (the
     game still receives keys through X11), autorepeat ignored; events reach the main thread
     over an mpsc channel.
-  * `exit_combo` (physical gamepad names) sets `exit_requested`.
+  * `exit_combo` (physical gamepad names; the GUI's "Exit shortcut", `userprofiles/exit-combo.yaml`)
+    sets `exit_requested`: it quits every game, whose inputs are released from then on. No system
+    profile changes it.
   * Force feedback (`ffb.rs`, `input.ffb`: `enabled`, `gain` %, `invert`, `gain_constant` /
     `gain_spring` / `gain_damper` / `gain_vibration` %, 0..=200, over `gain`): the server passes the
     game's outputs to the main loop (mpsc), `Hub::output` plays them on the SDL devices of that
@@ -1471,7 +1473,8 @@ Profile `nesica/densha-de-go`, `WAL_NESICA_GAME=densha` (`densha.rs`), `payload_
   `xdelta3`). `WAL_DENSHA_MELODIES`: the station melodies it adds (`default`, `classic`, `modern`,
   stereo; `off`: the game's own door bell). A dump translated by the translation's own installer
   is English whatever the option.
-* **Exit**: Esc only (`exit_combo: []`): Share and Options are coin and Enter.
+* **Exit**: Esc or the exit combo; with the default one (Back + Start), Share and Options (coin
+  and Enter) held together quit.
 * **NOTICE: do not enable NESiCA online**: there is no Taito server and the loader emulates none
   for this game. NESiCA is not available. The dump ships `DisableNESYS=True`; with it off the game reads the
   card and talks to the NESYS emulation, but it asks its server for the player and mission data
@@ -2542,8 +2545,8 @@ invalid-handle/permissions failure under Wine. The payload also grants the Game 
 `VerifyAccess` check and keeps the cabinet loader's usual window title, sizing, drag, cursor, and
 right-click minimize behavior. Defaults follow the dump's loader settings file (fullscreen, HD resolution patch,
 unlocked menu); `WAL_RAWTHRILLS_GHA_WINDOWED`, `WAL_RAWTHRILLS_GHA_HD_PATCH`, and
-`WAL_RAWTHRILLS_GHA_UNLOCK_MAIN_MENU` override those options. The launcher disables Escape and
-Back + Start exit shortcuts so those inputs remain available to the game. Without the shared
+`WAL_RAWTHRILLS_GHA_UNLOCK_MAIN_MENU` override those options. Escape and the exit combo quit
+the game (its own Back + Start exit is not reachable with the default combo). Without the shared
 XInput connection emulation, the game ignored the injected state despite the correct memory
 writes. Gameplay and controls work (user: 100%).
 
