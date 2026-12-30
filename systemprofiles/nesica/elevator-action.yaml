@@ -1,7 +1,7 @@
-# Elevator Action Death Parade (NESiCAxLive) - template, override values in
+# Elevator Action (NESiCAxLive) - template, override values in
 # userprofiles/nesica/elevator-action.yaml.
 system: nesica
-name: Elevator Action Death Parade
+name: Elevator Action
 
 # Direct3D 9 game (DXVK). No crypto key.
 

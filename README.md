@@ -468,7 +468,7 @@ as EmulationStation does (120 s), checked for attract mode at full screen or its
 | `dark-awake` | Dark Awake: The King Has No Name | nesica | in fight | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
 | `do-not-fall` | Do Not Fall: Run for Your Drink | nesica | works (user) | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
 | `dragon-dance` | Dragon Dance | nesica | works (user), smoke and sparkle effects correct with d7vk; crash on applying saved display settings fixed by a code patch | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
-| `elevator-action` | Elevator Action Death Parade | nesica | works (user: 100%), 4:3 | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
+| `elevator-action` | Elevator Action | nesica | works (user: 100%), 4:3 | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
 | `en-eins-perfektewelt` | EN-Eins Perfektewelt | nesica | works (user) | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
 | `exception` | Exception | nesica | works fullscreen (user) | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
 | `gouketsuji-ichizoku` | Gouketsuji Ichizoku: Matsuri Senzo Kuyou | nesica | works (user) | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
