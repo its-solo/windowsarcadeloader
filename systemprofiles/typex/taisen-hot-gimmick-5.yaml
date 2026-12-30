@@ -12,6 +12,9 @@ hide: [dinput8.dll]
 # left Shift, Z, as MAME).
 env:
   WAL_TYPEX_MAHJONG: hot-gimmick-5
+  # The game asks for one device over all the monitors ("MultiHead"): refused once borderless with
+  # 2 monitors on Windows (the game stopped on an error message). The first screen only.
+  WAL_D3D9_ADAPTERS: "1"
 
 # Control names (the GUI's mapping rows).
 controls:

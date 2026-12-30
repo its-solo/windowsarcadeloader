@@ -2244,6 +2244,11 @@ up (640 -> 1024). `WAL_D3D9_POW2=1` (`screenshot.rs`) reports power-of-two textu
 The d3d9 shims hook `Direct3DCreate9` in the game's DLLs too (its device comes from
 `libIGGfx.dll`).
 
+`WAL_D3D9_ADAPTERS=<n>` (`screenshot.rs`): at most n Direct3D 9 adapters (monitors) reported.
+Taisen Hot Gimmick 5 (`1`) asks for one device over all the monitors
+(`D3DCREATE_ADAPTERGROUP_DEVICE`): with 2 on Windows it was refused once made borderless
+(0x8876086C, "MTS system initialization failed").
+
 Work area fix (`payload-common/workarea.rs`, always on when it is wrong): Wine on some
 Xwayland desktops reports a work area ~5.4 million pixels high. The game executable and the
 DLLs of its directory get the screen size from `GetSystemMetrics`, `SystemParametersInfo`
