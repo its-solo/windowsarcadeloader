@@ -1352,6 +1352,13 @@ pub(crate) fn cover_borderless(hwnd: P) {
     }
     if !crate::registry::under_wine() {
         PENDING_COVER.store(hwnd as usize, Ordering::Relaxed);
+        // its picture's client size answered from now on, before the window is placed: a game
+        // that reads it at once (Half-Life 2: Survivor, its video memory already measured by an
+        // earlier start) laid its screens out for the whole screen, in the top left corner
+        let picture = *BORDERLESS_PICTURE.lock().unwrap();
+        if let Some((w, h)) = picture.filter(|&(w, h)| w >= 128 && h >= 128) {
+            *COVERED.lock().unwrap() = Some((hwnd as usize, w, h));
+        }
         // no `Present` seen a second later: placed all the same (KOF Maximum Impact
         // Regulation A on Windows' d3d8: no `Present` reached the hook, its 640x480 picture
         // stretched over the whole 16:9 screen from its first logo)
