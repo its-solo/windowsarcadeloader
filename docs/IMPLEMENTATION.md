@@ -1364,6 +1364,62 @@ Engine 3, Direct3D 9, image base 0x140000000). Profile `nesica/figure-heads-ace`
   tutorial, garage, two minutes of a battle at 59 fps. Not tested: a real mouse and pad, the
   figureheads' customize screen's changes, the sound on Windows.
 
+#### Lord of Vermilion III (Type X3, 32-bit)
+
+Square Enix / Taito, 2013-2015, `Binaries\TypeX\HellGame.exe` Ver 3.309 "Chain x Gene" (Unreal
+Engine 3, Direct3D 9, image base 0x400000, its `HellGame.pdb` beside it in the dump). Profile
+`nesica/lord-of-vermilion-iii`, `WAL_NESICA_GAME=vermilion` (`vermilion.rs`,
+`vermilion_cards.rs`, `vermilion_server.rs`). The packages are not cooked:
+`-NOSEEKFREELOADING`; their `.u` files hold the scripts' source. `HellGameServer.exe` (the
+battles' dedicated server) and `HellGameCenter.exe` (the shop's central unit) are not used.
+
+* **Buttons**: FastIO 0x4120, bits 16-23: red (OK, held: several units), blue (cancel, ultimate
+  spell), green (arts), yellow (start, skip, chat), each on both sides of the panel; 0x40 test,
+  0x04 service.
+* **Touch screen**: `TouchPanel.dll` (a 3M panel) posts `WM_APP` with `WM_TOUCH`'s parameters
+  (`wm_touch_screen::set_touch_message`), its functions are answered by the payload.
+* **Flat reader**: `ZcodeReader.dll`, functions taken by name (`GetProcAddress`). `API_GetCardInfo`
+  gives each card's code (20000 + number: 0 the player's own card, 1-630 the familiars), place
+  and angle; the reader is about 896 x 490. `WAL_VERMILION_CARDS`: the first familiars.
+  * On the Card Entry screen the d-pad chooses a place (left / right) and its card (up / down,
+    held: by 10), kept in `cards.txt` of the data folder until the option changes. The screen is
+    recognised from its script object (`CardEntryState`, found in the engine's object table).
+  * In a battle left / right choose a card; up / down lay it above or below `ZoneBorder` (Y 395):
+    the unit's attack or defence style; B6 all the cards. B5, the smash, plays the gesture the
+    unit's job asks for (`HellJob_*.uc`): push and bring back (an attacker, once running long
+    enough for its aura), turn (a defender), keep moving (a magician: hold B5). A white mark shows
+    the chosen card.
+  * The card binder (`vermilion_binder.rs`, B7: the pad's L2, V), at any time: the 630 cards by
+    tribe with their pictures, names and values, and the deck; a touch, B1, B2 or start takes a
+    card in or off, B4 empties the deck, B3 or B7 closes. The game refuses two cards of one
+    familiar: another one takes its place. Once Card Entry has taken the cards, the binder's deck
+    waits for the next one. The familiars are read from
+    `Archetypes\CreatureParamArchetypes.upk` (tagged properties, class defaults when absent; a
+    card's picture number is its place in `RefCardParams`), the pictures from
+    `Card\<tribe>\cr<familiar>_<place>.upk` (DXT5, the whole picture at 66,590 380x434 of
+    512x1024). While it is open the game gets no input, nor the button that closed it.
+* **Card dispenser**: 0x4100 bit 4 for 0.1 s gives a card at the end of a credit; the outlet's
+  sensor (0x4120 bit 11, reversed) must see it, else "card jam" and the game stops.
+* **Free play**: `PlaySetting` of `HellTestMode.ini` at 0 coins, the operator's own coins kept in
+  `coins.txt`. The file has the factory's settings first, then, once the game has saved them, the
+  test menu's (`[LocalSetting HellTestModeInfo]`): the last ones count.
+  `[IniVersion]` must hold the default file's time, else (a dump copied or remade) the engine
+  writes the file again from the default one: it is set at each start.
+* **Start**: the windows are white while the engine loads (20 to 40 s), the splash too around its
+  650x375 picture (sized to the screen like the others): painted black until the first frame. No movie at the start: `LoV3_PV.bik` plays when
+  the title's music ends, some 3 minutes after the start, without a coin or a card.
+* **NESiCA card**: put on the reader by a press, taken off at the end of the credit and at the
+  card lock's release (select of type 1: a cancel or a time out at the title, which waits for
+  it). The NESYS card server's data is one JSON text, kept in `player_<card>.json`. The
+  answer to a registration must hold the player with its `PlayerID`, else "failed to get the data".
+* **Battles**: computer players only until the Bronze C league. The national battle is the game's
+  own "mock battle" against them, played while it looks for others: it never finds any
+  (`WAL_NESICA_NESYS_HOST`: matching and replay servers on the loopback, none there). Its rewards
+  and the story's progress are saved.
+* **Windows box** (2026-12-30, from the image on the network share): boot, binder, title, card,
+  arena mode, card entry, weapon choice at 60 fps. Not tested: a battle and the sound there, a
+  real pad, mouse or touch screen.
+
 #### Gunslinger Stratos 2 (Type X3, 64-bit)
 
 Square Enix / Taito, 2015, `game.exe` 2.11 JPN (64-bit, Direct3D 11, the dump patched for
@@ -13852,6 +13908,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `puzzle-and-dragons-battle-tournament` | Puzzle & Dragons Battle Tournament | nesica | works (user: 100%); headless (2026-11-23): NESiCA play (registration, saves, returning card), story battles, gacha, free play, test menu; user: free play, red dot | Type X3 touch puzzle game (§6.2): Windows touches (`wmtouch.rs`: digitizer, WM_TOUCH from the mouse / gun / touchpad), SELECT on FastIO 0x08, coin counters, Type X3 reader, free play byte of the play settings kept on; NESYS HTTPS requests (0x26 / 0x27) to its title server (`puzzledragons_server.rs`), NESiCA registration and JSON card saves, Alive.txt answer |
 | `mogutte-hore-hore` | Mogutte Hore Hore (Moley Planet) | nesica | user OK (2026-12-30); headless tests: attract, medals, digging and prizes, payout, four players (of the table's six), stick, d-pad and mouse, test menu, saved medals; bonus games not reached | Type X Zero medal game (§6.2): two FastIO boards of three stations (trackballs, buttons, medals, hoppers), their backup RAM kept with the saves, trackballs turned to the screen, no installer's menu |
 | `figure-heads-ace` | Figureheads Ace | nesica | headless tests (2026-12-30): attract, sound, free play, card, tutorial, garage, factory, battles against computer players, prizes; Japanese only; battles between cabinets unavailable (no game server) | profile `systemprofiles/nesica/figure-heads-ace.yaml` |
+| `lord-of-vermilion-iii` | Lord of Vermilion III | nesica | headless tests (2026-12-30): attract, free play and coins, card, deck choice, card binder, promotion video, lesson, arena battle against computer players to game over, story battle, test menu, 4:3 screen; Japanese only; battles between cabinets unavailable (no game server) | profile `systemprofiles/nesica/lord-of-vermilion-iii.yaml` |
 | `gunslinger-stratos-2` | Gunslinger Stratos 2 | nesica | user 100% (2026-11-17), G devices, two lightguns, free play, intro and attract movies; NESiCA play unavailable (no game server) | Type X3 64-bit twin-gun game (§6.2): x86_64 iDmacDrv64.dll, the two 2D sensor boards on COM1/COM3 (aim, triggers), levers and buttons on FastIO, two lightguns, reader bus reset fix, time mode kept off for free play, movies through GE quartz/msrle32 fixes (0123-0125) |
 | `gunslinger-stratos-3` | Gunslinger Stratos 3 | nesica | works (headless tests: first boot G device setup, test menu, attract with its movies, free play, guest play into a mission); NESiCA play and voice chat unavailable (no game servers) | Gunslinger Stratos 2's cabinet (§6.2): the same G devices and FastIO, the headset amplifier on COM4 emulated, the sound engine's "スピーカー" device name match patched (sound device error 10000008), the voice chat HUD skipped (no server: red box), free play in its settings object (+0x100) |
 | `densha-de-go` | Densha de GO!! | nesica | works (user 2026-12-27, PS4 pad: coin, menus, driving), free play, resolution and screen layout choice, English fan translation (option Language, default, with the `english` folder in the dump; original: Japanese), test mode (the reprint, 復刻版, is not supported); **notice: do not enable NESiCA online**, there is no Taito server (the mission list stays empty); a ZUIKI MasCon should work but is untested (we have none) | Type X4 Unreal Engine 4 train simulator (§6.2): the cabinet's I/O board library emulated, four screens composed on one monitor, triggers or a ZUIKI MasCon as the master controller, touchpad as the touch panel |

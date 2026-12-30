@@ -1,0 +1,129 @@
+# Lord of Vermilion III (Square Enix / Taito, NESiCAxLive, Type X3, 2013-2015, Ver 3.3) -
+# template, override values in userprofiles/nesica/lord-of-vermilion-iii.yaml.
+# Unreal Engine 3 (Binaries\TypeX\HellGame.exe, 32-bit, Direct3D 9): one player, a touch screen,
+# four buttons and the flat reader, the table that reads the player's cards (vermilion.rs,
+# vermilion_cards.rs). The payload answers them, the NESiCA reader and its server: the card's
+# player is kept by the loader. Battles are the game's own ones against computer players: those
+# between cabinets need Square Enix's game servers (docs §6.2).
+system: nesica
+name: Lord of Vermilion III
+
+# -NOSEEKFREELOADING: the dump's packages are not cooked.
+args:
+  - -NOSEEKFREELOADING
+  - -nohomedir
+
+env:
+  WAL_NESICA_GAME: vermilion
+  # Japanese texts
+  WAL_ANSI_CODEPAGE: "932"
+  # Type X3 reader: security challenges answered with the key the game reads from
+  # C:\TypeX3Temp.dat (created with zeros when missing)
+  WAL_NESICA_RFID_SECURITY: "1"
+  WAL_NESICA_RFID_KEY_FILE: C:\TypeX3Temp.dat
+  WAL_FASTIO_COIN: counter
+  # a card the game has not registered is a new player, its save kept in the WindowsLoader
+  # folder; the automatic card is put on the reader by a touch and taken off at the end of the
+  # credit
+  WAL_NESYS_REGISTER: "1"
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_TAKE_OFF: "10"
+  # the matching and replay servers the NESYS server names: none here, never the original ones
+  WAL_NESICA_NESYS_HOST: "127.0.0.1:60001:60002:127.0.0.1:60003"
+  # no input from the real devices: the touches and FastIO only
+  WAL_DINPUT_DISABLE: "1"
+  # the familiars' cards on the reader (their numbers), until others are chosen in the card binder
+  # or on the game's Card Entry screen
+  WAL_VERMILION_CARDS: "1,50,75,103,147"
+  # the game draws at the desktop's shape: a 1920x1080 desktop for it, its window stretched over
+  # the screen (WAL_KEEP_ASPECT_RATIO "1", Batocera ES's KEEP ASPECT RATIO: black bars)
+  WAL_DESKTOP_SIZE: 1920x1080
+  WAL_WINDOW_POPUP: "1"
+  WAL_DESKTOP_STRETCH: "1"
+  WAL_KEEP_ASPECT_RATIO: "0"
+  WAL_DESKTOP_CLIENT: "1"
+  WAL_D3D9_ASPECT: "16:9"
+  # a dot where player 1 touches (the game shows no pointer): its size in percent of the screen
+  # height
+  WAL_CROSSHAIR: "1"
+  WAL_CROSSHAIR_SIZE: "2.5"
+  WAL_CROSSHAIR_COLOR: FF3020
+  # the touch surface's fingers: pad (the whole touchpad is the game's picture) or screen (a
+  # touchscreen: the fingers where the picture shows)
+  WAL_TOUCH_SURFACE: pad
+
+# The touch screen: a touchpad or touchscreen (all its fingers), the mouse or player 1's gun; a
+# pad's left stick moves the pointer, A or R2 touches. The d-pad moves the cards.
+input:
+  touch: true
+  guns_enabled: true
+  stick_as_dpad: false
+  pad_pointer: [lx, ly]
+  gun:
+    BTN_LEFT: b1
+    BTN_RIGHT: b2
+    BTN_MIDDLE: b5
+    BTN_SIDE: left
+    BTN_EXTRA: right
+    wheel_up: up
+    wheel_down: down
+  gamepad:
+    a: b1
+    b: b3
+    x: b2
+    y: b4
+    r1: b5
+    l1: b6
+    r2: b1
+    l2: b7
+
+options:
+  - title: Game
+    options:
+      - key: WAL_FREEPLAY
+        label: Free play
+        kind: bool
+        description: >-
+          Games start without coins (the test menu's play settings). Off: the game's own
+          setting.
+      - key: WAL_VERMILION_CARDS
+        label: Familiars
+        kind: text
+        description: >-
+          The numbers (1 to 630) of up to seven familiars' cards on the flat reader. They can
+          also be chosen in the game with the card binder (L2, V), or on its Card Entry screen
+          (left / right, up / down).
+  - title: Controls
+    options:
+      - key: WAL_TOUCH_SURFACE
+        label: Touch surface
+        kind: choice
+        choices: [pad, screen]
+        description: >-
+          pad: the whole touchpad is the game's picture (several fingers). screen: a
+          touchscreen, the fingers touch where the picture shows.
+      - key: WAL_CROSSHAIR
+        label: Touch pointer
+        kind: bool
+        description: >-
+          A small red dot where the mouse, the pad or player 1's gun touches.
+
+# Control names (the GUI's mapping rows).
+controls:
+  up: Card to the attack zone / next card (Card Entry)
+  down: Card to the defence zone / previous card (Card Entry)
+  left: Choose the card on the left
+  right: Choose the card on the right
+  lx: Touch position (x)
+  ly: Touch position (y)
+  b1: Touch the screen
+  b2: Red (OK / select several units)
+  b3: Blue (cancel / ultimate spell)
+  b4: Green (arts)
+  b5: Smash (the chosen card)
+  b6: All the cards to the other zone
+  b7: Card binder (choose the familiars' cards)
+  start: Yellow (start / skip / chat)
+  coin: Coin
+  service: Service
+  test: Test

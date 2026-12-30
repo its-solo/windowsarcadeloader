@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 wal-protocol = { path = "../protocol" }
-wal-payload-common = { path = "../payload-common" }
+wal-payload-common = { path = "../payload-common", features = ["card-ui"] }
 # the Love Live title server's session cipher (lovelive_server.rs)
 aes = "0.8"
 # the Street Fighter V pak tables (sfv_english.rs)

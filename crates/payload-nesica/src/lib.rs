@@ -34,6 +34,8 @@
 //!
 //! Puzzle & Dragons Battle Tournament (`WAL_NESICA_GAME=puzzledragons`): `puzzledragons.rs`.
 //!
+//! Lord of Vermilion III (`WAL_NESICA_GAME=vermilion`, 32-bit, Unreal Engine 3): `vermilion.rs`.
+//!
 //! BlazBlue Continuum Shift II (`WAL_NESICA_GAME=bbcs2`): free play (`bbcs2.rs`).
 //!
 //! Mogutte Hore Hore (`WAL_NESICA_GAME=mogutte`, a Type X Zero medal game): `mogutte.rs`.
@@ -113,6 +115,14 @@ mod theatrhythm_player;
 mod theatrhythm_server;
 mod tetote;
 mod tetote_server;
+#[cfg(target_pointer_width = "32")]
+mod vermilion;
+#[cfg(target_pointer_width = "32")]
+mod vermilion_binder;
+#[cfg(target_pointer_width = "32")]
+mod vermilion_cards;
+#[cfg(target_pointer_width = "32")]
+mod vermilion_server;
 use wal_payload_common::wm_touch_screen as wmtouch;
 
 use std::ffi::c_void;
@@ -202,6 +212,10 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         #[cfg(target_pointer_width = "32")]
         if puzzledragons::detected() {
             puzzledragons::init();
+        }
+        #[cfg(target_pointer_width = "32")]
+        if vermilion::detected() {
+            vermilion::init();
         }
         #[cfg(target_pointer_width = "32")]
         if bbcs2::detected() {

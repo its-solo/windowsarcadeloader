@@ -607,6 +607,28 @@ fn handle(pipe: &Pipe, command: u32, data: &[u8]) {
             let status = crate::groovecoaster_server::register(&card_id_text(data), xml);
             send(pipe, CARD_INSERT_REPLY, &Out::default().u32(status).u32(0).u32(0).u32(0).0)
         }
+        // Lord of Vermilion III: its players (vermilion_server.rs)
+        #[cfg(target_pointer_width = "32")]
+        CARD_SELECT_REQUEST | CARD_INSERT_REQUEST | CARD_UPDATE_REQUEST if crate::vermilion::detected() => {
+            let id = card_id_text(data);
+            // the title waits for the card to leave after a cancel or its time out
+            if command == CARD_SELECT_REQUEST && u32_at(data, 16) == crate::vermilion_server::UNLOCK {
+                crate::rfid::take_off();
+            }
+            let (status, mut card) = match command {
+                CARD_SELECT_REQUEST => crate::vermilion_server::select(&id, u32_at(data, 16)),
+                _ => crate::vermilion_server::store(&id, &data[32.min(data.len())..]),
+            };
+            if !card.is_empty() {
+                card.push(0);
+            }
+            let reply = match command {
+                CARD_SELECT_REQUEST => CARD_SELECT_REPLY,
+                CARD_INSERT_REQUEST => CARD_INSERT_REPLY,
+                _ => CARD_UPDATE_REPLY,
+            };
+            send(pipe, reply, &Out::default().u32(status).u32(100).u32(100).u32(card.len() as u32).bytes(&card).0);
+        }
         CARD_SELECT_REQUEST => {
             // { char cardId[16]; u32 dataType; u32 paramSize; ... }
             let file = card_file(data, u32_at(data, 16));

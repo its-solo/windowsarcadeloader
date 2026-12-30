@@ -191,6 +191,11 @@ fn native_state() -> [u8; 16] {
     if crate::figureheads::detected() {
         d[..4].copy_from_slice(&crate::figureheads::switches().to_le_bytes());
     }
+    // Lord of Vermilion III: its buttons and the card dispenser
+    #[cfg(target_pointer_width = "32")]
+    if crate::vermilion::detected() {
+        d[..4].copy_from_slice(&crate::vermilion::switches().to_le_bytes());
+    }
     let p1: StickState = wal_payload_common::input(0);
     d[8] = p1.axis_u8(Axis::LeftX);
     d[9] = p1.axis_u8(Axis::Accel);
@@ -325,6 +330,11 @@ pub unsafe extern "C" fn iDmacDrvRegisterWrite(
     if crate::mogutte::detected() && crate::mogutte::write(command, _value) {
         unsafe { put(result, 0) };
         return 0;
+    }
+    // Lord of Vermilion III: the card dispenser
+    #[cfg(target_pointer_width = "32")]
+    if command == 0x4100 && crate::vermilion::detected() {
+        crate::vermilion::outputs(_value as u32);
     }
     if let Some(slot) = coin_slot(command).filter(|_| COIN_COUNTER.load(Ordering::Relaxed)) {
         // the game consumes coins by adding -n

@@ -263,8 +263,22 @@ pub fn post_touch_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize
     unsafe { PostMessageW(hwnd, message, wparam, lparam) };
 }
 
-/// The message a touch is posted as to `hwnd`: the private one to the subclassed window.
+/// The message of a game's own touch driver ([`set_touch_message`]), 0: `WM_TOUCH`.
+static MESSAGE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The game's touch driver posts a message of its own with `WM_TOUCH`'s parameters (Lord of
+/// Vermilion III's `TouchPanel.dll`: `WM_APP`).
+pub fn set_touch_message(message: u32) {
+    MESSAGE.store(message, Ordering::Relaxed);
+}
+
+/// The message a touch is posted as to `hwnd`: the game's driver's own, else the private one to
+/// the subclassed window.
 fn touch_message_for(hwnd: HWND) -> u32 {
+    let own = MESSAGE.load(Ordering::Relaxed);
+    if own != 0 {
+        return own;
+    }
     if TOUCH_PROCS.lock().unwrap().iter().any(|(h, ..)| *h == hwnd as usize) { private_messages()[0] } else { WM_TOUCH }
 }
 

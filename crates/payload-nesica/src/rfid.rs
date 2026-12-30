@@ -58,12 +58,21 @@ fn auto_present() -> bool {
     };
     if !PRESENT.load(Ordering::Relaxed)
         && !TAKEN.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(seconds))
-        && (0..wal_protocol::MAX_PLAYERS).any(|p| wal_payload_common::input(p).buttons != 0)
+        && (0..wal_protocol::MAX_PLAYERS).any(|p| buttons(p) != 0)
     {
         PRESENT.store(true, Ordering::Relaxed);
         log!("rfid: the automatic card put on the reader");
     }
     PRESENT.load(Ordering::Relaxed)
+}
+
+/// A player's buttons that reach the game (Lord of Vermilion III: not its card binder's).
+fn buttons(player: usize) -> u32 {
+    #[cfg(target_pointer_width = "32")]
+    if player == 0 && crate::vermilion::detected() {
+        return crate::vermilion_binder::game_buttons();
+    }
+    wal_payload_common::input(player).buttons
 }
 
 /// The end of a credit (NESYS game end; Puzzle & Dragons Battle Tournament's card unlock): with
