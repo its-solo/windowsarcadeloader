@@ -53,8 +53,9 @@ copied between the projects (this one is GPL-3.0, the Linux loader CC BY-NC-SA 4
    `FFB_DAMPER` / `FFB_VIBRATION` (`Output`), lamps and recoil as `Named` (MAME names): the
    session loop plays them like a payload's.
 4. **Relaunch**: a game that ends for the cabinet's segaboot to start it again asks the launcher
-   for it (`Relaunch`, `tcpClientRelaunch`): Ghost Squad Evolution's TEST button (again with `-t`:
-   its test menu) and the menu's EXIT (the game again; issue #158).
+   for it (`Relaunch`, `tcpClientRelaunch`): a Lindbergh game's TEST button (again with `-t`:
+   its test menu) and the menu's EXIT (the game again; issue #158). The loader sees the file they
+   create, `/tmp/segaboot/test` (`segabootTestFile`, from v3.18.30).
 5. Still to do, from Batocera's generator (rgs `generators/linuxloader/linuxloaderGenerator.py`):
    the per-game library path (`LD_LIBRARY_PATH`: the dump's `lib/`, `lib_extra/`, `libso/`,
    the IGS games' own folders first, Batocera's `/lib32` ones), its own commands (Counter
