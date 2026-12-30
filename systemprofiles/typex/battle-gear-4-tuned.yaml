@@ -6,7 +6,7 @@ name: Battle Gear 4 Tuned
 # Cabinet: wheel (steering board on COM1), pedals, SHIFT UP / SHIFT DOWN (sequential shifter,
 # JVS buttons 2 / 3), VIEW, HAZARD, OVER TAKE (JVS up, down, left), SIDE BRAKE (button 1), KEY
 # switch (right) and key reader (the player's key id, payload jvs.rs). The professional
-# cabinet (H shifter, clutch): the option below, or battle-gear-4-tuned-pro.yaml.
+# cabinet (H shifter, clutch): the option below.
 # Virtual stick: wheel lx, pedals accel/brake, b1 SHIFT UP, b2 SHIFT DOWN, b3 VIEW, b4 HAZARD,
 # b5 OVER TAKE, b6 SIDE BRAKE, b7 KEY. The stick directions are not cabinet inputs.
 native_map:
@@ -92,14 +92,14 @@ env:
   # It reads the PC keyboard through DirectInput too (arrows and keypad shift gears).
   WAL_DINPUT_DISABLE: "1"
 
-# The professional cabinet, as battle-gear-4-tuned-pro.yaml (keep both the same): the game finds
-# the cabinet's second I/O board and runs its wide monitor & clutch mode (6-speed H shifter,
-# clutch pedal; the transmission is chosen per race: AT, sequential, 6MT).
+# The professional cabinet: the game finds its second I/O board and runs its wide monitor &
+# clutch mode (6-speed H shifter, clutch pedal; the transmission is chosen per race: AT,
+# sequential, 6MT).
 option_settings:
   WAL_TYPEX_BG4_PRO:
     initial_files:
       # its settings with the pedals calibrated (clutch too)
-      WindowsLoader/pro/config.bin: systemprofiles/typex/files/battle-gear-4-tuned-pro/config.bin
+      WindowsLoader/pro/config.bin: systemprofiles/typex/files/battle-gear-4-tuned/config-pro.bin
     env:
       # A folder of its own: the saved settings name the cabinet, the game quits when the boards
       # found do not match.
@@ -115,7 +115,9 @@ option_settings:
     input:
       # Right stick down or V: clutch. H shifter on the keypad (player 2): 7 / 1 gears 1 / 2,
       # 8 / 2 gears 3 / 4, 9 / 3 gears 5 / 6 (player 4's keypad keys removed). An H shifter
-      # device: player 2, its gear buttons b1-b6, as in battle-gear-4-tuned-pro.yaml.
+      # device: player 2, its gear buttons b1-b6, e.g.
+      #   devices:
+      #     "Driving Force Shifter": {player: 2, map: {button0: b1, button1: b2, button2: b3, button3: b4, button4: b5, button5: b6}}
       keyboard:
         p1:
           KEY_V: ry

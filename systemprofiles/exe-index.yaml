@@ -30,7 +30,6 @@
 - {game: battle-gear-4, exe: game.exe, size: 4018176, md5: 12ca122ae0965fee01bb7c15f3a03b38}
 - {game: battle-gear-4-tuned, exe: game.exe, size: 4407296, md5: da1ede28d930d3c722eccda8fc30262b}
 - {game: battle-gear-4-tuned, exe: game.exe, size: 4407296, md5: 4c1bcaca5eb94d59167566a0f2e79c90}
-- {game: battle-gear-4-tuned-pro, exe: game.exe, size: 4407296, md5: da1ede28d930d3c722eccda8fc30262b}
 - {game: beach-head-2000, exe: Orion/UniverShell.exe, size: 2150468, md5: 50c6f2a36479accb2b326e7cafccd34f}
 - {game: beach-head-2002, exe: Orion/UniverShell.exe, size: 2166847, md5: 8ef54521e7050bbb80c6f5a4047dcf8e, marker: D3DImm.dll, marker_size: 202240}
 - {game: beach-head-2003-desert-war, exe: Orion/UniverShell.exe, size: 2166847, md5: 8ef54521e7050bbb80c6f5a4047dcf8e, marker: System Files/P5DLL.dll, marker_size: 90112}
