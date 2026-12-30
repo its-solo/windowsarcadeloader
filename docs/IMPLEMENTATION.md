@@ -4187,7 +4187,7 @@ System `europar` (also `segaeuropa-r`), payload `wal_europar.dll` installed as `
   table) is redirected to `XInputGetState` in the game's import table, and `LoadLibraryA` of
   `inpout32.dll` returns the payload. Its board (`WAL_EUROPAR_BOARD=rally3`, `0x57b2f0`): the
   HID device whose attributes read vendor 0x1043 product 0, 15-byte reports (`0x57b640`):
-  byte 1 wheel, 3 brake, 4 gas, 6 buttons 0x01 start, 0x02 handbrake, 0x04 view, 0x08 shift
+  byte 1 wheel, 3 brake, 4 gas, 6 buttons 0x01 start, 0x02 view, 0x04 handbrake, 0x08 shift
   up, 0x10 shift down. Force feedback (`WAL_EUROPAR_FFB_FORMAT=rally3`, `0x5c8600`): port
   0x1020, low nibble `16 - |force| * 15` (0 none), bit 0x10 a positive force (to the right).
   Credits: no GameShell window; `WAL_EUROPAR_CREDITS=0x741748` (the credit count of the
