@@ -372,7 +372,7 @@ the Windows payloads (`crates/protocol`).
 This is in progress (game-by-game input modules, per-game library paths):
 [docs/LINUXLOADER-INTEGRATION.md](docs/LINUXLOADER-INTEGRATION.md).
 
-## Games (633)
+## Games (635)
 
 Status: as verified by hand (docs/IMPLEMENTATION.md). Regression test: the game's latest
 automated run (started, still running, a window, a picture, sound; attract mode, coin and start
@@ -520,6 +520,7 @@ as EmulationStation does (120 s), checked for attract mode at full screen or its
 | `blazblue-continuum-shift` | BlazBlue Continuum Shift | typex | works (user: 100%) | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
 | `chase-hq-2` | Chase H.Q. 2 | typex | works (user: 100%, wheel/pedals, switches, Nancy videos); cabinet link across PCs | runs: attract mode / title screen | attract mode (2026-12-16) | cabinet link | lamps (JVS) | not in the test |  |
 | `gigawing-generations` | GigaWing Generations | typex | works (user), Landscape/Bezel dump rotated by its ReShade | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
+| `homura-typex` | Homura (Type X) | typex | attract mode (headless), not played; the NESiCA build is `homura` | runs: attract mode / title screen | attract mode (2026-12-30) |  | lamps (JVS) | not in the test |  |
 | `chaos-breaker-typex` | Chaos Breaker | typex | works (user: perfect) | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
 | `gaia-attack-4` | Gaia Attack 4 | typex | works (user: 100%, 4 guns, coins, sound, videos) | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps, recoil, damage, life | not in the test |  |
 | `gouketsuji-ichizoku-typex2` | Gouketsuji Ichizoku - Matsuri Senzo Kuyou | typex | works (user: 100%) | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
@@ -547,6 +548,7 @@ as EmulationStation does (120 s), checked for attract mode at full screen or its
 | `usagi-online` | Usagi - Yasei no Toupai Online | typex | works (user: 100%), offline mode, no cards (Taito G-Net cards: TODO), touch = mouse or gun with a pointer dot | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
 | `wontertainment-music-channel` | Won!Tertainment Music Channel | typex | works (user: 100%), touch = mouse or gun with a pointer dot, virtual cards on an overlay | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
 | `tetris-the-grand-master-3` | Tetris The Grand Master 3 Terror-Instinct | typex | works (user: perfect) | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
+| `trouble-witches-typex` | Trouble Witches AC: Amalgam no Joutachi (Type X) | typex | title screen (headless), not played; the NESiCA build is `trouble-witches-ac` | runs: attract mode / title screen | attract mode (2026-12-30) |  | lamps (JVS) | not in the test |  |
 | `street-fighter-iv` | Street Fighter IV | typex | works (user: perfect), intro video plays | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
 | `super-street-fighter-iv-ae` | Super Street Fighter IV Arcade Edition (export, standalone) | typex | works (user: 100%), intro video plays | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
 | `super-street-fighter-iv-ae-cabinet` | Super Street Fighter IV Arcade Edition | typex | works (user: 100%) | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
