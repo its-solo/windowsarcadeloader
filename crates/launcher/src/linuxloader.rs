@@ -245,6 +245,43 @@ fn kill_tree(child: &Child, signal: &str) {
     }
 }
 
+/// The game's dongle answers (`linuxloader.dongle_answers`) are not in its dump: said to the user,
+/// the game not started (the launcher's exit code `EXIT`, which the GUI shows in a window).
+#[derive(Debug)]
+pub struct MissingAnswers {
+    game: String,
+    folder: PathBuf,
+}
+
+impl MissingAnswers {
+    pub const EXIT: i32 = 3;
+}
+
+impl std::fmt::Display for MissingAnswers {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(
+            f,
+            "{} cannot start: its \"{}\" folder is missing or empty. It holds the recorded answers of the game's \
+             security dongle and must be next to the game's executable: {}",
+            self.game,
+            self.folder.file_name().unwrap_or_default().to_string_lossy(),
+            self.folder.display()
+        )
+    }
+}
+
+impl std::error::Error for MissingAnswers {}
+
+/// The dongle answers' folder, when the game needs one and `exe_dir` has none (or an empty one).
+fn missing_answers(answers: &str, exe_dir: &Path) -> Option<PathBuf> {
+    if answers.is_empty() {
+        return None;
+    }
+    let folder = exe_dir.join(answers);
+    let filled = std::fs::read_dir(&folder).is_ok_and(|mut d| d.next().is_some());
+    (!filled).then_some(folder)
+}
+
 pub fn run(profile: &Profile, opts: &RunOptions, script: Option<crate::script::Script>) -> Result<()> {
     if cfg!(windows) && opts.headless {
         bail!("--headless needs gamescope: Linux only");
@@ -257,6 +294,10 @@ pub fn run(profile: &Profile, opts: &RunOptions, script: Option<crate::script::S
         bail!("game executable not found: {}", exe.display());
     }
     let exe_dir = exe.parent().context("executable without directory")?;
+    if let Some(folder) = missing_answers(&profile.linuxloader.dongle_answers, exe_dir) {
+        let game = profile.name.clone().unwrap_or_else(|| profile.id.clone());
+        return Err(MissingAnswers { game, folder }.into());
+    }
     let bin = bin_path(profile);
     let command = platform_command(&profile.linuxloader, cfg!(windows));
     let own_command = !command.is_empty();
@@ -474,6 +515,7 @@ mod tests {
             library_path: vec![],
             library_path_first: vec![],
             library_path_last: vec![],
+            dongle_answers: String::new(),
             env: BTreeMap::new(),
         };
         let text = |w| ini_text(&platform_ini(&config, w), &BTreeMap::new(), &|v| v.replace("{screen_width}", "1366")).unwrap();
@@ -485,6 +527,20 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn dongle_answers() {
+        let dir = std::env::temp_dir().join(format!("wal-answers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(missing_answers("", &dir), None);
+        assert_eq!(missing_answers("hasp", &dir), Some(dir.join("hasp")));
+        std::fs::create_dir(dir.join("hasp")).unwrap();
+        assert_eq!(missing_answers("hasp", &dir), Some(dir.join("hasp")));
+        std::fs::write(dir.join("hasp/00"), "x").unwrap();
+        assert_eq!(missing_answers("hasp", &dir), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn library_file_placeholder() {

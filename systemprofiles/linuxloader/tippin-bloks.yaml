@@ -6,6 +6,8 @@ system: linuxloader
 name: "Tippin' Bloks"
 
 linuxloader:
+  # no start without the recorded answers of its dongle
+  dongle_answers: hasp
   ini:
     Display:
       # a vertical game turned upright: its own shape, the bezel or black beside it

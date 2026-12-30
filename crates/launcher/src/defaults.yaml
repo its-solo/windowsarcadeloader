@@ -308,6 +308,9 @@ linuxloader:
   # library_path: a profile sets them, the system's list stays.
   library_path_first: []
   library_path_last: []
+  # The folder of the dongle's recorded answers, next to the ELF (hasp), of a game that cannot
+  # run without them: missing or empty, the launcher says so and does not start the game.
+  dongle_answers: ""
   # Its environment besides env: (the Linux loader's games only).
   env: {}
   # Its configuration: sections of KEY: value (scalars), {VAR} from env (the GUI's options) and

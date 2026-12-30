@@ -228,7 +228,7 @@ fn main() {
     if let Err(e) = real_main() {
         eprintln!("error: {e:#}");
         logs::finish();
-        std::process::exit(1);
+        std::process::exit(if e.is::<linuxloader::MissingAnswers>() { linuxloader::MissingAnswers::EXIT } else { 1 });
     }
 }
 

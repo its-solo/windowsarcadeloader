@@ -226,6 +226,9 @@ pub struct LinuxLoaderConfig {
     pub library_path_first: Vec<String>,
     /// A game's own library folders searched after `library_path`.
     pub library_path_last: Vec<String>,
+    /// The folder of the dongle's recorded answers, next to the ELF, of a game that cannot run
+    /// without them: missing or empty, the game is not started. Empty: none needed.
+    pub dongle_answers: String,
     /// Its environment besides the profile's `env` (the Linux loader's games only: a system's
     /// Mesa and PipeWire paths).
     pub env: BTreeMap<String, String>,

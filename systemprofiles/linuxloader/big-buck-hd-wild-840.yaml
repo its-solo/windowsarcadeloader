@@ -12,6 +12,8 @@ env:
   WAL_CROSSHAIR: "1"
 
 linuxloader:
+  # no start without the recorded answers of its dongle
+  dongle_answers: hasp
   ini:
     Display:
       # the screen's size, handed to the game as its -f<w>x<h>: without it it draws its

@@ -44,6 +44,10 @@ copied between the projects (this one is GPL-3.0, the Linux loader CC BY-NC-SA 4
    * a game with its own `command` (the FreeBSD games' runner) can name another one for Windows,
      `windows_command` (`[]`: the Linux loader, whose Windows build runs the FreeBSD games itself
      and hands the 64-bit ones to `linuxloader64.exe` beside it);
+   * `dongle_answers: hasp`: the folder of the dongle's recorded answers, next to the ELF, of the
+     games that quit by themselves without it (12 Raw Thrills and ICE games, each tried with and
+     without): missing or empty, the launcher says so (`error: ...`, exit code 3, a window in the
+     GUI) and starts nothing. Big Buck Hunter Reloaded runs without one: not set;
    * `--dry-run` prints the environment, the configuration and the command.
 3. **Outputs**: the Linux loader's force feedback arrives as `FFB_CONSTANT` / `FFB_SPRING` /
    `FFB_DAMPER` / `FFB_VIBRATION` (`Output`), lamps and recoil as `Named` (MAME names): the

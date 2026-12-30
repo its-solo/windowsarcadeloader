@@ -291,6 +291,8 @@ struct App {
     exe_check: Option<(usize, Receiver<Option<exe_index::Check>>)>,
     /// A game whose executable is not a known version: the user's go-ahead awaited.
     exe_warning: Option<(usize, exe_index::Check)>,
+    /// The launcher did not start the game, its dongle answers missing: its message shown.
+    answers_missing: bool,
     /// Launch targets started anyway (unknown executable): not asked again.
     exe_accepted: std::collections::HashSet<PathBuf>,
 }
@@ -420,6 +422,7 @@ impl App {
             variants: Vec::new(),
             exe_check: None,
             exe_warning: None,
+            answers_missing: false,
             exe_accepted: Default::default(),
         }
     }
@@ -974,6 +977,27 @@ impl App {
         }
     }
 
+    /// The launcher's message (its log's last error): the game's dongle answers are missing.
+    fn answers_window(&mut self, ctx: &egui::Context) {
+        if !self.answers_missing {
+            return;
+        }
+        let text = {
+            let log = self.log.lock().expect("log");
+            log.iter().rev().find_map(|l| l.strip_prefix("error: ")).unwrap_or("The game's dongle answers are missing.").to_string()
+        };
+        let mut close = false;
+        egui::Window::new("⚠ Game not started").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+            ui.set_max_width(520.0);
+            ui.label(text);
+            ui.add_space(6.0);
+            close = ui.button("OK").clicked();
+        });
+        if close {
+            self.answers_missing = false;
+        }
+    }
+
     fn start(&mut self, game: usize) {
         let DumpState::Ready { target: file, .. } = self.dump_state(game) else { return };
         // a Linux loader game uses no Wine prefix nor runtime: it starts anyway
@@ -1068,7 +1092,10 @@ impl App {
         match r.child.try_wait() {
             Ok(Some(status)) => {
                 self.status = format!("{} exited ({status})", r.game);
-                if !status.success() {
+                if status.code() == Some(crate::linuxloader::MissingAnswers::EXIT) {
+                    self.status = format!("{}: not started (dongle answers missing)", r.game);
+                    self.answers_missing = true;
+                } else if !status.success() {
                     self.show_log = true;
                 }
                 self.running = None;
@@ -2791,6 +2818,7 @@ impl eframe::App for App {
         self.runtimes.window(ui.ctx());
         self.variants_window(ui.ctx());
         self.exe_warning_window(ui.ctx());
+        self.answers_window(ui.ctx());
         self.wheels_window(ui.ctx());
         self.virtual_window(ui.ctx());
         self.players_window(ui.ctx());

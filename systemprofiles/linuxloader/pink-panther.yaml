@@ -6,6 +6,8 @@ system: linuxloader
 name: Pink Panther Jewel Heist
 
 linuxloader:
+  # no start without the recorded answers of its dongle
+  dongle_answers: hasp
   ini:
     Display:
       # its own shape kept (black bars on a wide screen)
