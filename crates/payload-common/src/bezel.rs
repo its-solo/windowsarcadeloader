@@ -1,5 +1,5 @@
 //! A bezel around the game's picture: `WAL_BEZEL=<image>` (PNG, JPEG..., a path relative to the
-//! game's directory or absolute), or `WAL_BEZEL=black`: plain black strips, no image (a 4:3
+//! game's directory or absolute; `<image>|<image>`: the first one there is), or `WAL_BEZEL=black`: plain black strips, no image (a 4:3
 //! game centered on a wide screen whose sides nothing paints: PGA TOUR Team Challenge's Anark
 //! frontend, `WAL_WINDOW_SIZE=picture`).
 //!
@@ -451,11 +451,19 @@ pub fn black_strips() {
     });
 }
 
+/// `WAL_BEZEL`'s image: of `<path>|<path>`, the first file there is (a game's dumps with it in
+/// different places), else the first named.
+pub(crate) fn path() -> Option<String> {
+    let value = std::env::var("WAL_BEZEL").ok()?;
+    let mut paths = value.split('|').map(str::trim);
+    let first = paths.clone().next()?;
+    Some(paths.find(|p| std::path::Path::new(p).is_file()).unwrap_or(first).to_string())
+}
+
 pub fn init() {
     // `WAL_ROTATE` draws the bezel around the turned picture itself (rotate_d3d8.rs)
     if crate::rotate::angle().is_some() || crate::rotate_d3d9::screens().is_some() { return; }
-    let Ok(path) = std::env::var("WAL_BEZEL") else { return };
-    let path = path.trim().to_string();
+    let Some(path) = path() else { return };
     if path.is_empty() || path == "0" {
         return;
     }

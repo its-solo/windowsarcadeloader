@@ -22,7 +22,8 @@ env:
   # The landscape dumps' cabinet art (ArcCabView's bezel, transparent where the picture shows)
   # scaled to the screen's height, the picture in its opening; the "(Portrait)" dumps have
   # none (black around).
-  WAL_BEZEL: ArcCabView/Textures/bezel.png
+  # bezel.png: the original dumps, with the same artwork added at their root
+  WAL_BEZEL: "bezel.png|ArcCabView/Textures/bezel.png"
   # The game reads DirectInput too (keyboard, joysticks): the PC keyboard's 2 (also P2 start)
   # opens the test menu. JVS only.
   WAL_DINPUT_DISABLE: "1"

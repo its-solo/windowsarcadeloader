@@ -17,7 +17,8 @@ env:
   # The landscape dumps' cabinet art (ArcCabView's bezel, transparent where the picture shows)
   # scaled to the screen's height, the picture in its opening; the "(Portrait)" dumps have
   # none (black around).
-  WAL_BEZEL: ArcCabView/Textures/bezel.png
+  # bezel.png: the original dumps, with the same artwork added at their root
+  WAL_BEZEL: "bezel.png|ArcCabView/Textures/bezel.png"
   # The attract movies (DirectShow) draw through Wine's ddraw: wined3d's GDI backend (2D
   # blits only, no GL or Vulkan device beside the game's DXVK one; the dumps' ReShade hooked
   # opengl32 and crashed the movie there).

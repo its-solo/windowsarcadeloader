@@ -77,8 +77,8 @@ pub(crate) fn bezel_image() -> Option<&'static Bezel> {
     static IMAGE: OnceLock<Option<Bezel>> = OnceLock::new();
     IMAGE
         .get_or_init(|| {
-            let path = std::env::var("WAL_BEZEL").ok()?;
-            let path = path.trim();
+            let path = crate::bezel::path()?;
+            let path = path.as_str();
             if matches!(path, "" | "0" | "black") {
                 return None;
             }

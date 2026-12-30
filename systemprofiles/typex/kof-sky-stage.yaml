@@ -18,7 +18,8 @@ env:
   WAL_ROTATE: "270"
   # The dump's cabinet art (CRTGeomMOD's background, transparent where the picture shows)
   # scaled to the screen's height, the picture in its opening.
-  WAL_BEZEL: reshade-shaders/Textures/background.png
+  # bezel.png: the original dumps, with the same artwork added at their root
+  WAL_BEZEL: "bezel.png|reshade-shaders/Textures/background.png"
 
 options:
   - title: Display

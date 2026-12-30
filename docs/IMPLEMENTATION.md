@@ -6005,7 +6005,8 @@ SpiderZSoft's Top Gun ("BiuBiuGun", Unity 2019.3, Mono, 32-bit: the x86 payload
   (following it), none over the picture: a full-screen window behind the game was stacked
   above it by GNOME (black screen). Top Gun: `Layer.png` (the original dump's ReShade layer,
   its Gemini watermark removed); Quick Shot: `Overlays/Bezel.png` (the repack's). An image that
-  cannot be loaded: black strips.
+  cannot be loaded: black strips. `<image>|<image>`: the first one there is (Type X original dumps:
+  `bezel.png` at their root; the edited ones: their ReShade or ArcCabView folder).
 - **Bezel over the picture (`WAL_BEZEL_OVER=<image.png>`, `bezel_over.rs`, issue #75).** Set by the
   launcher with the user's own bezel (`--bezel`, `bezels_dir`) when the PNG's middle is transparent.
   The strips keep the parts beside the picture; the part of the same image over it is blended at

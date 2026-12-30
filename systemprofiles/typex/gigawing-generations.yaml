@@ -21,7 +21,8 @@ env:
   WAL_ROTATE: "270"
   # The Landscape/Bezel dump's cabinet art (its ReShade overlay, transparent where the picture
   # shows), blended over the turned picture; other dumps have none (black around).
-  WAL_BEZEL: reshade-shaders/Textures/CFX_hud.png
+  # bezel.png: the original dumps, with the same artwork added at their root
+  WAL_BEZEL: "bezel.png|reshade-shaders/Textures/CFX_hud.png"
 
 options:
   - title: Display

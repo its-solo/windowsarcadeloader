@@ -104,7 +104,7 @@ pub fn backdrop() -> Option<&'static crate::images_d3d11::Image> {
     IMAGE
         .get_or_init(|| {
             config()?;
-            let path = std::env::var("WAL_BEZEL").ok()?;
+            let path = crate::bezel::path()?;
             if matches!(path.trim(), "" | "0" | "black") {
                 return None;
             }
