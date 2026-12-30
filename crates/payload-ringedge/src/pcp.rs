@@ -505,7 +505,7 @@ fn ds_compute(request: &str) -> String {
             for (m, &i) in mac.iter_mut().zip(MAC_ORDER.iter()) {
                 *m = stored[i];
             }
-        } else if let Some(at) = find_in_image(&bytes, true) {
+        } else if let Some(at) = find_in_image(&bytes, 80, true) {
             // a dump's own records: amDongle's 100 records (challenge + the 4 MACs, 87 bytes)
             // kept in its data as filled at dump time (Transformers' test menu uses them as is)
             let at = at + 7 + page * 20;
@@ -531,7 +531,7 @@ fn ssd_proof(challenge: &str) -> String {
             }
         }
         // a dump's own SSD records (challenge + answer), as the DS ones
-        None => match find_in_image(&bytes, true).filter(|_| bytes.len() == 16) {
+        None => match find_in_image(&bytes, 16, true).filter(|_| bytes.len() == 16) {
             Some(at) => answer.copy_from_slice(unsafe { std::slice::from_raw_parts((at + 16) as *const u8, 16) }),
             None => log!("pcp: keychip.ssd.proof: unknown challenge {challenge}"),
         },
@@ -635,7 +635,7 @@ fn ds_table() -> Option<(&'static [u8], &'static [u8])> {
     static TABLE: OnceLock<Option<(usize, usize)>> = OnceLock::new();
     let (challenge, macs) = (*TABLE.get_or_init(|| {
         let base = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()) } as usize;
-        if let Some(at) = find_in_image(&FIXED_CHALLENGE, false) {
+        if let Some(at) = find_in_image(&FIXED_CHALLENGE, 5 + 80, false) {
             log!("pcp: keychip fixed challenge at +{:#x}", at - base);
             return Some((at, at + 12));
         }
@@ -649,8 +649,8 @@ fn ds_table() -> Option<(&'static [u8], &'static [u8])> {
 }
 
 /// The address of `needle` in the game executable's image (its headers' SizeOfImage): the
-/// first or the `last` one.
-fn find_in_image(needle: &[u8], last: bool) -> Option<usize> {
+/// first or the `last` one with the `after` bytes its record keeps behind it.
+fn find_in_image(needle: &[u8], after: usize, last: bool) -> Option<usize> {
     let base = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()) } as usize;
     unsafe {
         let pe = base + std::ptr::read_unaligned((base + 0x3C) as *const u32) as usize;
@@ -659,13 +659,37 @@ fn find_in_image(needle: &[u8], last: bool) -> Option<usize> {
         }
         let size = std::ptr::read_unaligned((pe + 24 + 56) as *const u32) as usize;
         let image = std::slice::from_raw_parts(base as *const u8, size);
-        let mut matches = image.windows(needle.len()).enumerate().filter(|(_, w)| *w == needle).map(|(i, _)| base + i);
-        if last { matches.last() } else { matches.next() }
+        find_record(image, needle, after, last).map(|i| base + i)
     }
+}
+
+/// The offset of `needle` in `image`, followed by at least `after` bytes. Virtua Tennis 4 also
+/// asks junk challenges (one byte repeated, any answer does): the all zero one is in the
+/// padding that ends the image, its MACs would be read past it (access violation).
+fn find_record(image: &[u8], needle: &[u8], after: usize, last: bool) -> Option<usize> {
+    let mut matches = image.windows(needle.len() + after).enumerate().filter(|(_, w)| w.starts_with(needle)).map(|(i, _)| i);
+    if last { matches.last() } else { matches.next() }
 }
 
 /// Arguments of the cabinet's application `n` (`WAL_RINGEDGE_FOREGROUND`).
 fn foreground_args(n: &str) -> String {
     let spec = std::env::var("WAL_RINGEDGE_FOREGROUND").unwrap_or_else(|_| "3=-t".into());
     spec.split(';').filter_map(|item| item.split_once('=')).find(|(k, _)| k.trim() == n).map(|(_, v)| v.trim().to_string()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_record;
+
+    #[test]
+    fn record_stays_in_the_image() {
+        let mut image = vec![0u8; 300];
+        image[10..17].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7]);
+        image[293..].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7]);
+        // the zero challenge: the last place whose 80 bytes of MACs are in the image
+        assert_eq!(find_record(&image[..293], &[0; 7], 80, true), Some(293 - 87));
+        // a match at the very end has no MACs
+        assert_eq!(find_record(&image, &[1, 2, 3, 4, 5, 6, 7], 80, true), Some(10));
+        assert_eq!(find_record(&image[200..], &[1, 2, 3, 4, 5, 6, 7], 80, true), None);
+    }
 }
