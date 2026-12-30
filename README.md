@@ -84,8 +84,8 @@ With PulseAudio in place of PipeWire, its 32-bit ALSA plugin: `libasound2-plugin
 
 * Frontend: `dist/arcade-loader` without a game opens the GUI: every game, its controls mapped
   per device (keyboard, gamepad, wheel) into `userprofiles/`, its dump folder, launch. The
-  star before a game's name makes it a favourite; "Installed only" and "Favourites only"
-  shorten the list. Esc (any keyboard) or Back+Start
+  star before a game's name makes it a favourite; "Installed only", "Favourites only"
+  and the systems menu (one or several arcade systems) shorten the list. Esc (any keyboard) or Back+Start
   ("Exit shortcut" in the "Input devices" menu changes these buttons) stops the game. The "Input devices" menu has
   [Wheel calibration](#wheel-calibration), [Virtual gamepads](#virtual-gamepads), "Button
   layout" and "Players" ([Players and devices](#players-and-devices)). In the "Cards" menu,

@@ -73,6 +73,8 @@ struct Game {
     id: String,
     name: String,
     system: String,
+    /// The arcade system it is listed under (`config::platform_name`).
+    platform: String,
 }
 
 impl Game {
@@ -212,6 +214,8 @@ struct App {
     favourites_only: bool,
     /// The starred games' ids, saved in [`SETTINGS`].
     favourites: BTreeSet<String>,
+    /// Only the games of these arcade systems (empty: all), saved in [`SETTINGS`].
+    platforms: BTreeSet<String>,
     /// Launch with debug logs (`--debug`), this session only.
     debug_logs: bool,
     /// Every game launched without its bezel artwork (`--no-bezel`), saved in [`SETTINGS`].
@@ -306,14 +310,21 @@ impl App {
             Ok(ids) => {
                 for id in ids {
                     let profile = Layers::load(&id, &root).and_then(|l| l.profile(&root));
-                    let (name, system) = match &profile {
-                        Ok(p) => (p.name.clone().unwrap_or_else(|| id.clone()), p.system.clone()),
-                        Err(_) => (id.clone(), id.split('/').next().unwrap_or("").to_string()),
+                    let (name, system, platform) = match &profile {
+                        Ok(p) => (
+                            p.name.clone().unwrap_or_else(|| id.clone()),
+                            p.system.clone(),
+                            p.platform.clone().unwrap_or_else(|| p.system.clone()),
+                        ),
+                        Err(_) => {
+                            let system = id.split('/').next().unwrap_or("").to_string();
+                            (id.clone(), system.clone(), system)
+                        }
                     };
                     if let Ok(p) = profile {
                         profiles.push((id.clone(), p));
                     }
-                    games.push(Game { id, name, system });
+                    games.push(Game { id, name, system, platform });
                 }
             }
             Err(e) => status = format!("{e:#}"),
@@ -327,7 +338,9 @@ impl App {
         };
         drop(profiles);
         games.sort_by_key(|g| g.name.to_lowercase());
-        let Settings { no_bezel, installed_only, favourites_only, favourites } = read_settings(&root);
+        let Settings { no_bezel, installed_only, favourites_only, favourites, mut platforms } = read_settings(&root);
+        // one no game has any more would hide every game, unlisted
+        platforms.retain(|p| games.iter().any(|g| g.platform == *p));
         let gamedirs = read_gamedirs(&root).unwrap_or_else(|e| {
             status = format!("{e:#}");
             BTreeMap::new()
@@ -369,6 +382,7 @@ impl App {
             installed_only,
             favourites_only,
             favourites,
+            platforms,
             debug_logs: false,
             no_bezel,
             selected: None,
@@ -1287,6 +1301,7 @@ impl App {
             installed_only: self.installed_only,
             favourites_only: self.favourites_only,
             favourites: self.favourites.clone(),
+            platforms: self.platforms.clone(),
         };
         self.status = match write_settings(&self.root, &settings) {
             Ok(()) => format!("saved {}", self.root.join(USER_PROFILES).join(SETTINGS).display()),
@@ -1325,6 +1340,7 @@ impl App {
             let count = self.games.iter().filter(|g| self.favourites.contains(&g.id)).count();
             ui.weak(format!("{count} ★"));
         });
+        self.platform_filter(ui);
         ui.separator();
         let filter = self.filter.to_lowercase();
         let mut clicked = None;
@@ -1336,6 +1352,9 @@ impl App {
                 }
                 let ready = installed[i];
                 if self.installed_only && !ready {
+                    continue;
+                }
+                if !self.platforms.is_empty() && !self.platforms.contains(&g.platform) {
                     continue;
                 }
                 let favourite = self.favourites.contains(&g.id);
@@ -1359,6 +1378,49 @@ impl App {
         }
         if let Some(i) = clicked {
             self.select(i);
+        }
+    }
+
+    /// The game list's "By system" menu: one or several arcade systems.
+    fn platform_filter(&mut self, ui: &mut egui::Ui) {
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for g in &self.games {
+            *counts.entry(&g.platform).or_default() += 1;
+        }
+        let label = |p: &str| config::platform_name(p).map_or_else(|| p.to_string(), String::from);
+        let mut list: Vec<(String, String, usize)> = counts.into_iter().map(|(p, n)| (label(p), p.to_string(), n)).collect();
+        list.sort_by_key(|(name, ..)| name.to_lowercase());
+        let shown = match self.platforms.len() {
+            0 => "All systems".to_string(),
+            1 => self.platforms.iter().map(|p| label(p)).collect(),
+            n => format!("{n} systems"),
+        };
+        let mut changed = false;
+        egui::ComboBox::from_id_salt("platforms")
+            .selected_text(shown)
+            .width(ui.available_width())
+            .height(500.0)
+            // several can be ticked before it closes
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(self.platforms.is_empty(), "All systems").clicked() {
+                    self.platforms.clear();
+                    changed = true;
+                }
+                for (name, platform, count) in list {
+                    let mut on = self.platforms.contains(&platform);
+                    if ui.checkbox(&mut on, format!("{name} ({count})")).changed() {
+                        if on {
+                            self.platforms.insert(platform);
+                        } else {
+                            self.platforms.remove(&platform);
+                        }
+                        changed = true;
+                    }
+                }
+            });
+        if changed {
+            self.save_settings();
         }
     }
 
@@ -2860,6 +2922,9 @@ struct Settings {
     /// `<system>/<game>` ids.
     #[serde(default)]
     favourites: BTreeSet<String>,
+    /// The arcade systems listed (empty: all).
+    #[serde(default)]
+    platforms: BTreeSet<String>,
 }
 
 fn read_settings(root: &Path) -> Settings {

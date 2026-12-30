@@ -52,6 +52,38 @@ pub const FREEPLAY_SYSTEMS: &[&str] = &["apm3", "konami", "segashell", "europar"
 const DEFAULTS: &str = include_str!("defaults.yaml");
 
 /// Graphics stack for old DirectDraw/D3D games.
+/// The displayed name of a game's arcade system (its profile's `platform`, else its `system`),
+/// None when unknown.
+pub fn platform_name(platform: &str) -> Option<&'static str> {
+    Some(match platform {
+        "adrenaline" => "Adrenaline Amusements",
+        "alls" => "Sega ALLS",
+        "apm3" => "Sega APM3",
+        "arcadepc" => "Other arcade PCs",
+        "europar" => "Sega Europa-R",
+        "gaelco" => "Gaelco",
+        "globalvr" => "Global VR",
+        "igs" => "IGS",
+        "konami" => "Konami",
+        "lindbergh" => "Sega Lindbergh",
+        "namcoes1" => "Namco ES1",
+        "namcoes3" => "Namco ES3",
+        "namcon2" => "Namco N2",
+        "nesica" => "Taito NESiCAxLive",
+        "nesica2" => "Taito NESiCAxLive 2",
+        "rawthrills" => "Raw Thrills",
+        "ringedge" => "Sega RingEdge / RingWide",
+        "ringedge2" => "Sega RingEdge 2",
+        "seganu" => "Sega Nu",
+        "segashell" => "Sega Amusements Shell PC",
+        "tsunami" => "Tsunami",
+        "typex" => "Taito Type X",
+        "unis" => "UNIS",
+        "wahlap" => "Wahlap",
+        _ => return None,
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Graphics {
@@ -64,6 +96,10 @@ pub enum Graphics {
 #[serde(deny_unknown_fields)]
 pub struct Profile {
     pub system: String,
+    /// The arcade system the GUI's filter lists the game under ([`platform_name`]), when not
+    /// `system` (the Linux loader's games: Lindbergh, Raw Thrills...).
+    #[serde(default)]
+    pub platform: Option<String>,
     pub name: Option<String>,
     pub args: Vec<String>,
     /// Windows executables to run from the game directory before the game starts.
@@ -1167,6 +1203,22 @@ mod tests {
             }
         }
         assert!(missing.is_empty(), "games without action buttons in `controls`: {missing:#?}");
+    }
+
+    /// Every game is listed under a named arcade system in the GUI's filter: a Linux loader
+    /// game's profile gives its `platform`.
+    #[test]
+    fn every_game_has_a_platform() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut missing = Vec::new();
+        for id in game_ids(&root).unwrap() {
+            let v = read_yaml(&root.join(SYSTEM_PROFILES).join(format!("{id}.yaml"))).unwrap();
+            let system = id.split('/').next().unwrap();
+            if platform_name(v.get("platform").and_then(Value::as_str).unwrap_or(system)).is_none() {
+                missing.push(id);
+            }
+        }
+        assert!(missing.is_empty(), "games without a named `platform`: {missing:#?}");
     }
 
     /// Every system profile's `input.wheel` table compiles (its shifter gears among its

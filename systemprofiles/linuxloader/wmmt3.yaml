@@ -3,6 +3,7 @@
 # Run by the Linux loader (driving game, 640x480), its input and outputs through the launcher
 # (docs/LINUXLOADER-INTEGRATION.md).
 system: linuxloader
+platform: namcon2
 name: Wangan Midnight Maximum Tune 3
 
 linuxloader:

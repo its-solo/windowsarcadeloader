@@ -3,6 +3,7 @@
 # Run by the Linux loader (a periscope and two fire buttons), its input and outputs through the
 # launcher (docs/LINUXLOADER-INTEGRATION.md).
 system: linuxloader
+platform: arcadepc
 name: "Sea Wolf: The Next Mission"
 
 linuxloader:

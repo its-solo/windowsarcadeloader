@@ -4,6 +4,7 @@
 # (its csneo2/lib/ld-linux.so.2), the Linux loader's libcsneo_display.so preloaded (display,
 # store server, TCP input: the Linux loader's docs/csneo.md), its input through the launcher.
 system: linuxloader
+platform: namcon2
 name: Counter Strike NEO
 
 linuxloader:

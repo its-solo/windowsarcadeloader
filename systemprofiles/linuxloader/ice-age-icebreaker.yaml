@@ -4,6 +4,7 @@
 # (docs/LINUXLOADER-INTEGRATION.md). The table's screen, upright for player 1, and the cabinet's
 # marquee beside it (above it on a portrait screen): the loader always keeps their shape.
 system: linuxloader
+platform: rawthrills
 name: "Ice Age: Icebreaker"
 
 # Two players face to face, each hitting the edge of the table in front of one of the five

@@ -3,6 +3,7 @@
 # Run by the Linux loader (panel game, 768x1360), its input and outputs through the launcher
 # (docs/LINUXLOADER-INTEGRATION.md).
 system: linuxloader
+platform: rawthrills
 name: Pink Panther Jewel Heist
 
 linuxloader:

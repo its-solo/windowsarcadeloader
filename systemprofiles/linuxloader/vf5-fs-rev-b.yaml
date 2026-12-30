@@ -3,6 +3,7 @@
 # Run by the Linux loader (panel game, 1280x768), its input and outputs through the launcher
 # (docs/LINUXLOADER-INTEGRATION.md).
 system: linuxloader
+platform: lindbergh
 name: Virtua Fighter 5 Final Showdown REV B
 
 env:

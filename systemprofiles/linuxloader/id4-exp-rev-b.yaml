@@ -3,6 +3,7 @@
 # Run by the Linux loader (driving game, 1360x768), its input and outputs through the launcher
 # (docs/LINUXLOADER-INTEGRATION.md).
 system: linuxloader
+platform: lindbergh
 name: Initial D Arcade Stage 4 Export Rev B
 
 env:

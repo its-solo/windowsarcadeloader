@@ -3,6 +3,7 @@
 # Run by the Linux loader (driving game, 1366x768), its input and outputs through the launcher
 # (docs/LINUXLOADER-INTEGRATION.md).
 system: linuxloader
+platform: igs
 name: Speed Driver 4
 
 env:

@@ -3,6 +3,7 @@
 # Run by the Linux loader (quiz game (touchscreen), 1024x768), its input and outputs through the launcher
 # (docs/LINUXLOADER-INTEGRATION.md).
 system: linuxloader
+platform: lindbergh
 name: Network Taisen Quiz Answer x Answer (SBMS 1.30)
 
 linuxloader:
