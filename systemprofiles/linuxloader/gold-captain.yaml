@@ -15,6 +15,10 @@ linuxloader:
       # its own shape kept (black bars on a wide screen)
       KEEP_ASPECT_RATIO: 1
 
+input:
+  # the helm is analog: no d-pad (the helm all the way) from the stick
+  stick_as_dpad: false
+
 controls:
   b1: Button 1
   b2: Button 2
