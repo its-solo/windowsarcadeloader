@@ -36,6 +36,8 @@
 //!
 //! BlazBlue Continuum Shift II (`WAL_NESICA_GAME=bbcs2`): free play (`bbcs2.rs`).
 //!
+//! Mogutte Hore Hore (`WAL_NESICA_GAME=mogutte`, a Type X Zero medal game): `mogutte.rs`.
+//!
 //! Tetote X Connect (Unity) is loaded at its executable's entry point; its native plugins'
 //! functions are the payload's (`tetote.rs`).
 
@@ -89,6 +91,7 @@ mod leap;
 mod magiciansdead;
 #[cfg(target_pointer_width = "64")]
 mod magiciansdead_server;
+mod mogutte;
 mod mouse;
 mod nesys;
 mod nesystrace;
@@ -146,6 +149,9 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         // after drive: its CreateFile hooks chain in front of the D: redirection
         rfid::init();
         fastio::init();
+        if mogutte::detected() {
+            mogutte::init();
+        }
         hidmouse::init();
         grip::init();
         mouse::init();

@@ -1,0 +1,77 @@
+# Mogutte Hore Hore / Moley Planet (Taito, Type X Zero, 2012) - template, override values in
+# userprofiles/nesica/mogutte-hore-hore.yaml.
+# A medal game on a table: six stations around the screen, each with a trackball, a button and a
+# medal hopper. game_dump3.exe (32-bit, Direct3D 9; game.exe needs the cabinet's dongle). The
+# payload answers its two FastIO boards and keeps their backup RAM (credits, bookkeeping) with
+# the saves (docs §6.2). No NESiCA.
+system: nesica
+name: Mogutte Hore Hore
+
+env:
+  WAL_NESICA_GAME: mogutte
+  WAL_NESICA_RFID: "0"
+  WAL_NESICA_NESYS: "0"
+  WAL_NESICA_CRYPT: "0"
+  # the cabinet's volume knob
+  WAL_FASTIO_ANALOG1: C0
+  # the security board's DIP switches, all off without the board (else read as all on: joysticks
+  # in place of the trackballs)
+  WAL_PATCHES: "0x182A79:33C090"
+  # 1360x768, scaled to the screen
+  WAL_D3D9_WINDOWED_SIZE: 1360x768
+  WAL_WINDOW_POPUP: "1"
+  WAL_WINDOW_SIZE: screen
+  # station (1-6) of each player: the two at the bottom, left, right
+  WAL_MOGUTTE_SEATS: 3,2,4,1
+  WAL_MOGUTTE_BALL_SPEED: "300"
+  WAL_MOGUTTE_MOUSE_GAIN: "5"
+
+input:
+  # the mouse as player 1's trackball: its position wraps (a counter) on the pedal axes
+  guns_enabled: true
+  guns_mice: 1
+  mouse_screen: [32768, 32768]
+  mouse_wrap: true
+  gun:
+    x: accel
+    y: brake
+    BTN_LEFT: b1
+    BTN_RIGHT: b2
+  # the stick turns the trackball at its own speed, the d-pad at full speed
+  stick_as_dpad: false
+
+options:
+  - title: Controls
+    options:
+      - key: WAL_MOGUTTE_BALL_SPEED
+        label: Stick speed
+        kind: number
+        min: 50
+        max: 1000
+        description: >-
+          How fast the stick at full tilt (or the d-pad) turns the trackball, in counts a second.
+      - key: WAL_MOGUTTE_MOUSE_GAIN
+        label: Mouse speed
+        kind: number
+        min: 1
+        max: 50
+        description: >-
+          How far the mole of player 1 goes for a motion of the mouse.
+
+# Control names (the GUI's mapping rows).
+controls:
+  up: Move up
+  down: Move down
+  left: Move left
+  right: Move right
+  lx: Move left / right
+  ly: Move up / down
+  accel: Move left / right (the mouse)
+  brake: Move up / down (the mouse)
+  b1: Dig / join
+  b2: Pay out the medals
+  b3: Reset the station (attendant)
+  coin: Insert medals (hold for more)
+  start: Test menu - enter
+  service: Test menu - select
+  test: Test menu

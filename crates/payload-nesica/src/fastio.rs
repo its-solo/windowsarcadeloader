@@ -259,8 +259,10 @@ pub unsafe extern "C" fn iDmacDrvRegisterRead(
 ) -> i32 {
     let counter = COIN_COUNTER.load(Ordering::Relaxed);
     let fixed = REGS.get().and_then(|r| r.iter().find(|(c, _)| *c == command)).map(|(_, v)| *v);
+    let medal_game = if crate::mogutte::detected() { crate::mogutte::read(command) } else { None };
     let value = match command {
         _ if fixed.is_some() => fixed.unwrap(),
+        _ if medal_game.is_some() => medal_game.unwrap(),
         c if counter && coin_slot(c).is_some() => coin_counter(coin_slot(c).unwrap()),
         0x400 => 0x0001_0201,
         0x4000 => 0x00FF_00FF,
@@ -282,7 +284,10 @@ pub unsafe extern "C" fn iDmacDrvRegisterRead(
         0x4150 => 0x1823C,
         _ => 0,
     };
-    trace("read", command, value);
+    // a trackball turning: not a line a frame
+    if medal_game.is_none() || matches!(command, 0x4120 | 0x41A0) {
+        trace("read", command, value);
+    }
     unsafe {
         put(out, value);
         put(result, 0);
@@ -317,6 +322,10 @@ pub unsafe extern "C" fn iDmacDrvRegisterWrite(
     result: *mut c_void,
 ) -> i32 {
     trace("write", command, _value as u32);
+    if crate::mogutte::detected() && crate::mogutte::write(command, _value) {
+        unsafe { put(result, 0) };
+        return 0;
+    }
     if let Some(slot) = coin_slot(command).filter(|_| COIN_COUNTER.load(Ordering::Relaxed)) {
         // the game consumes coins by adding -n
         let left = COINS[slot].fetch_add(_value, Ordering::Relaxed) + _value;
@@ -329,6 +338,32 @@ pub unsafe extern "C" fn iDmacDrvRegisterWrite(
     if ack {
         unsafe { put(result, u32::MAX) };
     }
+    0
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iDmacDrvRegisterBufferRead(_device_id: i32, command: u32, buffer: *mut c_void, bytes: u32, result: *mut c_void) -> i32 {
+    if crate::mogutte::detected() {
+        unsafe {
+            crate::mogutte::buffer_read(command, buffer, bytes as usize);
+            put(result, 0);
+        }
+        return 0;
+    }
+    trace("iDmacDrvRegisterBufferRead", 0, 0);
+    0
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iDmacDrvRegisterBufferWrite(_device_id: i32, command: u32, buffer: *mut c_void, bytes: u32, result: *mut c_void) -> i32 {
+    if crate::mogutte::detected() {
+        unsafe {
+            crate::mogutte::buffer_write(command, buffer, bytes as usize);
+            put(result, 0);
+        }
+        return 0;
+    }
+    trace("iDmacDrvRegisterBufferWrite", 0, 0);
     0
 }
 
@@ -346,8 +381,6 @@ macro_rules! stub_exports {
 stub_exports! {
     iDmacDrvDmaRead(a, b, c, d);
     iDmacDrvDmaWrite(a, b, c, d);
-    iDmacDrvRegisterBufferRead(a, b, c, d, e);
-    iDmacDrvRegisterBufferWrite(a, b, c, d, e);
     iDmacDrvMemoryRead(a, b, c, d);
     iDmacDrvMemoryWrite(a, b, c, d);
     iDmacDrvMemoryReadExt(a, b, c, d, e, f);

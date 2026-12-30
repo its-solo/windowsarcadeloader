@@ -329,6 +329,7 @@
 - {game: mobile-suit-gundam-extreme-vs-2-xboost, exe: vsac25_Release.exe, size: 34009600, md5: b15c9ec8b0af65ef04af40347cfb56fe}
 - {game: mobile-suit-gundam-uc-card-builder, exe: GAC_MasterArcade.exe, size: 21494784, md5: b801151e40ac767334e0238ad4098e9c}
 - {game: mocap-sports, exe: ims.exe, size: 2080788, md5: 8eb03ccaa884128f6c0e7fabfee1c8b6}
+- {game: mogutte-hore-hore, exe: game_dump3.exe, size: 2582016, md5: e4ef312eb103671a9cbbadd21fbe4f97}
 - {game: monopoly-arcade, exe: game, size: 9426976, md5: c5f00ba695d741f265fe067bdc50fbe6}
 - {game: monster-eye-5d, exe: MonsterEye.exe, size: 11630080, md5: a952328ce21ae1bdb515f65917e250e0}
 - {game: monster-retsuden-oreca-battle, exe: modules/arkkep.dll, size: 998544, md5: 36a0255d706fb78d39922d6d306bce94}

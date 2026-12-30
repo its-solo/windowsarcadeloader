@@ -1282,6 +1282,31 @@ story battle (orbs dragged, attacks, enemy turns); online: a new card's registra
 entry), a credit with the card (customize, story battles, the gacha egg), its saves, the
 returning card read back with its progress.
 
+#### Mogutte Hore Hore / Moley Planet (Type X Zero)
+
+Taito, 2012 (1.00USA of 2011-12-20 in the test menu), `game_dump3.exe` (32-bit, Direct3D 9, image
+base 0x400000); the original `game.exe` is encrypted for the cabinet's dongle and does not run.
+A medal game on a table: six stations around the screen, each with a trackball, a button and a
+hopper. Profile `nesica/mogutte-hore-hore`, `WAL_NESICA_GAME=mogutte` (`mogutte.rs`, the
+registers are described there). No NESiCA: only the FastIO driver is common.
+
+* Two boards of three stations: switches, trackballs (two wrapping bytes each), medal counters
+  (the game takes the medals off by writing `-n`), hoppers (one medal at a time).
+* The boards' battery backed RAM (driver addresses 0x8000-0xFFFF, `RegisterBufferRead` / `Write`)
+  holds the medals of each station: `mogutte-sram.bin` with the saves. It and the bookkeeping
+  files (`MGMbk1.dat`, `MGMbk2.dat`) are made at the first run as an installed board has them,
+  else the game clears its settings and stops at its date and time menu. `SetLocalTime` never
+  sets the computer's clock.
+* The security board on a serial port is absent; its DIP switches then read -1, whose bit 3
+  replaces the trackballs by joysticks (seen from each station's side of the table): read as 0
+  (`WAL_PATCHES` 0x182A79).
+* Each station's trackball has its own way on the screen (tables 0x48EB48 and 0x48EBE8):
+  `turned` gives the counters so that every player's directions are the screen's.
+* Four of the six stations have a player: bottom left, bottom right, left, right
+  (`WAL_MOGUTTE_SEATS`). The payout button asks "Collect?" with NO first: the YES side, then the
+  button. Medals: the coin button, held for more.
+* `REGION` of `game.ini` chooses the version (E: Moley Planet, in English).
+
 #### Figureheads Ace (Type X3, 64-bit)
 
 Square Enix / Taito, 2017, `Binaries\Win64\FusionGameArcade-TypeX.exe` 1.09.00.0 JPN (Unreal
@@ -13825,6 +13850,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `groove-coaster-4` | Groove Coaster 4 MAX Diamond Galaxy 4.74 | nesica | user OK (2026-12-21), boosters, NESiCA card (registration prompt, name entry); no free play | profile `systemprofiles/nesica/groove-coaster-4.yaml` |
 | `groove-coaster-ex` | Groove Coaster EX | nesica | works (headless tests 2026-12-22, Linux and Windows: attract, coin, guest play, NESiCA card read -> registration and name entry), boosters, reader on COM1, portrait; card saves and rankings (headless 2026-12-29); no free play | Type X Zero portrait rhythm game (§6.2 "Groove Coaster EX"): the Groove Coaster 2 integration, its reader on COM1 with the game's own security LCG (`WAL_NESICA_RFID_LCG` 22AD:198F) |
 | `puzzle-and-dragons-battle-tournament` | Puzzle & Dragons Battle Tournament | nesica | works (user: 100%); headless (2026-11-23): NESiCA play (registration, saves, returning card), story battles, gacha, free play, test menu; user: free play, red dot | Type X3 touch puzzle game (§6.2): Windows touches (`wmtouch.rs`: digitizer, WM_TOUCH from the mouse / gun / touchpad), SELECT on FastIO 0x08, coin counters, Type X3 reader, free play byte of the play settings kept on; NESYS HTTPS requests (0x26 / 0x27) to its title server (`puzzledragons_server.rs`), NESiCA registration and JSON card saves, Alive.txt answer |
+| `mogutte-hore-hore` | Mogutte Hore Hore (Moley Planet) | nesica | headless tests (2026-12-30): attract, medals, digging and prizes, payout, four players (of the table's six), stick, d-pad and mouse, test menu, saved medals; bonus games not reached | Type X Zero medal game (§6.2): two FastIO boards of three stations (trackballs, buttons, medals, hoppers), their backup RAM kept with the saves, trackballs turned to the screen, no installer's menu |
 | `figure-heads-ace` | Figureheads Ace | nesica | headless tests (2026-12-30): attract, sound, free play, card, tutorial, garage, factory, battles against computer players, prizes; Japanese only; battles between cabinets unavailable (no game server) | profile `systemprofiles/nesica/figure-heads-ace.yaml` |
 | `gunslinger-stratos-2` | Gunslinger Stratos 2 | nesica | user 100% (2026-11-17), G devices, two lightguns, free play, intro and attract movies; NESiCA play unavailable (no game server) | Type X3 64-bit twin-gun game (§6.2): x86_64 iDmacDrv64.dll, the two 2D sensor boards on COM1/COM3 (aim, triggers), levers and buttons on FastIO, two lightguns, reader bus reset fix, time mode kept off for free play, movies through GE quartz/msrle32 fixes (0123-0125) |
 | `gunslinger-stratos-3` | Gunslinger Stratos 3 | nesica | works (headless tests: first boot G device setup, test menu, attract with its movies, free play, guest play into a mission); NESiCA play and voice chat unavailable (no game servers) | Gunslinger Stratos 2's cabinet (§6.2): the same G devices and FastIO, the headset amplifier on COM4 emulated, the sound engine's "スピーカー" device name match patched (sound device error 10000008), the voice chat HUD skipped (no server: red box), free play in its settings object (+0x100) |
