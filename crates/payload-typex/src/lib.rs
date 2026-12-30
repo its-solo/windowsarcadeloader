@@ -47,6 +47,7 @@ mod immersion;
 mod kon_cards;
 mod mahjong;
 mod medal;
+mod memstatus;
 mod punch;
 mod servers;
 mod sram;
@@ -119,6 +120,7 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         sram::init();
         hl2ac::init();
         servers::init();
+        memstatus::init();
         wal_payload_common::vfw::init();
         // Taito crypto service (KOF XIII Climax): only for a profile naming its key
         if wal_payload_common::crypto::key_configured() {
