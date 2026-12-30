@@ -15,5 +15,15 @@ Requirements:
   Filters, OpenAL, DirectPlay, .NET 1.1) in runtimes\: downloaded at the first start, or
   already there in the full package (open-arcade-loader-win64-full.zip, for offline PCs).
 
+Antivirus:
+- Windows Defender may take a file of the loader for a trojan (a name ending in "!ml" is its
+  machine learning's guess, not a known virus): the loader starts a game with its own DLL loaded
+  into it, as some malware does. The source is on GitHub, where the releases are built.
+- First check that the archive is from github.com/openarcadeloader/openarcadeloader/releases and
+  matches its .sha256 file (PowerShell: Get-FileHash <archive>).
+- Then restore the file (Windows Security > Virus & threat protection > Protection history) and
+  exclude this folder (Virus & threat protection settings > Manage settings > Exclusions). The
+  whole folder, not payloads\ only: files are also copied next to the game.
+
 Settings: launcher.local.yaml (this folder, yours to create: the keys of launcher.yaml, over them; an
 update replaces launcher.yaml only), per game: userprofiles/<system>/<game>.yaml.

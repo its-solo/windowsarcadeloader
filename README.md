@@ -61,6 +61,8 @@ Gaelco...) start from the same launcher, GUI and images, without Wine.
   | `open-arcade-loader.tar.gz` | Batocera: the loader only, with Batocera's `launcher.yaml` |
   | `open-arcade-loader-win64-full.zip` | Windows 10/11, the DirectX / Visual C++ runtimes included |
   | `open-arcade-loader-win64.zip` | Windows 10/11, the runtimes downloaded at the first start |
+* Windows Defender may take a file of the loader for a trojan (`...!ml`: its machine learning's
+  guess): see "Antivirus" in the Windows package's [README.txt](tools/windows/README.txt).
 * Your own settings for every game: `launcher.local.yaml`, next to `launcher.yaml` (the same keys,
   over them). An update replaces `launcher.yaml`, never this one.
 

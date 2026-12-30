@@ -227,10 +227,27 @@ fn main() {
     attach_parent_console();
     if let Err(e) = real_main() {
         eprintln!("error: {e:#}");
+        if blocked_by_antivirus(&e) {
+            eprintln!("launcher: {ANTIVIRUS_HELP}");
+        }
         logs::finish();
         std::process::exit(if e.is::<linuxloader::MissingAnswers>() { linuxloader::MissingAnswers::EXIT } else { 1 });
     }
 }
+
+/// Whether Windows' antivirus refused a file: `ERROR_VIRUS_INFECTED` (225, Defender's
+/// `Bearfoos.A!ml` on wal-loader.exe, issue #149), `ERROR_VIRUS_DELETED` (226).
+fn blocked_by_antivirus(e: &anyhow::Error) -> bool {
+    cfg!(windows) && e.chain().filter_map(|c| c.downcast_ref::<std::io::Error>()).any(|e| is_antivirus_error(e.raw_os_error()))
+}
+
+fn is_antivirus_error(code: Option<i32>) -> bool {
+    matches!(code, Some(225 | 226))
+}
+
+const ANTIVIRUS_HELP: &str = "the antivirus blocked this file. For one of the loader's own files (from its GitHub releases page, \
+    the archive's .sha256 checked), this is most likely a false alarm: restore it in Windows Security > Protection history, \
+    then exclude the loader's folder (see README.txt, \"Antivirus\")";
 
 fn real_main() -> Result<()> {
     let args = parse_args()?;
@@ -837,6 +854,9 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
     }
     for (src, _) in &payloads {
         if !src.exists() {
+            if cfg!(windows) {
+                bail!("payload {} missing: removed by the antivirus (Windows Security > Protection history; README.txt, \"Antivirus\"), or an incomplete copy of the loader", src.display());
+            }
             bail!("payload {} missing: build it with ./build.sh", src.display());
         }
     }
@@ -1366,6 +1386,19 @@ fn gamescope_window(window: Option<&str>, gamescope: (u32, u32)) -> Option<(&'st
 /// kept on native Windows too).
 fn sized_window(env: &std::collections::BTreeMap<String, String>) -> bool {
     env.get("WAL_WINDOW_SIZE").is_some_and(|v| v.trim() != "none")
+}
+
+#[cfg(test)]
+mod antivirus_tests {
+    #[test]
+    fn antivirus_errors() {
+        assert!(super::is_antivirus_error(Some(225)));
+        assert!(super::is_antivirus_error(Some(226)));
+        // ERROR_FILE_NOT_FOUND, ERROR_ACCESS_DENIED
+        assert!(!super::is_antivirus_error(Some(2)));
+        assert!(!super::is_antivirus_error(Some(5)));
+        assert!(!super::is_antivirus_error(None));
+    }
 }
 
 #[cfg(test)]
