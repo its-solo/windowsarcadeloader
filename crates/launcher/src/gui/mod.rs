@@ -2397,7 +2397,7 @@ impl App {
         ui.label(if own {
             "This game's own order, before every game's."
         } else {
-            "By default the lightguns first, then the mice, in device order (a keyboard's mouse part is left out). \
+            "By default the lightguns first, then the mice, in device order (a keyboard's mouse part is left out, a wireless receiver's mouse is last). \
              The connected devices of this list go first, in its order: P1, P2... the others follow. \
              Two identical devices (same USB id) take their entries in device order."
         });

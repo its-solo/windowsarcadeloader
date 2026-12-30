@@ -103,6 +103,15 @@ pub fn frontend_order() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Whether a mouse whose USB device is first a keyboard is a player's pointer: a wireless
+/// receiver's (Logitech Unifying: the keyboard and the mouse paired with it are one USB device,
+/// the keyboard first), or the only pointer (`alone`). Else a keyboard's macro node (a Razer
+/// BlackWidow's), which never moves.
+pub fn keyboard_mouse_plays(name: &str, alone: bool) -> bool {
+    let name = name.to_ascii_lowercase();
+    alone || ["receiver", "dongle", "2.4g"].iter().any(|w| name.contains(w))
+}
+
 /// `devices` (in SDL's order) in player order: the priority list's, then the frontend's.
 pub fn order<T: Copy>(devices: &[Device<T>], priority: &[Pad], frontend: &[String]) -> Vec<T> {
     let rank = |d: &Device<T>| d.path.as_ref().and_then(|p| frontend.iter().position(|f| f == p)).unwrap_or(usize::MAX);
@@ -217,6 +226,14 @@ pub fn sdl_path(id: u32) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn receivers_mouse_plays_a_keyboards_macro_node_does_not() {
+        assert!(keyboard_mouse_plays("USB Receiver", false));
+        assert!(keyboard_mouse_plays("Logitech USB Receiver Mouse", false));
+        assert!(!keyboard_mouse_plays("Razer BlackWidow Lite", false));
+        assert!(keyboard_mouse_plays("mouse", true));
+    }
 
     fn dev(key: u32, guid: &str, path: &str) -> Device<u32> {
         Device { key, guid: guid.into(), path: Some(path.into()) }

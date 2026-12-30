@@ -12,7 +12,8 @@
 //!   STMicroelectronics' generic id, other devices have it). Players 1, 2... in Windows' device order.
 //! * Mice fill the remaining players. A keyboard's mouse collection (the device's first
 //!   interface is a keyboard: a Razer BlackWidow's macro one) is no player's pointer (only
-//!   `input.mouse_wrap` reads it with the other mice). The GUI's priority list
+//!   `input.mouse_wrap` reads it with the other mice), but a wireless receiver's mouse, or the
+//!   only pointer, is one, after the other mice (`players::keyboard_mouse_plays`). The GUI's priority list
 //!   (`userprofiles/pointers.yaml`, `players.rs`) goes first.
 //! * Relative motion moves a position over a virtual screen of
 //!   `input.mouse_screen` pixels. A device reporting absolute positions (a gun in mouse mode)
@@ -111,7 +112,8 @@ struct Device {
     id: String,
     name: String,
     gun: bool,
-    /// A keyboard's mouse collection (macros): its first interface is a keyboard.
+    /// A keyboard's mouse collection (macros) or a wireless receiver's mouse: its first
+    /// interface is a keyboard.
     keyboard: bool,
 }
 
@@ -329,10 +331,11 @@ pub fn start(
         }
     } else {
         let mut mice = 0;
+        let alone = all.iter().all(|d| d.keyboard && !d.gun);
         // a keyboard's mouse collection (macros, never moves) is no player's pointer
         let mut read: Vec<&Device> = all
             .iter()
-            .filter(|d| d.gun || !d.keyboard)
+            .filter(|d| d.gun || !d.keyboard || players::keyboard_mouse_plays(&d.name, alone))
             .filter(|d| {
                 let take = d.gun || (use_mice && (max_mice == 0 || mice < max_mice));
                 mice += (take && !d.gun) as usize;
