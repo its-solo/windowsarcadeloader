@@ -117,6 +117,22 @@ OUTPUTS = {
     "gashaaaan": "lamps (not seen)",
     "otomedius": "lamps (not seen)",
     "winning-eleven-2008": "lamps (not seen)",
+    "bishi-bashi-champ-online": "lamps",
+    "dinosaur-era": "start and gun lamps, gun motors, water guns",
+    "dinosaur-era-x-treme": "start and gun lamps, water guns, seat motors, fog",
+    "master-sniper": "recoil",
+    "superspeed": "FFB (spring, damper, collision kicks, vibration)",
+    "frost-island": "start lamps, water guns, shakers",
+    "the-house-of-the-dead-remake": "start lamps, recoil, damage, life, ammo, credits",
+    "powerboat-gt": "motion seat, lamps",
+    "sword-art-online-deep-explorer": "not yet",
+    "mobile-suit-gundam-extreme-vs-2": "not yet",
+    "mobile-suit-gundam-extreme-vs-2-xboost": "not yet",
+    "mobile-suit-gundam-extreme-vs-2-overboost": "not yet",
+    "mobile-suit-gundam-extreme-vs-2-infinite-boost": "not yet",
+    "taiko-no-tatsujin-nijiro-version": "not yet",
+    "synchronica": "not yet",
+    "mobile-suit-gundam-uc-card-builder": "not yet",
 }
 # The outputs of the I/O boards every game of a system goes through
 SYSTEM_OUTPUTS = {
@@ -210,8 +226,10 @@ def network_cell(text: str) -> str:
 def outputs_cell(gid: str, system: str, text: str) -> str:
     parts = []
     own = OUTPUTS.get(gid)
-    generic = SYSTEM_OUTPUTS.get(system)
-    if generic and not (own and own.startswith("lamps")):
+    # the Linux loader's games do not go through the payloads' boards
+    linux = re.search(r"^system: linuxloader\b", text, re.M)
+    generic = None if linux else SYSTEM_OUTPUTS.get(system)
+    if generic and not (own and own.startswith(("lamps", "not yet"))):
         parts.append(generic)
     if own:
         parts.append(own)

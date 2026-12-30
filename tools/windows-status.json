@@ -119,7 +119,7 @@
  "friction": "runs: attract mode / title screen",
  "frogger": "runs: attract mode / title screen",
  "frost-island": "runs: attract mode / title screen",
- "fruit-ninja-fx": "runs, black picture (VMR9 attract movies)",
+ "fruit-ninja-fx": "runs: a round played by touch; the attract movies (VMR9) stay black until a coin",
  "fruit-ninja-fx2": "runs: attract mode / title screen",
  "gaia-attack-4": "runs: attract mode / title screen",
  "galaxian-3": "runs: attract mode / title screen",
@@ -444,5 +444,13 @@
  "luigis-mansion-arcade": "runs: attract mode / title screen",
  "mario-and-sonic-at-rio-2016-olympic-games": "runs: attract mode / title screen",
  "sonic-dash-extreme": "runs: attract mode / title screen",
- "pleasant-goat-and-big-big-wolf-happy-happy-playground": "runs: attract mode / title screen"
+ "pleasant-goat-and-big-big-wolf-happy-happy-playground": "runs: attract mode / title screen",
+ "monster-retsuden-oreca-battle": "runs: attract mode / title screen",
+ "groove-coaster-4": "runs: attract mode / title screen (image, headless 2026-12-21)",
+ "densha-de-go": "runs: missions played (user 2026-12-27)",
+ "barrel-of-monkeys": "works (user: 100%, 2026-12-25)",
+ "ice-age-icebreaker": "attract mode, both players' columns hit with scripted presses (2026-12-25, Windows box)",
+ "kung-fu-panda": "attract mode, a round played with scripted presses (2026-12-25, Windows box)",
+ "mario-party-challenge-world": "works (user: 100%, 2026-12-22)",
+ "monopoly-arcade": "runs: attract mode / title screen (2026-12-25)"
 }
