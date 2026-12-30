@@ -6146,9 +6146,12 @@ logs; its `TopData.db` (SQLite) holds the settings and the guns' aim calibration
   (`Boys.CamGun3.GunLogic.ProcessRayTracking`) is replaced (`Mono::replace`, once the game's
   `GunLogic` exists) by the payload's: every gun's place on the picture (0..1 from the top
   left) stored where the spot found goes (`RayPointTread`, seen: `IsGetRayPoint` 0.3 s), the
-  board reporting player 1's laser on all the time. The dump's calibration
-  (`UartMouse_5_<player>`: the targets at 25 % / 75 % of the screen, scale 0.5:
-  X 250 750 500 250 750, Y 750 750 500 250 250) maps it unchanged.
+  board reporting player 1's laser on all the time.
+- **Aim calibration (issue #112).** The service menu's five targets, in the dump's `TopData.db`
+  (`UartMouse_5_<player>`); missing there, the game takes zeros and every aim stays at the
+  screen's centre (coin, start and triggers fine). The payload replaces `UartAD.AdjustPoint`
+  (the only reader and writer of it): always the targets at 25 % / 75 % of the screen, scale 0.5
+  (X 250 750 500 250 750, Y 750 750 500 250 250), the aim unchanged whatever the dump has.
 - **Dongle.** The developer's switch `C:\Boys` (`HASP.EnvConfig.IsBoys`: no retool request,
   unlimited time): the payload creates it.
 - **Black frames (issue #104).** The game takes its upscaler from the graphics card's name
@@ -13623,7 +13626,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `pigs-might-fly` | Pigs Might Fly | arcadepc | user 100% (2026-11-06) | Gamewax (Direct3D 9, 32-bit, §6.3i): exe below the dump root (`.windowsloader`); the payload (`wal-loader`) is its USB board (vendor 0x1043), the game run without its Shell (`SHELLENABLE=0`, `/h=1`); upright portrait picture in the dump's bezel; no tickets paid; no operator menu |
 | `wasteland-racers-2071` | Wasteland Racers 2071 | arcadepc | user 100% (2026-11-05) | cabinet link across PCs (§6.8); DND Arcade (Direct3D 8, 32-bit, §6.3i): the payload is its `SDC2.dll` force feedback wheel board (axes, buttons, coin counter, motor as constant force); patches: the link's bind length, its host request to 127.0.0.1; no frame limit (loading); 1920x1080 settings; runner patch 0112 (VMR-9 device multithreaded) |
 | `polar-wars` | Polar Wars | arcadepc | works (user: 100%, 2026-11-22 again), 2 guns, last stage unlocked | Maiqiang (Unity 5.6, 32-bit, §6.3i): exe below the dump root (`.windowsloader`); the payload (as `UnrealHid.dll`, `wal-loader`) is the UnrealIO USB board; linear calibration and potentiometer gun version from profile files; the scenario select's IL patched (last stage); the repack's MRG input layer replaced (the board's keys, the players who press start); free play |
-| `skull-of-shadow` | Skull of Shadow | arcadepc | user 100% (2026-10-26), 4 guns | the "Boys" cabinet (Unity 2021.3, 64-bit, §6.3i): rebuilt dump, English; the payload emulates the BoysUSB HID board and the JHCap2 camera (black pictures), replaces the laser tracking (`Mono::replace`: each gun's place), creates `C:\\Boys` (no HASP); calibration in the dump's `TopData.db` |
+| `skull-of-shadow` | Skull of Shadow | arcadepc | user 100% (2026-10-26), 4 guns | the "Boys" cabinet (Unity 2021.3, 64-bit, §6.3i): rebuilt dump, English; the payload emulates the BoysUSB HID board and the JHCap2 camera (black pictures), replaces the laser tracking (`Mono::replace`: each gun's place) and the aim calibration (not the dump's `TopData.db`), creates `C:\\Boys` (no HASP) |
 | `dinosaur-era` | Dinosaur Era | arcadepc | headless tests (2026-12-11): free play attract, start, stage select, player 1 aims, shoots and scores; the dump's PC mod removed (its calls taken out of the IL by the payload) | profile `systemprofiles/arcadepc/dinosaur-era.yaml` |
 | `dinosaur-era-x-treme` | Dinosaur Era X-Treme | arcadepc | headless tests (2026-12-11): free play attract, operator menu, start, stage select, player 1 aims, shoots and scores, 1920x1080 and 1280x1024 (16:9 letterboxed); the dump's PC mod removed (the game's own Assembly-CSharp restored) | profile `systemprofiles/arcadepc/dinosaur-era-x-treme.yaml` |
 | `dino-invasion` | Dino Invasion | unis | user 100% (2026-10-26), 4 guns | UNIS's shunxiang guns (Unity 5.4, 64-bit, §6.3j): rebuilt dump; the payload (`xinput1_3.dll`) emulates the COM3 board, the `LC64.dll` camera tracker and the DllBindFunc / Sense4 dongles through Mono's `GetProcAddress`; the game scene's gun hardware reads the active board (`Mono::replace`); crosshair |

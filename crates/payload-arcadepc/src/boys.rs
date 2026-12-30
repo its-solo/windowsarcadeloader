@@ -18,8 +18,9 @@
 //!   (`Boys.CamGun3.GunLogic.ProcessRayTracking`) is replaced by the payload's, which puts each
 //!   gun's place on the picture (0..1 from the top left) where the tracking puts the spot found
 //!   (`RayPointTread`, seen 0.3 s: `IsGetRayPoint`); the board reports player 1's laser on all
-//!   the time. The dump's aim calibration (`TopData.db`, `UartMouse_5_<player>`: the service
-//!   menu's five targets at 25 % / 75 % of the screen, scale 0.5) maps it unchanged.
+//!   the time. The aim calibration (the service menu's five targets) is the payload's too, not
+//!   the dump's (`TopData.db`, `UartMouse_5_<player>`): one without it keeps every aim at the
+//!   screen's centre (issue #112).
 //! - **Dongle.** The developer's switch `C:\Boys` (the HASP checks and the licence time
 //!   skipped): the payload creates it.
 //!
@@ -227,6 +228,71 @@ fn replace_tracking() {
     log!("boys: the camera's tracking not found");
 }
 
+// The aim calibration
+
+/// `UartAD`'s fields: `MapPoint` (`Vector3[]`), `MapScale` (`float`).
+static MAP_POINT: AtomicUsize = AtomicUsize::new(0);
+static MAP_SCALE: AtomicUsize = AtomicUsize::new(0);
+
+/// Where a managed array's length is (after its object header and bounds).
+const ARRAY_LENGTH: usize = 3 * size_of::<usize>();
+
+/// The tracking's place (thousandths of the picture, y down) at each of the service menu's five
+/// targets, bottom left first: the aim unchanged.
+const TARGETS: [(f32, f32); 5] = [(250.0, 750.0), (750.0, 750.0), (500.0, 500.0), (250.0, 250.0), (750.0, 250.0)];
+
+/// The targets' distance from the centre (1: the screen's edge).
+const TARGETS_SCALE: f32 = 0.5;
+
+/// `UartAD.AdjustPoint(index, point, scale)`: a target read from `TopData.db`, or set by the
+/// service menu: always the payload's.
+extern "C" fn adjust_point(this: *mut u8, index: i32, _point: *const c_void, _scale: *const c_void) {
+    let points = unsafe { *(this.add(MAP_POINT.load(Ordering::Relaxed)) as *const *mut u8) };
+    if points.is_null() {
+        return;
+    }
+    let length = unsafe { *(points.add(ARRAY_LENGTH) as *const usize) };
+    // the guns' five targets (the other cabinets' lasers and water guns have 2 and 13)
+    if length != TARGETS.len() {
+        return;
+    }
+    let Some(&(x, y)) = usize::try_from(index).ok().and_then(|i| TARGETS.get(i)) else { return };
+    unsafe {
+        let p = points.add(ARRAY_DATA + index as usize * 12) as *mut f32;
+        *p = x;
+        *p.add(1) = y;
+        *p.add(2) = 0.0;
+        *(this.add(MAP_SCALE.load(Ordering::Relaxed)) as *mut f32) = TARGETS_SCALE;
+    }
+}
+
+/// Replaces the calibration as soon as the game's assembly is loaded, before its first use.
+fn replace_calibration() {
+    use wal_payload_common::mono::mono;
+    for _ in 0..60_000 {
+        std::thread::sleep(Duration::from_millis(2));
+        let Some(m) = mono() else { continue };
+        if !m.attach() {
+            continue;
+        }
+        let uart = m.class(m.image("Assembly-CSharp"), "", "UartAD");
+        if uart.is_null() {
+            continue;
+        }
+        let (point, scale) = (m.field(uart, "MapPoint"), m.field(uart, "MapScale"));
+        if point.is_null() || scale.is_null() {
+            log!("boys: the aim calibration's fields not found");
+            return;
+        }
+        MAP_POINT.store(m.offset(point), Ordering::Relaxed);
+        MAP_SCALE.store(m.offset(scale), Ordering::Relaxed);
+        let ok = m.replace(m.method(uart, "AdjustPoint", 3), adjust_point as *const () as usize);
+        log!("boys: the aim calibration is the payload's ({ok})");
+        return;
+    }
+    log!("boys: the aim calibration not found");
+}
+
 /// `HASP.EnvConfig.IsBoys()` (static, no argument): the developer's switch present.
 extern "C" fn is_boys() -> i32 {
     1
@@ -337,6 +403,7 @@ pub fn init() {
     }
     mono_imports::hook(resolve);
     std::thread::spawn(replace_tracking);
+    std::thread::spawn(replace_calibration);
     std::thread::spawn(stop_nans);
     log!("boys: board (BoysUSB), gun camera (JHCap2)");
 }
