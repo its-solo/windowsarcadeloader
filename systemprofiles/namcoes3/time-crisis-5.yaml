@@ -8,12 +8,8 @@ name: Time Crisis 5
 # (a cabinet side).
 payload_install: [hasp_windows_x64_105293.dll, TC5/Binaries/Win64/hasp_windows_x64_105293.dll]
 
-# The launcher keeps its ranking at C:\TCSaveData\RankingData.bin (a hard-coded path): in the
-# dump, with the save drives (an image: its save folder).
-c_folders:
-  TCSaveData: TCSaveData
-
-# The cabinet's save drives: test menu settings, bookkeeping, credits, rankings.
+# The cabinet's save drives: test menu settings, bookkeeping, credits. The Banapass card, its
+# players and the launcher's ranking are in the loader's saves folder (WAL_SAVES_DIR).
 drives:
   f: F
   g: G
@@ -24,7 +20,7 @@ env:
   # Banapass cards (the launcher's network and a built-in game server): off, work in progress
   WAL_NAMCOES3_BANAPASS: "0"
   # the card's 20-digit access code, the same in both Time Crisis 5 profiles to share one card
-  # (empty: a card made once, kept in the dump's F\banapass.txt)
+  # (empty: a card made once, kept in the saves folder)
   WAL_NAMCOES3_ACCESS_CODE: ""
   # the cabinet has no crosshair: the common option, off by default
   WAL_CROSSHAIR: "0"
@@ -81,7 +77,7 @@ options:
         kind: text
         description: >-
           The card's 20-digit access code. Enter the same code in both Time Crisis 5 games to
-          share one card. Empty: a card made once for this dump (F\banapass.txt).
+          share one card. Empty: a card made once, kept in the saves folder.
 
 input:
   # the gun (or mouse) aims, its trigger shoots

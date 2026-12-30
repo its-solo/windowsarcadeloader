@@ -724,14 +724,64 @@ unsafe extern "C" fn fopen_s(file: *mut *mut c_void, name: *const u8, mode: *con
     unsafe { real(file, name, mode) }
 }
 
+/// Where the card and the server's players are kept: the game's folder in the saves folder
+/// (`WAL_SAVES_DIR`, made by the launcher), not the dump. `WAL_NAMCOES3_CARD_SLOT` (letters, digits,
+/// `-`, `_`; default `default`) names a card and its players: another name is a new card and
+/// account, the earlier ones stay. Without the saves folder, the cabinet's drive F:. The
+/// `default` slot first takes over what the dump's drive F: held (`F:\banapass.txt`,
+/// `F:\tc5srv`). Returns the server's data folder and the card file.
+fn card_place() -> (String, String) {
+    let slot: String = std::env::var("WAL_NAMCOES3_CARD_SLOT")
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        .collect();
+    let slot = if slot.is_empty() { "default".to_string() } else { slot };
+    let Some(saves) = std::env::var("WAL_SAVES_DIR").ok().filter(|d| !d.trim().is_empty()) else {
+        return ("F:\\tc5srv".into(), "F:\\banapass.txt".into());
+    };
+    let saves = std::path::PathBuf::from(saves);
+    let data = saves.join("tc5srv").join(&slot);
+    let card = saves.join(format!("banapass-{slot}.txt"));
+    if slot == "default" {
+        // the dump's drive F: by its real path (the game's file functions are redirected, a
+        // folder listing or a copy is not)
+        let dump_f = std::env::var("WAL_DRIVES").ok().and_then(|d| {
+            d.split('|').find_map(|e| e.strip_prefix("F=").or_else(|| e.strip_prefix("f=")).map(std::path::PathBuf::from))
+        });
+        if let Some(dump_f) = dump_f {
+            let (old_users, old_card) = (dump_f.join("tc5srv").join("users"), dump_f.join("banapass.txt"));
+            let users = data.join("users");
+            let empty = std::fs::read_dir(&users).map_or(true, |mut d| d.next().is_none());
+            if empty && old_users.is_dir() {
+                let _ = std::fs::create_dir_all(&users);
+                let mut n = 0;
+                for file in std::fs::read_dir(&old_users).into_iter().flatten().flatten() {
+                    n += std::fs::copy(file.path(), users.join(file.file_name())).is_ok() as u32;
+                }
+                log!("tc5: {n} player file(s) taken over from {} into {}", old_users.display(), users.display());
+            }
+            if !card.exists() && old_card.is_file() {
+                let _ = std::fs::create_dir_all(&saves);
+                match std::fs::copy(&old_card, &card) {
+                    Ok(_) => log!("tc5: card taken over from {} into {}", old_card.display(), card.display()),
+                    Err(e) => log!("tc5: card not taken over from {}: {e}", old_card.display()),
+                }
+            }
+        }
+    }
+    (data.display().to_string(), card.display().to_string())
+}
+
 /// `WAL_NAMCOES3_BANAPASS=1`: the network the Banapass cards need. The launcher's AMCUS auth
-/// daemon (`IAuth`) in-process, the game server (`spp.rs`, players in `F:\tc5srv`) at its
-/// ALL.Net uri, the player's card on the reader with the `card` button. The launcher's own
-/// maintenance window (01:30-07:00 Japan time) is switched off with it: else it reports the
-/// network under maintenance (05-52), the game's network icon offline and no card. Off:
-/// offline, network errors 05-20 / 05-34 on the test menu.
+/// daemon (`IAuth`) in-process, the game server (`spp.rs`, players in the saves folder,
+/// [`card_place`]) at its ALL.Net uri, the player's card on the reader with the `card` button.
+/// The launcher's own maintenance window (01:30-07:00 Japan time) is switched off with it: else
+/// it reports the network under maintenance (05-52), the game's network icon offline and no card.
+/// Off: offline, network errors 05-20 / 05-34 on the test menu.
 fn network(base: usize) {
-    let card = crate::bpreader::player_card();
+    let (data_dir, card_file) = card_place();
+    let card = crate::bpreader::player_card_in(&card_file);
     crate::bpreader::card_button(card);
     crate::amcus::set_identity(crate::amcus::Identity {
         game_id: "SBVE",
@@ -756,7 +806,7 @@ fn network(base: usize) {
     let verbose = std::env::var("WAL_NAMCOES3_SERVER_LOG").is_ok_and(|v| v == "1");
     wal_namcoes3srv::spp::start(
         &crate::amcus::game_server(),
-        "F:\\tc5srv",
+        &data_dir,
         &card.access_code,
         |line| log!("{line}"),
         verbose,
@@ -894,6 +944,7 @@ pub(crate) fn attach(exe: &str, base: usize) {
         wal_payload_common::input_filter::init(module("mfc100u.dll"), |_| false);
         wal_payload_common::input_filter::messages(base);
         free_play();
+        rankings_to_saves();
         crate::bpreader::init("COM4", &[base]);
         crate::projector::init("COM1", &[base]);
         if std::env::var("WAL_NAMCOES3_BANAPASS").is_ok_and(|v| v == "1") {
@@ -929,6 +980,7 @@ pub(crate) fn attach(exe: &str, base: usize) {
     } else if exe.eq_ignore_ascii_case(GAME) {
         GAME_BASE.store(base, Ordering::Relaxed);
         reset_saved_resolution();
+        rankings_to_saves();
         frameless(base);
         whole_work_area(base);
         if side() == 2 {
@@ -1106,4 +1158,27 @@ mod tests {
     fn no_room() {
         assert_eq!(set_free_play(&mut [0; 40], true), None);
     }
+}
+
+/// The launcher's ranking is at a hard-coded `C:\TCSaveData\RankingData.bin`: in the game's folder
+/// of the saves folder (`WAL_SAVES_DIR`) instead, the game's and the launcher's file functions
+/// redirected. The dump's own `TCSaveData\RankingData.bin` (made by the earlier `c_folders`
+/// profile entry) is taken over once.
+fn rankings_to_saves() {
+    let Some(saves) = std::env::var("WAL_SAVES_DIR").ok().filter(|d| !d.trim().is_empty()) else { return };
+    let dir = std::path::Path::new(&saves).join("TCSaveData");
+    let dest = dir.join("RankingData.bin");
+    let _ = std::fs::create_dir_all(&dir);
+    if !dest.exists() {
+        let dump = std::env::var("WAL_DRIVES").ok().and_then(|d| {
+            d.split('|').find_map(|e| e.strip_prefix("F=").or_else(|| e.strip_prefix("f=")).map(std::path::PathBuf::from))
+        });
+        if let Some(old) = dump.and_then(|f| Some(f.parent()?.join("TCSaveData").join("RankingData.bin"))).filter(|p| p.is_file()) {
+            match std::fs::copy(&old, &dest) {
+                Ok(_) => log!("tc5: ranking taken over from {}", old.display()),
+                Err(e) => log!("tc5: ranking not taken over from {}: {e}", old.display()),
+            }
+        }
+    }
+    wal_payload_common::drive::redirect_file("C:\\TCSaveData\\RankingData.bin", &dest.display().to_string());
 }

@@ -3173,13 +3173,13 @@ Time Crisis 5 code. Unlike Lost Land Adventure the game, not the launcher, owns 
   polls the reader (game card mode `+0x4f0` 1, the touch sets 2) and reads the card (access
   code, type 0x101). Off: offline, 05-20 / 05-34 on the test menu.
   **The maintenance window.** The launcher has its own one, 01:30-07:00 Japan time
-  (`RSLauncher.exe` 0x140016ef0, the PC's clock + 9 h against 5400..25200 s; the same address in
+  (`RSLauncher.exe` 0x140016ef0, the clock + 9 h against 5400..25200 s; the same address in
   both builds). Inside it, the network check (0x14003a040) gives 05-52 SERVER UNDER
   MAINTENANCE instead of online: the game's network icon crossed out ("the Banapassport card
-  cannot be used right now" on touching it), no card poll, the card manager stuck in its state 2,
-  no LOAD_USER. It is not the server (REGISTER_PCB answers, the launcher's state 2 with HTTP
-  200) but the PC's clock. The payload makes that function answer 0 (`xor eax, eax; ret`) with
-  the network on. With it: online, the card read, LOAD_USER, the player made or loaded.
+  cannot be used right now" on touching it), no card poll, the card manager never past its
+  state 2, no LOAD_USER. Not the server (REGISTER_PCB answers fine, state 2 with HTTP 200): the
+  PC's clock. The payload makes that function answer 0 (`xor eax, eax; ret`) with the network
+  on. With it: online, the card read, LOAD_USER, the player made or loaded.
 - **Builds.** The game executable exists in two builds, two game ids: `time-crisis-5` (the addresses above)
   and `time-crisis-5-na` = TC5200-1-NA (own profile and saves; PE time stamp 0x55bb6093, `TimeCrisisGame-Win64-Shipping.exe` 25767424
   bytes, `RSLauncher.exe` 3789312 bytes). The USB key enumeration is still at 0x20b0 and
@@ -3236,9 +3236,14 @@ Time Crisis 5 code. Unlike Lost Land Adventure the game, not the launcher, owns 
   the file blank and fills it when the operator menu saves: a missing setting has its default
   (off), so the two records are added. The launcher follows it in its offline build only
   (0x140065d10: `[0x14045dd74]` >= 3), not with Banapass cards on.
-- **Saves.** All with the dump's drives F: and G: (an image: its save folder), the Banapass card
-  (`F:\banapass.txt`) and the server's players (`F:\tc5srv`) included. The launcher's ranking, at
-  a hard-coded `C:\TCSaveData`, goes there too (`c_folders`).
+- **Saves.** The operator data (test menu settings, bookkeeping, credits) is with the dump's
+  drives F: and G: (an image: its save folder). The Banapass card, the server's players and the
+  launcher's ranking (a hard-coded `C:\TCSaveData\RankingData.bin`, its file functions
+  redirected) are in the game's folder of the saves folder (`WAL_SAVES_DIR`: `squashfs_saves`/
+  `<system>`/`<game id>`, made by the launcher), so they stay apart from the dump, the prefix
+  and an image's overlay. `WAL_NAMCOES3_CARD_SLOT` names another card and account. What the
+  dump's F: held (`banapass.txt`, `tc5srv\users`, the ranking) is taken over once.
+  `WAL_NAMCOES3_ACCESS_CODE` (the Access code option, the same in both builds) shares one card.
 - **Crosshair.** The common one (`WAL_CROSSHAIR`, off by default: the cabinet has none).
   `WAL_NAMCOES3_DEBUG_KEYS=1` (no option) passes the keyboard and mouse to the game (its
   debug keys) instead of hiding them.
