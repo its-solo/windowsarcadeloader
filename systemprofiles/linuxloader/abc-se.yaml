@@ -5,11 +5,25 @@
 system: linuxloader
 name: After Burner Climax SE
 
+env:
+  # the 4:3 picture kept, black bars on a wide screen (0: fills it; Batocera's KEEP ASPECT RATIO)
+  WAL_KEEP_ASPECT_RATIO: "1"
+
 linuxloader:
   ini:
     Display:
-      # its own shape kept (black bars on a wide screen)
-      KEEP_ASPECT_RATIO: 1
+      # its own shape kept unless KEEP ASPECT RATIO is off
+      KEEP_ASPECT_RATIO: "{WAL_KEEP_ASPECT_RATIO}"
+
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's 4:3 picture with its aspect kept, black bars on a wide screen.
+          Off: the game fills the whole screen.
 
 input:
   # the flight stick is analog: no d-pad from the stick
