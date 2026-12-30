@@ -6,6 +6,12 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
+
+/// Told when the log's thread has copied everything (its end dropped).
+static COPIED: Mutex<Option<Receiver<()>>> = Mutex::new(None);
 
 /// The logs folder, created; `None` if it can't be.
 pub fn dir() -> Option<PathBuf> {
@@ -26,10 +32,44 @@ pub fn start(game: &str) -> Option<PathBuf> {
     // appended to: the payload appends its lines too
     let file = std::fs::OpenOptions::new().append(true).open(&path).ok()?;
     if let Some((pipe, out)) = redirect() {
-        std::thread::spawn(move || copy(pipe, out, file));
+        let (done, copied) = channel::<()>();
+        *COPIED.lock().expect("log") = Some(copied);
+        std::thread::spawn(move || {
+            copy(pipe, out, file);
+            drop(done);
+        });
     }
     eprintln!("launcher: log {}", path.display());
     Some(path)
+}
+
+/// Before the launcher exits: its last messages (why the game did not start) out of the pipe and
+/// written, which the process's end would cut. No wait past half a second: a program left by the
+/// game may hold the pipe. Nothing can be written to standard error after it.
+pub fn finish() {
+    let Some(copied) = COPIED.lock().expect("log").take() else { return };
+    close_stderr();
+    let _ = copied.recv_timeout(Duration::from_millis(500));
+}
+
+/// The launcher's end of the pipe closed.
+#[cfg(unix)]
+fn close_stderr() {
+    use std::os::fd::AsRawFd;
+    if let Ok(null) = std::fs::OpenOptions::new().write(true).open("/dev/null") {
+        unsafe { libc::dup2(null.as_raw_fd(), 2) };
+    }
+}
+
+#[cfg(windows)]
+fn close_stderr() {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, SetStdHandle};
+    unsafe {
+        let pipe = GetStdHandle(STD_ERROR_HANDLE);
+        SetStdHandle(STD_ERROR_HANDLE, std::ptr::null_mut());
+        CloseHandle(pipe);
+    }
 }
 
 /// Every byte read from `pipe` written to `file` and to `out` (where standard error went).

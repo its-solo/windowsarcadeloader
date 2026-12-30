@@ -227,6 +227,7 @@ fn main() {
     attach_parent_console();
     if let Err(e) = real_main() {
         eprintln!("error: {e:#}");
+        logs::finish();
         std::process::exit(1);
     }
 }
