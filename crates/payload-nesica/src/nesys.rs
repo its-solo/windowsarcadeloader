@@ -479,6 +479,20 @@ fn new_card(card_id: &[u8], data_type: u32) -> Option<Vec<u8>> {
     Some(lines.iter().map(|l| format!("{l}\n")).collect::<String>().into_bytes())
 }
 
+/// The data of a card read's answer, NUL ended: a binary card at most 16384 bytes (zeros without
+/// a save). A card server XML whole, whatever its size: Street Fighter V's detail records pass
+/// 16 KB after a long session and the game's client stops on a cut document (issue #138).
+fn card_answer(mut card: Vec<u8>) -> Vec<u8> {
+    if card.is_empty() {
+        return vec![0; 16384];
+    }
+    if !card.starts_with(b"<?xml") {
+        card.truncate(16383);
+    }
+    card.push(0);
+    card
+}
+
 /// Card statuses of the NESYS card server: an unregistered card, no reissue reserved.
 const CARD_UNREGISTERED: u32 = 23;
 const CARD_NO_REISSUE: u32 = 27;
@@ -631,11 +645,7 @@ fn handle(pipe: &Pipe, command: u32, data: &[u8]) {
             if u32_at(data, 16) == CARD_XML_READS[0].0 && !card.is_empty() {
                 card = with_player_name(card);
             }
-            card.truncate(16383);
-            card.push(0);
-            if card.len() == 1 {
-                card = vec![0; 16384];
-            }
+            let mut card = card_answer(card);
             // `WAL_NESYS_REGISTER=1`: a card the game has not registered (card insert) is
             // "unregistered" (status 23): the game offers a reissue, then a new registration; a
             // registered card without saved data answers no data
@@ -768,5 +778,31 @@ fn handle(pipe: &Pipe, command: u32, data: &[u8]) {
         HTTPACCESS_GET_REQUEST | HTTPACCESS_POST_REQUEST => http_access(pipe, data),
         HTTPSACCESS_GET_REQUEST | HTTPSACCESS_REQUEST => https_access(pipe, data),
         _ => log!("nesys: unhandled command {command:#x}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_detail_records_are_answered_whole() {
+        let datas: String = (0..200)
+            .map(|i| format!("<data><pcol1>{i}</pcol1><pcol2>0</pcol2><pcol3>0</pcol3><fcol1>{}</fcol1></data>", "7".repeat(100)))
+            .collect();
+        let write = format!("<root><info><card_id>7020392010281502</card_id></info><datas>{datas}</datas></root>");
+        let saved = xml_detail_write(write.as_bytes(), b"").unwrap();
+        assert!(saved.len() > 16384);
+        let answer = card_answer(saved.clone().into_bytes());
+        assert_eq!(answer.len(), saved.len() + 1);
+        assert!(answer.ends_with(b"</root>\r\n\0"));
+        assert_eq!(String::from_utf8_lossy(&answer).matches("<record>").count(), 200);
+    }
+
+    #[test]
+    fn binary_cards_keep_their_size() {
+        assert_eq!(card_answer(Vec::new()), vec![0; 16384]);
+        assert_eq!(card_answer(vec![1; 20000]).len(), 16384);
+        assert_eq!(card_answer(vec![1; 10]).len(), 11);
     }
 }
