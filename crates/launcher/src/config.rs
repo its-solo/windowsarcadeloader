@@ -163,6 +163,11 @@ pub struct Profile {
     /// Font files of the dump (relative to its root) installed in the prefix.
     pub fonts: Vec<PathBuf>,
     pub env: BTreeMap<String, String>,
+    /// Split screen drawn by the game itself, in one instance (Gundam: Spirits of Zeon's 2 player
+    /// mode): the settings merged over the game's profile (under the user's) when
+    /// `WAL_SPLITSCREEN` is on. No linked instances, 2 players.
+    #[serde(default)]
+    pub splitscreen_own: Mapping,
     /// Split screen (`WAL_SPLITSCREEN`): environment over `env`, by instance (`"2"`: the second's,
     /// a Banapass card of its own) or for each (`all`: no webcam).
     #[serde(default)]
@@ -473,6 +478,26 @@ pub(crate) fn merge(base: &mut Value, over: Value) {
     }
 }
 
+/// `base` (a game's profile over the defaults) with the user's layers over it, and between them
+/// the profile's `splitscreen_own` settings when these layers leave the split screen on.
+fn merge_layers(base: Value, over: Vec<Value>) -> Value {
+    let merged = |mut value: Value| {
+        over.iter().for_each(|o| merge(&mut value, o.clone()));
+        value
+    };
+    let value = merged(base.clone());
+    let own = value.get("splitscreen_own").filter(|o| o.as_mapping().is_some_and(|m| !m.is_empty())).cloned();
+    let mode = value.get("env").and_then(|e| e.get(crate::split::ENV)).and_then(Value::as_str);
+    match own {
+        Some(own) if crate::split::is_on(mode) => {
+            let mut base = base;
+            merge(&mut base, own);
+            merged(base)
+        }
+        _ => value,
+    }
+}
+
 fn read_yaml(path: &Path) -> Result<Value> {
     let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     let v: Value = serde_yaml_ng::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
@@ -612,19 +637,19 @@ impl Profile {
     /// The profile of game id `<id>` (searched in every system) or `<system>/<id>`.
     fn load_id(id: &str, root: &Path, extra: &[PathBuf]) -> Result<Profile> {
         let layers = Layers::load(id, root)?;
-        let mut value = layers.base;
+        let mut over = Vec::new();
         let mut sources = layers.sources;
         if layers.user_path.exists() {
-            merge(&mut value, layers.user);
+            over.push(layers.user);
             sources.push(layers.user_path);
         }
         for layer in extra {
             if layer.exists() {
-                merge(&mut value, read_yaml(layer)?);
+                over.push(read_yaml(layer)?);
                 sources.push(layer.clone());
             }
         }
-        Profile::from_value(value, root, &layers.id, sources)
+        Profile::from_value(merge_layers(layers.base, over), root, &layers.id, sources)
     }
 
     /// The profile of merged layers.
@@ -721,7 +746,18 @@ impl Profile {
                 )
             });
         }
-        if self.splitscreen && !declared(crate::split::ENV) {
+        if !self.splitscreen_own.is_empty() && !declared(crate::split::ENV) {
+            common.push(GameOption {
+                kind: OptionKind::Choice,
+                choices: crate::split::MODES[..2].iter().map(|m| m.to_string()).collect(),
+                ..option(
+                    crate::split::ENV,
+                    "Split screen",
+                    "The game's own 2 player mode: the two players' screens side by side (vertical), a gun \
+                     each. Off: one screen. Batocera: SPLITSCREEN in the game's advanced settings.",
+                )
+            });
+        } else if self.splitscreen && !declared(crate::split::ENV) {
             common.push(GameOption {
                 kind: OptionKind::Choice,
                 choices: crate::split::MODES.iter().map(|m| m.to_string()).collect(),
@@ -994,9 +1030,8 @@ impl Layers {
 
     /// The merged profile.
     pub fn profile(&self, root: &Path) -> Result<Profile> {
-        let mut value = self.base.clone();
+        let value = merge_layers(self.base.clone(), vec![self.user.clone()]);
         let mut sources = self.sources.clone();
-        merge(&mut value, self.user.clone());
         if self.user_path.exists() {
             sources.push(self.user_path.clone());
         }
@@ -1524,6 +1559,24 @@ options:
         f.players[0].buttons = 7;
         assert_eq!(crate::split::player_frame(&c, f, Some(1)).players[0].buttons, 0);
         assert_eq!(crate::split::player_frame(&c, f, Some(2)).players[0].buttons, 7);
+        // the game's own 2 player mode: its settings under the user's, one instance
+        let yaml = "system: typex\nenv: {A: \"1\", B: \"1\"}\nsplitscreen_own: {env: {A: \"2\", B: \"2\"}, gamescope: {enabled: true}}\n";
+        let own = |user: &str| {
+            let mut base: Value = serde_yaml_ng::from_str(DEFAULTS).expect("valid defaults.yaml");
+            merge(&mut base, serde_yaml_ng::from_str(yaml).unwrap());
+            Profile::from_value(merge_layers(base, vec![serde_yaml_ng::from_str(user).unwrap()]), Path::new("/x"), "test/game", vec![]).unwrap()
+        };
+        for (user, a, b, on) in [
+            ("{}", "1", "1", false),
+            ("env: {WAL_SPLITSCREEN: \"off\"}", "1", "1", false),
+            ("env: {WAL_SPLITSCREEN: \"vertical\"}", "2", "2", true),
+            ("env: {WAL_SPLITSCREEN: \"horizontal\", B: \"3\"}", "2", "3", true),
+        ] {
+            let p = own(user);
+            assert_eq!((p.env["A"].as_str(), p.env["B"].as_str(), p.gamescope.enabled), (a, b, on), "{user}");
+            assert_eq!((crate::split::mode(&p), crate::split::own(&p)), (None, on));
+            assert!(common_keys(&p).contains(&crate::split::ENV) && !common_keys(&p).contains(&crate::split::PLAYERS_ENV));
+        }
         // another game: not shown
         assert!(!common_keys(&load("system: typex\n")).contains(&crate::split::ENV));
         // the option set for every game (Batocera): only a game able to run split runs split

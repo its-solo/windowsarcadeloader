@@ -630,6 +630,11 @@ fn debug_logs(wine: &mut wine::Wine) {
 /// The user's bezel for the game: `--bezel`'s image, else (without `--no-bezel`) the one of the
 /// bezel folder (`bezels_dir`).
 fn user_bezel(profile: &Profile, opts: &RunOptions) -> Result<Option<PathBuf>> {
+    // the game's own split screen fills the width: an opening for its one player picture would
+    // cover both players' screens
+    if split::own(profile) {
+        return Ok(None);
+    }
     if opts.bezel.is_some() || opts.no_bezel || profile.bezels_dir.as_os_str().is_empty() {
         return Ok(opts.bezel.clone());
     }

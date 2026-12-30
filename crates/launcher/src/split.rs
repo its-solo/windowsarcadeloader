@@ -73,7 +73,17 @@ pub fn seats_of(profile: &Profile, n: u8) -> Option<(usize, usize)> {
     Some((first, seats.min((seated(profile) as usize).saturating_sub(first)).max(1)))
 }
 
-/// The profile's split screen mode, `None` when off.
+/// A `WAL_SPLITSCREEN` value other than off.
+pub fn is_on(value: Option<&str>) -> bool {
+    value.is_some_and(|v| MODES[1..].iter().any(|m| m.eq_ignore_ascii_case(v.trim())))
+}
+
+/// The game draws the split screen itself (its profile's `splitscreen_own` settings), and it is on.
+pub fn own(profile: &Profile) -> bool {
+    !profile.splitscreen_own.is_empty() && is_on(profile.env.get(ENV).map(String::as_str))
+}
+
+/// The profile's split screen mode (linked instances), `None` when off.
 pub fn mode(profile: &Profile) -> Option<&str> {
     if !profile.splitscreen {
         return None;

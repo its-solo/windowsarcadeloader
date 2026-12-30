@@ -2227,7 +2227,10 @@ from the JVS data in memory: positions in 640x480 pixels, buttons as bits of its
 (`bits` per gun: trigger, action, start, service, test), coin counters incremented directly.
 Its 2 player mode (`gundam-spirits-of-zeon-2p`: second `.windowsloader` file in the same dump)
 patches its player count to 2 and draws both screens side by side on one 1280x480 picture
-(player 2's X offset 640); it needs a 1280x480 screen: run in gamescope.
+(player 2's X offset 640); it needs a 1280x480 screen: run in gamescope. The same mode from the
+one player dump file: the Split screen option (`WAL_SPLITSCREEN`, Batocera's SPLITSCREEN), whose
+settings are the profile's `splitscreen_own` (merged over the profile, under the user's, by
+`config.rs`; one instance, unlike the linked cabinets of `splitscreen: true`).
 
 Its intro video was cut on the right: the CRI movie texture is created at the video's size
 when the device allows non-power-of-two textures (DXVK, wined3d), but drawn as if rounded

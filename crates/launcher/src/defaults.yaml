@@ -97,6 +97,9 @@ reshade: true
 # The game can run split screen (two linked instances, one per player, on one PC: its payload
 # links cabinets): the common option WAL_SPLITSCREEN below applies to it.
 splitscreen: false
+# A game drawing the split screen itself, in one instance: the settings merged over its profile
+# when WAL_SPLITSCREEN is on (Gundam: Spirits of Zeon's 2 player mode).
+splitscreen_own: {}
 reshade_files: []
 # The executable loads at its preferred base (a copy without DYNAMIC_BASE in the run
 # directory, the dump untouched): for executables whose hex edits left absolute addresses the
