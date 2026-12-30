@@ -330,14 +330,16 @@ pub fn set_requested_units() {
 
 /// The game window's client size in the units the game takes: the fake desktop's (the window
 /// it made, `WAL_DESKTOP_SIZE`; its touches' client points, `ScreenToClient`, are taken in
-/// them), else the size the game asked for with [`set_requested_units`] (the size its first
-/// window asked for), else the window's.
+/// them), else the size the game asked for with [`set_requested_units`] (the client size its
+/// first window asked for; `requested` can be a window's size with its frame: Mario Party's
+/// 1302x776 on Windows for its 1280x720 picture, the touches up to 56 pixels too low), else the
+/// window's.
 fn client_size(hwnd: HWND) -> (i32, i32) {
     if let Some(size) = desktop::client_size().or_else(desktop::size) {
         return size;
     }
     if REQUESTED_UNITS.load(Ordering::Relaxed)
-        && let Some((w, h)) = crate::window::requested(hwnd).or_else(crate::window::asked_first)
+        && let Some((w, h)) = crate::window::asked_first().or_else(|| crate::window::requested(hwnd))
     {
         return (w as i32, h as i32);
     }
