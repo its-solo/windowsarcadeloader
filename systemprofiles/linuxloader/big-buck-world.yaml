@@ -9,6 +9,8 @@ name: Big Buck World
 env:
   # the Linux loader's crosshairs (the games that draw them)
   WAL_CROSSHAIR: "1"
+  # 1: no flashing "PRESS START TO CHALLENGE" in a single player's game
+  WAL_HIDE_CHALLENGE: "0"
 
 linuxloader:
   # no start without the recorded answers of its dongle
@@ -19,6 +21,18 @@ linuxloader:
       KEEP_ASPECT_RATIO: 1
     CrossHairs:
       ENABLE_CROSSHAIRS: "{WAL_CROSSHAIR}"
+    GameSpecific:
+      BBW_HIDE_CHALLENGE: "{WAL_HIDE_CHALLENGE}"
+
+options:
+  - title: Display
+    options:
+      - key: WAL_HIDE_CHALLENGE
+        label: Hide "PRESS START TO CHALLENGE"
+        kind: bool
+        description: >-
+          No flashing text in the corner of a single player's game. The second
+          player can still join with their start button.
 
 input:
   # each player's gun (or mouse) aims, its trigger shoots
