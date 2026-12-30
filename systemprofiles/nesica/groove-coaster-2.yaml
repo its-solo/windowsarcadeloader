@@ -12,7 +12,7 @@ name: "Groove Coaster 2: Heavenly Festival"
 hide: [dinput8.dll]
 
 env:
-  WAL_NESICA_GAME: groovecoaster
+  WAL_NESICA_GAME: groovecoaster2
   # the game's debug pad (DirectInput): no input there, the boosters are the FastIO board's
   WAL_DINPUT_DISABLE: "1"
   # Type X3 NESiCA reader (COM2): security challenges answered with the key the game reads from

@@ -1,5 +1,5 @@
 //! Groove Coaster (Taito, NESiCAxLive, 32-bit `game.exe`, Direct3D 9, portrait 720x1280).
-//! `WAL_NESICA_GAME=groovecoaster` is GC2; `groovecoasterex` is Groove Coaster EX;
+//! `WAL_NESICA_GAME=groovecoaster2` is GC2; `groovecoasterex` is Groove Coaster EX;
 //! `groovecoaster474` is Groove Coaster 4 MAX 4.74.
 //!
 //! * The cabinets' LAN link (UDP 60100) names each cabinet by the last two bytes of the first
@@ -49,7 +49,7 @@ enum GameVersion {
 fn game_version() -> Option<GameVersion> {
     let value = std::env::var("WAL_NESICA_GAME").ok()?;
     match value.trim().to_ascii_lowercase().as_str() {
-        "groovecoaster" => Some(GameVersion::Gc2),
+        "groovecoaster2" => Some(GameVersion::Gc2),
         "groovecoasterex" => Some(GameVersion::GcEx),
         "groovecoaster474" => Some(GameVersion::Gc4Max474),
         _ => None,
