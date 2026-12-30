@@ -100,6 +100,9 @@ splitscreen: false
 # A game drawing the split screen itself, in one instance: the settings merged over its profile
 # when WAL_SPLITSCREEN is on (Gundam: Spirits of Zeon's 2 player mode).
 splitscreen_own: {}
+# Settings merged over a game's profile when one of its options is "1", by the option's variable
+# (Battle Gear 4 Tuned's professional cabinet).
+option_settings: {}
 reshade_files: []
 # The executable loads at its preferred base (a copy without DYNAMIC_BASE in the run
 # directory, the dump untouched): for executables whose hex edits left absolute addresses the

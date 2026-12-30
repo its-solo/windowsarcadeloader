@@ -2236,6 +2236,11 @@ one player dump file: the Split screen option (`WAL_SPLITSCREEN`, Batocera's SPL
 settings are the profile's `splitscreen_own` (merged over the profile, under the user's, by
 `config.rs`; one instance, unlike the linked cabinets of `splitscreen: true`).
 
+`option_settings` (`config.rs`): the settings an option of the game brings, by the option's
+variable, merged the same way (over the profile, under the user's) when it is `"1"`: its variables,
+keys, files and control names. The GUI compares a user's mapping with the profile and the settings
+of the options in use (`base_in_use`), so an option's own keys are not saved as the user's.
+
 Its intro video was cut on the right: the CRI movie texture is created at the video's size
 when the device allows non-power-of-two textures (DXVK, wined3d), but drawn as if rounded
 up (640 -> 1024). `WAL_D3D9_POW2=1` (`screenshot.rs`) reports power-of-two textures only
@@ -2339,6 +2344,10 @@ Driving games (Valve Limit R, Chase H.Q. 2, Battle Gear 4 Tuned, Wacky Races, D1
   HAZARD; toggled on every packet it flipped 60 times a second). Node 2 also reports the coin
   counters (no credit otherwise) and answers `66` with a report. Gears 1-6 = player 2's virtual
   b1-b6 (one source maps to one target: a gear needs a lane and a row).
+  Either `battle-gear-4-tuned-pro` (its own dump) or, from the normal cabinet's dump, the
+  Professional cabinet option of the GUI (`WAL_TYPEX_BG4_PRO`: the
+  `option_settings` of `battle-gear-4-tuned`, to keep the same as the other profile). Its data is
+  in `WindowsLoader\pro`: the saved settings name the cabinet and hold the clutch calibration.
 * Force feedback from the game's memory (`ffb.rs`, `WAL_TYPEX_FFB=battle-gear-4`): every 16 ms
   the race flag (+0x4A9508), wall / car contact flags (+0x42EBB2 / +0x42EBB3) and speed (float
   +0x3F3000): in a race a centering spring (`WAL_TYPEX_FFB_SPRING` %), a left hit (wall 0x10,

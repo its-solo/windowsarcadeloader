@@ -168,6 +168,12 @@ pub struct Profile {
     /// `WAL_SPLITSCREEN` is on. No linked instances, 2 players.
     #[serde(default)]
     pub splitscreen_own: Mapping,
+    /// Settings an option of the game brings, by its variable: merged over the game's profile
+    /// (under the user's) when it is `"1"` (Battle Gear 4 Tuned's professional cabinet: its keys,
+    /// its I/O boards, its patches).
+    #[serde(default)]
+    #[allow(dead_code)] // read from the YAML layers, before the profile is made
+    pub option_settings: Mapping,
     /// Split screen (`WAL_SPLITSCREEN`): environment over `env`, by instance (`"2"`: the second's,
     /// a Banapass card of its own) or for each (`all`: no webcam).
     #[serde(default)]
@@ -478,24 +484,35 @@ pub(crate) fn merge(base: &mut Value, over: Value) {
     }
 }
 
-/// `base` (a game's profile over the defaults) with the user's layers over it, and between them
-/// the profile's `splitscreen_own` settings when these layers leave the split screen on.
+/// `base` (a game's profile over the defaults) with the user's layers (`over`) over it, and
+/// between them the settings of the profile's options these layers leave on ([`with_options`]).
 fn merge_layers(base: Value, over: Vec<Value>) -> Value {
-    let merged = |mut value: Value| {
-        over.iter().for_each(|o| merge(&mut value, o.clone()));
-        value
+    let mut value = with_options(base, &over);
+    over.into_iter().for_each(|o| merge(&mut value, o));
+    value
+}
+
+/// `base` with the settings its options bring over it, as the layers `over` leave these options:
+/// `splitscreen_own` (split screen on), `option_settings` (each option set to `"1"`).
+fn with_options(mut base: Value, over: &[Value]) -> Value {
+    let option = |key: &str| {
+        over.iter().rev().chain([&base]).find_map(|v| v.get("env")?.get(key)).and_then(Value::as_str).map(str::to_string)
     };
-    let value = merged(base.clone());
-    let own = value.get("splitscreen_own").filter(|o| o.as_mapping().is_some_and(|m| !m.is_empty())).cloned();
-    let mode = value.get("env").and_then(|e| e.get(crate::split::ENV)).and_then(Value::as_str);
-    match own {
-        Some(own) if crate::split::is_on(mode) => {
-            let mut base = base;
-            merge(&mut base, own);
-            merged(base)
-        }
-        _ => value,
+    let mut settings = Vec::new();
+    if crate::split::is_on(option(crate::split::ENV).as_deref()) {
+        settings.extend(base.get("splitscreen_own").cloned());
     }
+    if let Some(by_option) = base.get("option_settings").and_then(Value::as_mapping) {
+        for (key, layer) in by_option {
+            if key.as_str().and_then(option).is_some_and(|v| v.trim() == "1") {
+                settings.push(layer.clone());
+            }
+        }
+    }
+    for layer in settings.into_iter().filter(Value::is_mapping) {
+        merge(&mut base, layer);
+    }
+    base
 }
 
 fn read_yaml(path: &Path) -> Result<Value> {
@@ -1023,9 +1040,15 @@ impl Layers {
         Ok(Layers { id, base, sources, user, user_path })
     }
 
-    /// The profile without the user layer (the GUI's reference for a user's changes).
+    /// `base` with the settings of the options in use: the GUI's reference for a user's changes
+    /// (else an option's own keys would be taken for the user's).
+    pub fn base_in_use(&self) -> Value {
+        with_options(self.base.clone(), std::slice::from_ref(&self.user))
+    }
+
+    /// The profile without the user layer (its options in use kept).
     pub fn base_profile(&self, root: &Path) -> Result<Profile> {
-        Profile::from_value(self.base.clone(), root, &self.id, self.sources.clone())
+        Profile::from_value(self.base_in_use(), root, &self.id, self.sources.clone())
     }
 
     /// The merged profile.
@@ -1581,6 +1604,30 @@ options:
         assert!(!common_keys(&load("system: typex\n")).contains(&crate::split::ENV));
         // the option set for every game (Batocera): only a game able to run split runs split
         assert_eq!(crate::split::mode(&load("system: typex\nenv: {WAL_SPLITSCREEN: \"vertical\"}\n")), None);
+    }
+
+    /// An option's settings: between the game's profile and the user's, only when it is on; not
+    /// taken for the user's changes.
+    #[test]
+    fn option_settings_layer() {
+        let layers = |user: &str| {
+            let mut base: Value = serde_yaml_ng::from_str(DEFAULTS).expect("valid defaults.yaml");
+            merge(&mut base, serde_yaml_ng::from_str("{system: typex, env: {PRO: \"0\", A: \"1\", B: \"1\"}, option_settings: {PRO: {env: {A: \"2\", B: \"2\"}, input: {keyboard: {p1: {KEY_V: ry}}}}}}").unwrap());
+            Layers { id: "test/game".into(), base, sources: vec![], user: serde_yaml_ng::from_str(user).unwrap(), user_path: "/none".into() }
+        };
+        for (user, a, b, on) in [
+            ("{}", "1", "1", false),
+            ("env: {PRO: \"0\"}", "1", "1", false),
+            ("env: {PRO: \"1\"}", "2", "2", true),
+            ("env: {PRO: \"1\", B: \"3\"}", "2", "3", true),
+        ] {
+            let l = layers(user);
+            let (p, reference) = (l.profile(Path::new("/x")).unwrap(), l.base_profile(Path::new("/x")).unwrap());
+            assert_eq!((p.env["A"].as_str(), p.env["B"].as_str()), (a, b), "{user}");
+            for p in [&p, &reference] {
+                assert_eq!(p.input.keyboard["p1"].get("KEY_V").is_some_and(|v| v == "ry"), on, "{user}");
+            }
+        }
     }
 
     #[test]

@@ -503,7 +503,7 @@ impl App {
         f(&mut table);
         let Some(sel) = &mut self.game else { return };
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        let mut base = bindings::table_at(&sel.layers.base, &path);
+        let mut base = bindings::table_at(&sel.layers.base_in_use(), &path);
         if device == Device::Keyboard {
             // the system profile's keys as resolved (its panel keys following its gamepad table)
             base = sel
