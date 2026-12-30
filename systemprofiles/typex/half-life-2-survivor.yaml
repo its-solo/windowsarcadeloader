@@ -32,7 +32,7 @@ native_map:
 # arcade client reads the cabinet's sticks and switches in the engine's mouse input (no stick,
 # no fire with it); the payload keeps the real mouse away (WAL_TYPEX_HL2AC). +mlook: the mouse's
 # y looks up / down.
-args: [-window, -novid, -game, hl2mp, -ac, -width, "1360", -height, "768", +mlook]
+args: [-window, -novid, -game, hl2mp, -ac, -width, "1360", -height, "768", +mlook, +r_waterforceexpensive, "0", +r_waterforcereflectentities, "0", +snd_mixahead, "0.25"]
 
 # The engine lays its 2D screens out for its window's client size: at the screen's size (the
 # device's own or a screen-sized popup with WAL_D3D9_WINDOWED_SIZE) they sat in the top left
@@ -71,6 +71,14 @@ env:
   # numbers: "Available memory less than 128MB!!! -1" and a crash (an unpatched engine.dll). 1 GB
   # reported at most.
   WAL_MEMORY_LIMIT_MB: "1024"
+  # the attract movies (1280x640 letterboxed in the 1360x768 picture) fill the window
+  WAL_VMR_FILL: "1"
+  # the engine and the arcade layer lay their 2D screens out for the desktop: a 1360x768 one, fitted
+  # on the real screen, fills it (the logos, movies and menus sat in the top left corner at 1:1)
+  WAL_DESKTOP_SIZE: "1360x768"
+  WAL_DESKTOP_CLIENT: "1"
+  # coin play (2 coins a credit, the coin key is 5): the game as in the arcade
+  WAL_FREEPLAY: "0"
   # NESYS card play with the GUI's NESiCA card when it has one (players saved in
   # WindowsLoader\nesys), else guest play
   WAL_NESICA_CARD: "1"
@@ -89,6 +97,8 @@ env:
   WAL_TYPEX_JVS_ANALOG_INPUTS: ",,,-lx,-ly"
 
 input:
+  # Esc is a game key here (the menus): the game ends with F12, or the pad's back + start
+  exit_keys: [KEY_F12]
   # its gamepad buttons are physical choices, not panel positions: no button layout
   pad_layout: false
   stick_as_dpad: false
@@ -124,6 +134,32 @@ input:
       KEY_L: rx
       KEY_I: -ry
       KEY_K: ry
+      KEY_SPACE: b4
+      KEY_C: b3
+      KEY_R: b5
+    # single player: the default keys of players 2 / 3 (A S D W R F G Q, I J K L...) would press
+    # their buttons along with the movement and aim keys above
+    p2:
+      KEY_R: none
+      KEY_F: none
+      KEY_D: none
+      KEY_G: none
+      KEY_A: none
+      KEY_S: none
+      KEY_Q: none
+      KEY_W: none
+      KEY_2: none
+      KEY_6: none
+    p3:
+      KEY_I: none
+      KEY_K: none
+      KEY_J: none
+      KEY_L: none
+      KEY_RIGHTCTRL: none
+      KEY_RIGHTSHIFT: none
+      KEY_ENTER: none
+      KEY_3: none
+      KEY_7: none
 
 options:
   - title: Controls

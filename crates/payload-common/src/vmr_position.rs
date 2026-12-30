@@ -227,7 +227,12 @@ unsafe fn real_rect(hwnd: P, rect: RECT) -> Option<RECT> {
         return None;
     }
     let game = crate::screenshot::covered_client(hwnd)?;
-    let real = scaled(rect, game, (client.right, client.bottom));
+    let mut real = scaled(rect, game, (client.right, client.bottom));
+    // `WAL_VMR_FILL=1`: a movie the game letterboxes inside its picture (Half-Life 2 Survivor's
+    // 1280x640 in 1360x768) fills the whole window
+    if std::env::var("WAL_VMR_FILL").is_ok_and(|v| v == "1") {
+        real = RECT { left: 0, top: 0, right: client.right, bottom: client.bottom };
+    }
     static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !LOGGED.swap(true, Ordering::Relaxed) {
         log!(
