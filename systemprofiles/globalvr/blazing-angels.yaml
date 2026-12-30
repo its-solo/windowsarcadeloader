@@ -15,6 +15,9 @@ payload_install: [Bin/GvrIO.dll]
 env:
   WAL_DINPUT_WHEEL: "GVRIO"
   WAL_DINPUT_WHEEL_VIDPID: "1ab7:0001"
+  # The game sets the stick's calibration saved in the dump (Data/operatorpreferences.xml): a real
+  # cabinet's values held the plane to one side. The virtual board is exact, none applied.
+  WAL_DINPUT_WHEEL_CALIBRATION: "0"
   # flight stick X / Y, the throttle lever (Rx, forward: faster) on the right stick
   WAL_DINPUT_WHEEL_AXIS: lx
   WAL_DINPUT_WHEEL_Y_AXIS: ly

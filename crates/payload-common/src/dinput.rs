@@ -40,6 +40,8 @@
 //! calibration a game sets (`DIPROP_CALIBRATION`, in the registry, for the other programs) and
 //! applies it, raw values in `DIPROP_CALIBRATIONMODE` raw; its names (`DIPROP_PRODUCTNAME` /
 //! `DIPROP_INSTANCENAME`) are its product name.
+//! `WAL_DINPUT_WHEEL_CALIBRATION=0`: that calibration ignored (Blazing Angels sets the one of the
+//! dump's cabinet, its pots' few thousand steps: a centered stick read as held to the end).
 //! `WAL_DINPUT_WHEEL_VIDPID=<vid>:<pid>` (hex): the USB ids in its product GUID (Blazing Angels
 //! picks its controls layout by the vendor id: the cabinet board's, 1ab7).
 //! `WAL_DINPUT_WHEEL_BUTTON_BASE=0`: its buttons named from `Button 0` (Windows' names), else
@@ -957,6 +959,10 @@ mod wheel {
                 REST[i].store((rest.clamp(0.0, 1.0) * 65535.0) as i32, Ordering::Relaxed);
             }
         }
+        if !calibrated() {
+            log!("dinput: the game's wheel calibration ignored");
+            return;
+        }
         let mut calibration = CALIBRATION.lock().unwrap_or_else(|e| e.into_inner());
         for (i, slot) in calibration.iter_mut().enumerate() {
             *slot = calibration_key::load(i);
@@ -975,6 +981,12 @@ mod wheel {
     fn button_base() -> usize {
         static BASE: OnceLock<usize> = OnceLock::new();
         *BASE.get_or_init(|| std::env::var("WAL_DINPUT_WHEEL_BUTTON_BASE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1))
+    }
+
+    /// `WAL_DINPUT_WHEEL_CALIBRATION=0`: the calibration the game sets is not applied.
+    fn calibrated() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| !std::env::var("WAL_DINPUT_WHEEL_CALIBRATION").is_ok_and(|v| v.trim() == "0"))
     }
 
     /// `WAL_DINPUT_WHEEL_SYSTEM=1`: the system keyboard and mouse of [`super::set_keyboard`]
@@ -1244,7 +1256,9 @@ mod wheel {
             let values = unsafe { [*header.add(4) as i32, *header.add(5) as i32, *header.add(6) as i32] };
             log!("dinput: wheel axis {axis} calibration {values:?}");
             CALIBRATION.lock().unwrap_or_else(|e| e.into_inner())[axis] = Some(values);
-            calibration_key::save(axis, values);
+            if calibrated() {
+                calibration_key::save(axis, values);
+            }
             return DI_OK;
         }
         if prop != DIPROP_RANGE || header.is_null() {
@@ -1298,7 +1312,7 @@ mod wheel {
             return v as i32;
         }
         let (min, max) = (RANGES[axis].0.load(Ordering::Relaxed) as i64, RANGES[axis].1.load(Ordering::Relaxed) as i64);
-        let calibration = CALIBRATION.lock().unwrap_or_else(|e| e.into_inner())[axis];
+        let calibration = if calibrated() { CALIBRATION.lock().unwrap_or_else(|e| e.into_inner())[axis] } else { None };
         if let Some([lo, center, hi]) = calibration.map(|c| c.map(i64::from)).filter(|[lo, c, hi]| lo < c && c < hi) {
             let (v, mid) = (v as i64, (min + max) / 2);
             let cooked = if v <= center {
