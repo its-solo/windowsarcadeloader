@@ -159,6 +159,7 @@
 - {game: fast-and-furious-super-bikes-2, exe: sdaemon.exe, size: 142532608, md5: e937aa1bdbf60ef5162c4e36662a2d15}
 - {game: fast-and-furious-supercars, exe: sdaemon.exe, size: 5635584, md5: 9d33f270f2d4adfeb4e8d34edb7d353d}
 - {game: fighting-ex-layer, exe: EXF/Binaries/Win64/EXF-Win64-Shipping.exe, size: 49094144, md5: 3785f4d87601a716d67a755e6bbc770b}
+- {game: figure-heads-ace, exe: Binaries/Win64/FusionGameArcade-TypeX.exe, size: 55435264, md5: 89c8320130029b7025959c0978f43a65}
 - {game: fire-hero, exe: FireHero.exe, size: 650752, md5: 4b5d2f68c789f0e69fd594f93de01125}
 - {game: fish-hunter-skl-2, exe: game/FHSKLv2-8p, size: 3403008, md5: 76e8343b23c4a6809a350bcb08e61c10}
 - {game: fix-it-felix-jr, exe: FixitFelixJr.exe, size: 102912, md5: 2bfc8fac7af8ddac15159f9a82b0f1e1}

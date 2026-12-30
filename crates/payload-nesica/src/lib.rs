@@ -21,6 +21,9 @@
 //!
 //! Groove Coaster (`WAL_NESICA_GAME=groovecoaster` / `groovecoasterex` / `groovecoaster474`): `groovecoaster.rs`.
 //!
+//! Figureheads Ace (`WAL_NESICA_GAME=figureheads`, 64-bit, Unreal Engine 3): `figureheads.rs`, its
+//! servers `figureheads_server.rs`.
+//!
 //! Gunslinger Stratos 2 / 3 (`WAL_NESICA_GAME=gunslinger`, 64-bit, `iDmacDrv64.dll`): `gunslinger.rs`.
 //!
 //! Love Live! School Idol Festival ~after school ACTIVITY~ Next Stage (`WAL_NESICA_GAME=lovelive`,
@@ -46,6 +49,15 @@ mod crypttrace;
 mod densha;
 mod drive;
 mod fastio;
+// 64-bit only (Figureheads Ace)
+#[cfg(target_pointer_width = "64")]
+mod figureheads;
+#[cfg(target_pointer_width = "64")]
+mod figureheads_player;
+#[cfg(target_pointer_width = "64")]
+mod figureheads_server;
+#[cfg(target_pointer_width = "64")]
+mod figureheads_tables;
 // 64-bit only (Hoshi to Tsubasa no Paradox)
 #[cfg(target_pointer_width = "64")]
 mod galaxy;
@@ -166,6 +178,10 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if groovecoaster::detected() {
             groovecoaster::init();
+        }
+        #[cfg(target_pointer_width = "64")]
+        if figureheads::detected() {
+            figureheads::init();
         }
         if gunslinger::detected() {
             gunslinger::init();

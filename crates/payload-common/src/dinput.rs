@@ -295,6 +295,50 @@ pub fn set_mouse_buttons(buttons: fn() -> u8) {
     let _ = MOUSE_BUTTONS.set(buttons);
 }
 
+/// The payload's source of the system mouse's motion ([`set_mouse_motion`]).
+static MOUSE_MOTION: std::sync::OnceLock<fn() -> [i32; 3]> = std::sync::OnceLock::new();
+/// The motion taken from it and not reported yet.
+static MOUSE_PENDING: std::sync::Mutex<[i32; 3]> = std::sync::Mutex::new([0; 3]);
+
+/// The fake DirectInput's system mouse moves: `motion` gives its X, Y and wheel counts since its
+/// previous call, reported as buffered data (`GetDeviceData`), for a game reading its mouse there
+/// (Unreal Engine 3). With [`set_keyboard`], before the game creates the device.
+pub fn set_mouse_motion(motion: fn() -> [i32; 3]) {
+    let _ = MOUSE_MOTION.set(motion);
+}
+
+/// The mouse's motion events (DIDEVICEOBJECTDATA: `DIMOFS_X`, `_Y`, `_Z`), at most `capacity`.
+unsafe fn motion_events(source: &fn() -> [i32; 3], obj_size: u32, data: *mut u8, capacity: usize, peek: bool) -> usize {
+    use std::sync::atomic::Ordering;
+    let mut pending = MOUSE_PENDING.lock().unwrap();
+    if *pending == [0; 3] {
+        *pending = source();
+    }
+    let now = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount() };
+    let size = (obj_size as usize).max(16);
+    let mut n = 0;
+    for axis in 0..3 {
+        if pending[axis] == 0 || n == capacity {
+            continue;
+        }
+        if !data.is_null() {
+            let sequence = if peek { MOUSE_SEQUENCE.load(Ordering::Relaxed) } else { MOUSE_SEQUENCE.fetch_add(1, Ordering::Relaxed) };
+            unsafe {
+                let e = data.add(n * size);
+                std::ptr::write_bytes(e, 0, size);
+                for (i, v) in [4 * axis as u32, pending[axis] as u32, now, sequence].into_iter().enumerate() {
+                    (e.add(4 * i) as *mut u32).write_unaligned(v);
+                }
+            }
+        }
+        if !peek {
+            pending[axis] = 0;
+        }
+        n += 1;
+    }
+    n
+}
+
 /// The keyboard's `GetDeviceState(cbData, lpvData)`: the payload's key states; the mouse's
 /// (DIMOUSESTATE / DIMOUSESTATE2: lX, lY, lZ, then its buttons): no motion, the payload's
 /// buttons (the other devices': nothing pressed).
@@ -328,7 +372,8 @@ static MOUSE_SEQUENCE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU
 
 /// The system keyboard's or mouse's `GetDeviceData(cbObjectData, rgdod, pdwInOut, dwFlags)`:
 /// the mouse's button changes since the previous call (DIDEVICEOBJECTDATA: `DIMOFS_BUTTONn`,
-/// 0x80 pressed, time stamp, sequence; DIGDD_PEEK: kept), never any motion; the keyboard's
+/// 0x80 pressed, time stamp, sequence; DIGDD_PEEK: kept), its motion only with
+/// [`set_mouse_motion`]; the keyboard's
 /// nothing, or its key changes after [`buffered_keyboard`] ([`key_changes`]). Omatsuri Yasan reads its touch screen's touches only as buffered mouse events.
 unsafe extern "system" fn keyboard_data(this: P, obj_size: u32, data: *mut u8, count: *mut u32, flags: u32) -> i32 {
     use std::sync::atomic::Ordering;
@@ -345,6 +390,15 @@ unsafe extern "system" fn keyboard_data(this: P, obj_size: u32, data: *mut u8, c
         let n = unsafe { key_changes(fill, obj_size, data, capacity, flags & DIGDD_PEEK != 0) };
         unsafe { *count = n as u32 };
         return DI_OK;
+    }
+    if std::ptr::eq(this.cast_const().cast(), &MOUSE_DEVICE)
+        && let Some(motion) = MOUSE_MOTION.get()
+    {
+        let n = unsafe { motion_events(motion, obj_size, data, capacity, flags & DIGDD_PEEK != 0) };
+        if n > 0 {
+            unsafe { *count = n as u32 };
+            return DI_OK;
+        }
     }
     let Some(buttons) = MOUSE_BUTTONS.get().filter(|_| std::ptr::eq(this.cast_const().cast(), &MOUSE_DEVICE)) else {
         return DI_OK;

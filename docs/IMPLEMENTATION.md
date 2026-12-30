@@ -1276,6 +1276,63 @@ story battle (orbs dragged, attacks, enemy turns); online: a new card's registra
 entry), a credit with the card (customize, story battles, the gacha egg), its saves, the
 returning card read back with its progress.
 
+#### Figureheads Ace (Type X3, 64-bit)
+
+Square Enix / Taito, 2017, `Binaries\Win64\FusionGameArcade-TypeX.exe` 1.09.00.0 JPN (Unreal
+Engine 3, Direct3D 9, image base 0x140000000). Profile `nesica/figure-heads-ace`,
+`WAL_NESICA_GAME=figureheads` (`figureheads.rs`, `figureheads_server.rs`, `figureheads_player.rs`,
+`figureheads_tables.rs`). `fh.exe` beside it is its web page helper: it loads the same
+`iDmacDrv64.dll`, the game's part is skipped there. The packages are not cooked:
+`-NOSEEKFREELOADING`.
+
+* **Controls**: the cabinet has a left hand controller (stick, buttons) and a USB mouse.
+  FastIO 0x4120: 0x40 test, 0x04 service, 0x08 SELECT, 0x10 ENTER, bit 22 F1 (action), 20 F2
+  (order 2), 18 F3 (order 1), 16 F4 (radio chat), 11 F5 (map), 5 F6, 13 the stick pushed
+  (reload). 0x4128: the stick, X in bits 8-15 (0x29 to 0xD3), Y in bits 0-7 (0x2D to 0xCB). The
+  game looks for the cabinet's own mouse (else error -30008): `WAL_PATCHES` answers that check.
+  It reads the motion and the wheel from DirectInput's buffered data: the fake DirectInput mouse
+  has them (payload-common `dinput::set_mouse_motion`), from the right stick
+  (`WAL_NESICA_MOUSE_SPEED`) or the real mouse as a trackball (`WAL_NESICA_MOUSE_GAIN`). The
+  buttons are window messages; the side buttons are the keys G (special weapon) and F (close
+  combat). Order 1 and 2 held together: the squad's order wheel.
+* **Free play**: the store settings' `bFreeToPlay`, set each time the game loads or resets them.
+* **NESiCA card**: read by the title by itself, so `WAL_NESICA_CARD_TAKE_OFF`: on the reader from
+  a press, taken off at the logout (else the attract mode never shows). `WAL_NESICA_CARD_AUTO` is
+  set by the profile: the launcher sets it only with a card saved in the GUI.
+* **Servers** (the payload's, on the loopback, given by the profile's arguments; every body
+  AES-128-CBC, key `1234512345123451`, zero padding, `base64(IV):base64(text)`):
+  * the API (`-APIAC=127.0.0.1:37714`): `POST /v1/...` forms answered with JSON (`res` 0). The
+    player (starter squad of 4 mechs, shop, prizes, figureheads' levels) is saved in
+    `figureheads\<card>.json` of the data folder. `v1/user/data` without `user_settings` crashes
+    the game. `is_new` 1 starts the tutorial, then the choice of the first figurehead. A squad's
+    `order_num` counts from 0 (from 1 the main squad is not found: no mech in the garage nor in
+    the battles). A figurehead comes with its first costume (hair, top, bottom, `costume_no` 0),
+    else its portrait in the battles is bald. The parts the game left unfinished (every material
+    the placeholder `MT_Error_Base`: the middle armor 9, seven special weapons) are not given.
+  * the matching server (`-MatchingServerAddress=127.0.0.1:37715`): `mode=<name>?key=value`
+    answered `<length> <words>`; `loginac <name> <player id> <token>`. The game closes the
+    connection after 120 s without a message (`NoCorrespordTimeout`: error -20002 in the menus,
+    -10400 in a battle): `WAL_PATCHES` takes that check off (+0x1A9FD1D). `mode=ping` messages are
+    no answer: the tutorial does not read the connection, then the game takes one message for
+    each receive (pings piled up hid the login's answer: loading for ever).
+  * Battles between cabinets need Square Enix's game servers: after 30 s of matching the game
+    plays the battle alone against its computer players.
+* **Thumbnails**: the garage's lists show pictures the game takes of each mech and figurehead,
+  never in full screen without the focus (`IsWindowFocus`, answered by `WAL_PATCHES`,
+  +0x1A9BCB0): they loaded for ever.
+* Logs: `WAL_FIGUREHEADS_SERVER_LOG=1` (requests and answers); the game's own ones (scenes,
+  servers, UTF-16) in `Binaries\Win64\WindowsLoader\FusionGame\Logs`.
+* **Display**: the game draws at the desktop's shape, its pictures cut on one that is not 16:9: a
+  1920x1080 desktop for it (`WAL_DESKTOP_SIZE`), stretched over the screen, or with black bars
+  (`WAL_KEEP_ASPECT_RATIO=1`).
+* **Tested** (headless, 2026-12-30, 1920x1080 and 1280x960): attract, test menu, sound; a new
+  player's whole first credit (tutorial, choice of the figurehead, first battle, game over); the
+  next credits with the saved player: garage, factory (a part made, fitted, dismantled), battles
+  against computer players to their end, the national battle's 30 s wait, prizes, continue.
+  Windows 11 (RTX 2070 SUPER, 1920x1200): attract, login of a new and a saved player, start of the
+  tutorial, garage, two minutes of a battle at 59 fps. Not tested: a real mouse and pad, the
+  figureheads' customize screen's changes, the sound on Windows.
+
 #### Gunslinger Stratos 2 (Type X3, 64-bit)
 
 Square Enix / Taito, 2015, `game.exe` 2.11 JPN (64-bit, Direct3D 11, the dump patched for
@@ -13726,6 +13783,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `groove-coaster-4` | Groove Coaster 4 MAX Diamond Galaxy 4.74 | nesica | user OK (2026-12-21), boosters, NESiCA card (registration prompt, name entry); no free play | profile `systemprofiles/nesica/groove-coaster-4.yaml` |
 | `groove-coaster-ex` | Groove Coaster EX | nesica | works (headless tests 2026-12-22, Linux and Windows: attract, coin, guest play, NESiCA card read -> registration and name entry), boosters, reader on COM1, portrait; card saves and rankings (headless 2026-12-29); no free play | Type X Zero portrait rhythm game (§6.2 "Groove Coaster EX"): the Groove Coaster 2 integration, its reader on COM1 with the game's own security LCG (`WAL_NESICA_RFID_LCG` 22AD:198F) |
 | `puzzle-and-dragons-battle-tournament` | Puzzle & Dragons Battle Tournament | nesica | works (user: 100%); headless (2026-11-23): NESiCA play (registration, saves, returning card), story battles, gacha, free play, test menu; user: free play, red dot | Type X3 touch puzzle game (§6.2): Windows touches (`wmtouch.rs`: digitizer, WM_TOUCH from the mouse / gun / touchpad), SELECT on FastIO 0x08, coin counters, Type X3 reader, free play byte of the play settings kept on; NESYS HTTPS requests (0x26 / 0x27) to its title server (`puzzledragons_server.rs`), NESiCA registration and JSON card saves, Alive.txt answer |
+| `figure-heads-ace` | Figureheads Ace | nesica | headless tests (2026-12-30): attract, sound, free play, card, tutorial, garage, factory, battles against computer players, prizes; Japanese only; battles between cabinets unavailable (no game server) | profile `systemprofiles/nesica/figure-heads-ace.yaml` |
 | `gunslinger-stratos-2` | Gunslinger Stratos 2 | nesica | user 100% (2026-11-17), G devices, two lightguns, free play, intro and attract movies; NESiCA play unavailable (no game server) | Type X3 64-bit twin-gun game (§6.2): x86_64 iDmacDrv64.dll, the two 2D sensor boards on COM1/COM3 (aim, triggers), levers and buttons on FastIO, two lightguns, reader bus reset fix, time mode kept off for free play, movies through GE quartz/msrle32 fixes (0123-0125) |
 | `gunslinger-stratos-3` | Gunslinger Stratos 3 | nesica | works (headless tests: first boot G device setup, test menu, attract with its movies, free play, guest play into a mission); NESiCA play and voice chat unavailable (no game servers) | Gunslinger Stratos 2's cabinet (§6.2): the same G devices and FastIO, the headset amplifier on COM4 emulated, the sound engine's "スピーカー" device name match patched (sound device error 10000008), the voice chat HUD skipped (no server: red box), free play in its settings object (+0x100) |
 | `densha-de-go` | Densha de GO!! | nesica | works (user 2026-12-27, PS4 pad: coin, menus, driving), free play, resolution and screen layout choice, English fan translation (option Language, default, with the `english` folder in the dump; original: Japanese), test mode (the reprint, 復刻版, is not supported); **notice: do not enable NESiCA online**, there is no Taito server (the mission list stays empty); a ZUIKI MasCon should work but is untested (we have none) | Type X4 Unreal Engine 4 train simulator (§6.2): the cabinet's I/O board library emulated, four screens composed on one monitor, triggers or a ZUIKI MasCon as the master controller, touchpad as the touch panel |

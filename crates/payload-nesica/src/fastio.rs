@@ -186,6 +186,11 @@ fn native_state() -> [u8; 16] {
     if crate::gunslinger::detected() {
         d[..4].copy_from_slice(&crate::gunslinger::switches().to_le_bytes());
     }
+    // Figureheads Ace: the left hand's controller
+    #[cfg(target_pointer_width = "64")]
+    if crate::figureheads::detected() {
+        d[..4].copy_from_slice(&crate::figureheads::switches().to_le_bytes());
+    }
     let p1: StickState = wal_payload_common::input(0);
     d[8] = p1.axis_u8(Axis::LeftX);
     d[9] = p1.axis_u8(Axis::Accel);
@@ -265,6 +270,8 @@ pub unsafe extern "C" fn iDmacDrvRegisterRead(
         0x4124 => ANALOG1.load(Ordering::Relaxed),
         0x41A4 => 0x0110_0000,
         0x4128 if crate::gunslinger::detected() => crate::gunslinger::analogs(),
+        #[cfg(target_pointer_width = "64")]
+        0x4128 if crate::figureheads::detected() => crate::figureheads::analogs(),
         0x4128 => {
             let d = native_state();
             d[8] as u32 | (d[9] as u32) << 8

@@ -1,0 +1,131 @@
+# Figureheads Ace (Square Enix / Taito, NESiCAxLive, Type X3, 2017) - template, override values
+# in userprofiles/nesica/figure-heads-ace.yaml.
+# Unreal Engine 3 (Binaries\Win64\FusionGameArcade-TypeX.exe, 64-bit, Direct3D 9): one player,
+# the left hand's controller (stick and buttons, on the FastIO board) and a mouse. The payload
+# answers them, the NESiCA reader and the game's own servers: the card's player (garage, shop,
+# prizes) is kept by the loader. Battles are played against the game's computer players: those
+# between cabinets need Square Enix's game servers (docs §6.2).
+system: nesica
+name: Figureheads Ace
+
+# -NOSEEKFREELOADING: the dump's packages are not cooked. The two servers are the payload's.
+args:
+  - -NOSEEKFREELOADING
+  - -nohomedir
+  - -APIAC=127.0.0.1:37714
+  - -MatchingServerAddress=127.0.0.1:37715
+
+env:
+  WAL_NESICA_GAME: figureheads
+  # Japanese texts
+  WAL_ANSI_CODEPAGE: "932"
+  # Type X3 reader: security and its commands
+  WAL_NESICA_RFID_SECURITY: "1"
+  # the title reads the card on the reader by itself: put on it by a press, taken off at the
+  # logout, else the attract mode is never seen (AUTO: without a card set in the GUI too)
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_TAKE_OFF: "10"
+  WAL_FASTIO_COIN: counter
+  # the cabinet's USB mouse is not looked for (else error -30008); the window always has the
+  # focus (IsWindowFocus: without it in full screen, no picture of the mechs and the pilots is
+  # taken, the garage's lists load for ever); the matching server's silence is no error (else
+  # -20002 after 120 seconds in the menus, -10400 in a battle)
+  WAL_PATCHES: "0x1A9BDA0:B801000000C3,0x1A9BCB0:B801000000C3,0x1A9FD1D:EB"
+  # the game draws at the desktop's shape, its pictures cut on one that is not 16:9: a 1920x1080
+  # desktop for it, its window stretched over the screen (WAL_KEEP_ASPECT_RATIO "1", Batocera
+  # ES's KEEP ASPECT RATIO: black bars)
+  WAL_DESKTOP_SIZE: 1920x1080
+  WAL_WINDOW_POPUP: "1"
+  WAL_DESKTOP_STRETCH: "1"
+  WAL_KEEP_ASPECT_RATIO: "0"
+  WAL_DESKTOP_CLIENT: "1"
+  WAL_D3D9_ASPECT: "16:9"
+  # the mouse's motion comes from the payload's DirectInput, never the real devices
+  WAL_DINPUT_DISABLE: "1"
+  WAL_NESICA_MOUSE_SPEED: "1500"
+  WAL_NESICA_MOUSE_GAIN: "1"
+
+input:
+  # the mouse as a trackball: its position wraps (a counter) on the pedal axes, the payload
+  # turns its motion into the cabinet mouse's; its buttons at their own places
+  guns_enabled: true
+  guns_mice: 1
+  mouse_screen: [32768, 32768]
+  mouse_wrap: true
+  gun:
+    x: accel
+    y: brake
+    BTN_LEFT: b7
+    BTN_RIGHT: b8
+    BTN_MIDDLE: kp1
+    BTN_SIDE: b3
+    BTN_EXTRA: b4
+    wheel_down: b2
+    wheel_up: kp2
+  # the stick moves; the d-pad gives the orders
+  stick_as_dpad: false
+  gamepad:
+    dpup: kp3
+    dpdown: kp1
+    dpleft: kp4
+    dpright: kp5
+  keyboard:
+    p1:
+      KEY_W: up
+      KEY_S: down
+      KEY_A: left
+      KEY_D: right
+      KEY_Q: kp3
+      KEY_E: kp4
+      KEY_R: kp5
+      KEY_T: kp1
+
+options:
+  - title: Controls
+    options:
+      - key: WAL_NESICA_MOUSE_SPEED
+        label: Stick aim speed
+        kind: number
+        min: 200
+        max: 6000
+        description: >-
+          How fast the right stick turns the view at full tilt (counts of the cabinet's mouse a
+          second).
+      - key: WAL_NESICA_MOUSE_GAIN
+        label: Mouse aim speed
+        kind: number
+        min: 1
+        max: 10
+        description: >-
+          How far the view turns for a motion of the mouse.
+
+# Control names (the GUI's mapping rows).
+controls:
+  up: Move forward
+  down: Move back
+  left: Move left
+  right: Move right
+  lx: Move left / right
+  ly: Move forward / back
+  rx: Aim left / right
+  ry: Aim up / down
+  accel: Aim left / right (the mouse)
+  brake: Aim up / down (the mouse)
+  b1: Reload
+  b2: Change weapon
+  b3: Special weapon
+  b4: Close combat
+  b5: Action (F1)
+  b6: Order 2 (F2)
+  b7: Shoot / select
+  b8: Aim
+  kp1: Camera
+  kp2: Change weapon (back)
+  kp3: Order 1 (F3)
+  kp4: Radio chat (F4)
+  kp5: Map (F5)
+  start: Enter
+  coin: Coin
+  service: Service
+  test: Test
+  card: NESiCA card
