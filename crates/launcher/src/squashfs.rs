@@ -65,6 +65,39 @@ pub fn dump_files(image: &Path) -> Result<Vec<DumpFile>> {
     Ok(out)
 }
 
+/// The folders of an image its owner cannot write in (`dr-xr-xr-x`, a dump copied from a disc or
+/// a read-only partition), relative to its root ("" the root itself).
+#[cfg(unix)]
+fn read_only_folders(image: &Path) -> Result<Vec<PathBuf>> {
+    let file = File::open(image).with_context(|| format!("opening {}", image.display()))?;
+    let fs = FilesystemReader::from_reader(BufReader::new(file))
+        .map_err(|e| anyhow::anyhow!("{}: not a SquashFS image ({e})", image.display()))?;
+    let read_only = |n: &&backhand::Node<_>| matches!(n.inner, InnerNode::Dir(_)) && n.header.permissions & 0o200 == 0;
+    Ok(fs.files().filter(read_only).map(|n| n.fullpath.strip_prefix("/").unwrap_or(&n.fullpath).to_path_buf()).collect())
+}
+
+/// Those folders made writable for the game, before the overlay is mounted: in its upper layer,
+/// where the image's files still show in them (the image is unchanged). A game that creates a
+/// file next to its own stops at once otherwise (Ghost Squad Evolution's eeprom.bin). Not in the
+/// mounted overlay: fuse-overlayfs cannot copy up a read-only folder. Root writes in them as they
+/// are.
+#[cfg(unix)]
+fn make_folders_writable(folders: &[PathBuf], upper: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    for dir in folders {
+        let dir = upper.join(dir);
+        // (one the game removed or replaced: an overlay whiteout, left)
+        let set = match std::fs::symlink_metadata(&dir) {
+            Ok(m) if !m.is_dir() => Ok(()),
+            Ok(m) => std::fs::set_permissions(&dir, PermissionsExt::from_mode(m.permissions().mode() | 0o200)),
+            Err(_) => std::fs::create_dir_all(&dir),
+        };
+        if let Err(e) = set {
+            eprintln!("launcher: read-only folder of the image: {}: {e}", dir.display());
+        }
+    }
+}
+
 /// The image's only game id.
 pub fn game_id(image: &Path) -> Result<String> {
     let mut files = dump_files(image)?;
@@ -216,6 +249,12 @@ impl Mount {
         let kwork = save.join("kwork");
         for d in [&lower, &merged, &upper, &work] {
             std::fs::create_dir_all(d).with_context(|| format!("creating {}", d.display()))?;
+        }
+        if fuse {
+            match read_only_folders(&image) {
+                Ok(folders) => make_folders_writable(&folders, &upper),
+                Err(e) => eprintln!("launcher: {e:#}"),
+            }
         }
         if let Some(h) = &helper {
             std::fs::create_dir_all(&kwork).with_context(|| format!("creating {}", kwork.display()))?;
@@ -452,6 +491,34 @@ mod tests {
     fn overlay_options_escape_commas() {
         let o = overlay_options(Path::new("/a,b"), Path::new("/u"), Path::new("/w"));
         assert_eq!(o, "lowerdir=/a\\,b,upperdir=/u,workdir=/w");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_only_folders_writable_in_upper() {
+        use std::os::unix::fs::PermissionsExt;
+        let upper = std::env::temp_dir().join(format!("wal-upper-{}", std::process::id()));
+        std::fs::create_dir_all(upper.join("a")).unwrap();
+        std::fs::set_permissions(upper.join("a"), PermissionsExt::from_mode(0o555)).unwrap();
+        std::fs::write(upper.join("gone"), "").unwrap();
+        make_folders_writable(&["", "a", "a/b", "c/d", "gone"].map(PathBuf::from), &upper);
+        for d in ["", "a", "a/b", "c/d"] {
+            let m = std::fs::metadata(upper.join(d)).unwrap();
+            assert!(m.is_dir() && m.permissions().mode() & 0o200 != 0, "{d}");
+        }
+        assert!(upper.join("gone").is_file());
+        std::fs::remove_dir_all(&upper).unwrap();
+    }
+
+    /// `WAL_TEST_IMAGE=<image.squashfs>`: its read-only folders, against `WAL_TEST_READ_ONLY`.
+    #[cfg(unix)]
+    #[test]
+    fn lists_read_only_folders() {
+        let Some(image) = std::env::var_os("WAL_TEST_IMAGE") else { return };
+        let Some(count) = std::env::var("WAL_TEST_READ_ONLY").ok().and_then(|n| n.parse::<usize>().ok()) else { return };
+        let folders = read_only_folders(Path::new(&image)).unwrap();
+        eprintln!("{folders:?}");
+        assert_eq!(folders.len(), count);
     }
 
     /// `WAL_TEST_IMAGE=<image.squashfs>`: its .windowsloader files.
