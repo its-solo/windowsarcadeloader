@@ -4190,6 +4190,11 @@ System `europar` (also `segaeuropa-r`), payload `wal_europar.dll` installed as `
   byte 1 wheel, 3 brake, 4 gas, 6 buttons 0x01 start, 0x02 view, 0x04 handbrake, 0x08 shift
   up, 0x10 shift down. Force feedback (`WAL_EUROPAR_FFB_FORMAT=rally3`, `0x5c8600`): port
   0x1020, low nibble `16 - |force| * 15` (0 none), bit 0x10 a positive force (to the right).
+  The game has no test or service menu (the cabinet's GameShell had them, absent from the
+  package; its only command line option is `/h=<shell window>`): `rally3_menu.rs` draws one
+  over the game (`WAL_D3D9_OVERLAY=1`): TEST opens it (settings, input test of the wheel,
+  pedals and board buttons as the game gets them, the game sees a board at rest), SERVICE adds
+  a credit.
   Credits: no GameShell window; `WAL_EUROPAR_CREDITS=0x741748` (the credit count of the
   object at `0x741738`, a game starts when it is above 0 unless free play) gets one per coin;
   free play from `config.ini` `[Credit] Freeplay` (`WAL_EUROPAR_FREEPLAY`). Resolution

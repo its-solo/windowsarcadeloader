@@ -43,6 +43,8 @@ env:
   # it reads the PC keyboard and joysticks through DirectInput
   WAL_DINPUT_DISABLE: "1"
   WAL_KEYBOARD_STATE_DISABLE: "1"
+  # the payload's own test menu over the game (TEST opens it, SERVICE adds a credit)
+  WAL_D3D9_OVERLAY: "1"
   # cabinets on other PCs (the GUI's Common options): off, alone
   WAL_LINK: "0"
 

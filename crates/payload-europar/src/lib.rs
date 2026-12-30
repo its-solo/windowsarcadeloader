@@ -40,6 +40,7 @@ mod happ;
 mod inpwrapper;
 mod mib;
 mod mig;
+mod rally3_menu;
 mod settings;
 mod shell;
 mod shell_mib;
@@ -124,6 +125,9 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
                 None if shell_tcp::init() => {}
                 None => shell::init(),
             }
+            if board.trim() == "rally3" {
+                rally3_menu::init();
+            }
             testmenu::watch_game();
             log!("europar: initialized");
         }
@@ -150,6 +154,23 @@ pub extern "system" fn out32(port: i16, data: i16) {
 fn credits_rva() -> Option<usize> {
     let v = std::env::var("WAL_EUROPAR_CREDITS").ok()?;
     usize::from_str_radix(v.trim().trim_start_matches("0x"), 16).ok()
+}
+
+/// The game's credit count (`WAL_EUROPAR_CREDITS`).
+fn credit_cell() -> Option<&'static std::sync::atomic::AtomicU32> {
+    let rva = credits_rva()?;
+    let base = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()) } as usize;
+    Some(unsafe { &*((base + rva) as *const std::sync::atomic::AtomicU32) })
+}
+
+/// A credit more (the test menu's SERVICE button): the count now.
+pub(crate) fn add_credit() -> Option<u32> {
+    credit_cell().map(|c| c.fetch_add(1, Ordering::Relaxed) + 1)
+}
+
+/// The credits now.
+pub(crate) fn credits() -> Option<u32> {
+    credit_cell().map(|c| c.load(Ordering::Relaxed))
 }
 
 fn count_coins(rva: usize) {

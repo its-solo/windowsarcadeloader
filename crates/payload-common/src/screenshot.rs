@@ -80,6 +80,8 @@
 //!   rectangle (Pleasant Goat and Big Big Wolf Happy Happy Playground copies its movies' chroma
 //!   planes at the luma's width: the driver's buffer ended there on Windows, an access violation
 //!   a few minutes into its attract; Wine's and older drivers' had room after it).
+//! * `WAL_D3D9_OVERLAY=1`: the shims only, for a payload that draws with `set_overlay` (SEGA
+//!   Rally 3's test menu).
 //! * `WAL_D3D9_TRACE=1`: logs the device caps' TextureCaps, texture creations, viewports and
 //!   presents per second
 //!   (finding how a game sizes its pictures).
@@ -408,8 +410,10 @@ pub fn init() {
     let pow2 = std::env::var("WAL_D3D9_POW2").is_ok_and(|v| v == "1");
     POW2.store(pow2, Ordering::Relaxed);
     let multithreaded = std::env::var("WAL_D3D9_MULTITHREADED").is_ok_and(|v| v == "1");
+    // `WAL_D3D9_OVERLAY=1`: the shims only, for a payload that draws with `set_overlay`
+    let overlay = std::env::var("WAL_D3D9_OVERLAY").is_ok_and(|v| v == "1");
     MULTITHREADED.store(multithreaded, Ordering::Relaxed);
-    if crate::border::config().is_none() && !crate::shader::active() && !crate::bezel_over::active() && secs.is_none() && size.is_none() && windowed_size.is_none() && aspect.is_none() && source.is_none() && max_fps.is_none() && !force && !query_fix && !update_texture_fix && !lock_slack && !trace && !pow2 && !multithreaded && !borderless() {
+    if crate::border::config().is_none() && !crate::shader::active() && !crate::bezel_over::active() && secs.is_none() && size.is_none() && windowed_size.is_none() && aspect.is_none() && source.is_none() && max_fps.is_none() && !force && !query_fix && !update_texture_fix && !lock_slack && !trace && !pow2 && !multithreaded && !overlay && !borderless() {
         return;
     }
     // the game and the DLLs of its directory (engines creating the device themselves), also
