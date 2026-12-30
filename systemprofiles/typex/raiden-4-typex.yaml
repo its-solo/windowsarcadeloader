@@ -26,6 +26,9 @@ env:
   # The game reads DirectInput too (keyboard, joysticks): the PC keyboard's 2 (also P2 start)
   # opens the test menu. JVS only.
   WAL_DINPUT_DISABLE: "1"
+  # A movie's name is Japanese in the original dump (raiden4_ｃ50.m1v; raiden4_0050.m1v in the
+  # ones whose game.exe was changed for it).
+  WAL_ANSI_CODEPAGE: "932"
   # The movies (DirectShow) draw through Wine's ddraw: wined3d's GDI backend (2D blits only,
   # no GL or Vulkan device beside the game's DXVK one; the dumps' ReShade hooked opengl32 and
   # crashed the movie there).

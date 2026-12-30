@@ -148,6 +148,10 @@ pub struct Profile {
     pub gamescope: GamescopeConfig,
     pub files: BTreeMap<String, PathBuf>,
     pub initial_files: BTreeMap<String, PathBuf>,
+    /// As `initial_files`, installed only when the file's folder has no file at all: the
+    /// calibrated settings of a game that names each save after its date and reads the last
+    /// written (one installed beside the player's saves would replace them).
+    pub first_save_files: BTreeMap<String, PathBuf>,
     /// Cabinet drive letters mapped to persistent directories relative to the dump root.
     pub drives: BTreeMap<String, PathBuf>,
     /// Folders of C:\ the game uses by absolute path, linked to run directory folders.

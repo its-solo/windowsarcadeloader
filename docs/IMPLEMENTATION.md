@@ -198,6 +198,8 @@ Unreal plugin folder `Onion/Plugins/NxL2CorePlugin/`).
 Wine maps it at its preferred base (rebuilt executables whose absolute addresses the
 relocations miss). `initial_files`: files installed in the dump only when missing (default
 settings, calibration the game then updates).
+`first_save_files`: the same, only when the file's folder is empty (a game that names each save
+after its date and reads the last one: Block King Ball Shooter).
 
 `drives: {f: F, g: G}` maps cabinet drive letters to persistent directories inside the dump
 root, creating them when missing. C: and Z: are reserved. Mario Kart Arcade GP DX uses these
@@ -2106,8 +2108,9 @@ past half way, b1 / b2 its MOUSE1 / MOUSE2 (fire, alt fire), b3 / b4 / b5 Ctrl /
 the cursor (`SetCursorPos`) and polls it (`GetCursorPos`, in tier0.dll, a static import of
 launcher.dll the late hooks miss: hooked at `NesysIncomeOpen`); the polls answer the recentered
 point plus the launcher's mouse motion (a wrapping counter on the pedal axes,
-`WAL_TYPEX_HL2AC_MOUSE` percent, default 800) and the right stick's tilt (fractions of a pixel
-kept: the look is very sensitive). Not `-nomouse`: the arcade client reads its input inside the
+`WAL_TYPEX_HL2AC_MOUSE` percent, default 800) and the right stick's tilt: a speed (2400 pixels a
+second at full tilt, square curve, `WAL_TYPEX_HL2AC_STICK` percent) times the time since the last
+poll, so the frame rate does not change it (fractions of a pixel kept). Not `-nomouse`: the arcade client reads its input inside the
 engine's mouse code (nothing moved or fired with it). launcher.dll's factory stick calibration
 is replaced by the full range while uncalibrated (for the test menu's I/O test). The attract
 movies' info windows (`movinfowin_top` / `_bottom`, black GDI popups created visible, shown
@@ -2115,6 +2118,11 @@ only when a flag changes) are created hidden: black boxes over the game otherwis
 screens follow the window's client size, so a 1360x768 gamescope screen (a screen-sized window
 or the engine's fullscreen left them in a corner).
 Offline: "NESYS card can't be used now", the game start screen's START plays without a card.
+Two dumps: the original (hl2.exe imports `Xio_Init` from xioman.dll and starts XIO itself: the
+payload's own start is left out, a second one fails and leaves no input; engine.dll checks the
+memory as signed 32-bit sizes: `WAL_MEMORY_LIMIT_MB`) and one with a rebuilt hl2.exe and a patched
+engine.dll. A story chapter loads `hl2\SAVE\chapterNN_N.sav`: a dump without that folder stays on
+a black screen after the chapter choice (issue #131).
 Test switch: `ac.dll` calls `Xio_Exit`, starts `testmode.exe` and terminates the game; its
 `CreateProcessA` (hooked in ac.dll once loaded) asks the launcher to start `exe=testmode.exe`
 after the game and answers with a fake process. The test menu (`WAL_EXE_ENV`: its own
@@ -2154,6 +2162,17 @@ the same module; Aliens Extermination imports nothing to replace). The game is c
 `SW_SHOWNORMAL`, as `start` does: without it Wine gives `SW_SHOWDEFAULT` (10), and Aliens
 Extermination, which passes its `WinMain` show command as `main`'s argc, crashed in
 `glutInit` reading 10 arguments.
+
+Original dumps and edited ones: most Type X dumps had their game.exe changed, its `D:\` data paths
+to `sv\` or `.\`. The original executables need none of it: the payload redirects D: to
+`WindowsLoader` (`WAL_TYPEX_DDRIVE`), where they save; the edited ones keep saving in `sv\`. Both are
+in `systemprofiles/exe-index.yaml`, and a profile's patches must suit both (same bytes at the same
+place). What else differs: Raiden IV's movie `raiden4_ｃ50.m1v` (cp932 name, `WAL_ANSI_CODEPAGE`;
+`raiden4_0050.m1v` in the edited dump), Shikigami no Shiro III's 640x480 16-bit mode (patched to
+1024x768 32-bit in both), KOF '98's Microsoft d3d9.dll (hidden), Battle Gear 4's calibrated
+`config.bin`. Dumps without a save start calibrated (Battle Gear 4, 4 Tuned and its professional
+cabinet, Valve Limit R: `initial_files`; Block King Ball Shooter: `first_save_files`): their first
+boot otherwise stops on the calibration screen.
 
 JVS board (payload-common `jvs_board.rs`, shared with RingEdge) with `TaitoTypeXGeneric` settings: Taito stick mode (features `01 02 10 00 02 02 00 ...`: 2 players,
 16 switches, 2 coin slots), JVS version 0x30, identifier
@@ -2416,10 +2435,11 @@ in-store battles and story mode against the computer, no cards; 2 coins):
   exist, a black screen). The profile installs it once (`initial_files`) with `FACTORYSETTING
   FALSE`: otherwise the first boot starts with the clock setting screen (years up to 2020).
 * Network check (CABINET NO.01 (MASTER): ETHERNET, MASTER, LLB, NESYS, WMR, WLB, PDB, CDB, RKM,
-  EVM): the game connects on TCP 52001 to the local message relay `bin/lmrd.exe`, which the lobby
-  `bin/llb.exe` also joins (the master flag from `d:/config/gameconf.txt`); `game.exe` starts
+  EVM): the game connects on TCP 52001 to the local message relay `lmrd.exe`, which the lobby
+  `llb.exe` also joins (`mr/bin` and `lb/bin` in the original dump, both in `bin` in another:
+  `WAL_TYPEX_SERVERS` takes the first of `<path>|<path>` found) (the master flag from `d:/config/gameconf.txt`); `game.exe` starts
   both with `--no_daemon`. Without them it retries forever (MASTER/LLB ERROR). The payload
-  starts them (`servers.rs`, `WAL_TYPEX_SERVERS`, in their folder, in a job ending them with the
+  starts them (`servers.rs`, in their folder, in a job ending them with the
   game); they run without the payload, D: is a Wine drive (`drives`). The relay's `MRN0 = NESYS`
   asks `nesys.taito.co.jp` (`/server/certify.php?gid=400`) for its world relay host: the
   profile's `etc/lmrd.conf` names a local one (nothing answers, no Internet request; NESYS stays
@@ -13474,6 +13494,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `blazblue-continuum-shift` | BlazBlue Continuum Shift | typex | works (user: 100%) | wal-loader, JVS, no patch (generic Type X2 build) |
 | `chase-hq-2` | Chase H.Q. 2 | typex | works (user: 100%, wheel/pedals, switches, Nancy videos); cabinet link across PCs | cabinet link across PCs (§6.8); wal-loader, JVS (wheel, gas, brake on analog channels 2-4; START on btn7, PATO-NITRO btn8, SHIFT up, SHIFT-NITRO down), native DirectPlay 8 (`tricks: [directplay]`: wine's IDirectPlay8Peer::Host is a stub, NETWORK CHECKING forever), its own 800x600 mode (no `WAL_D3D9_FULLSCREEN_SIZE`: it drew an 800x600 viewport in the corner), WMV9 codec (`WAL_VFW_CODECS`), known patch skipping the pedal calibration, force feedback from its motor command (`WAL_TYPEX_FFB`, untested on a wheel) |
 | `gigawing-generations` | GigaWing Generations | typex | works (user), Landscape/Bezel dump rotated by its ReShade | wal-loader, JVS, native DirectMusic prefix (exits at start with wine's), `reshade_files` dgVoodoo D3D8 + ReShade dxgi, `tricks: [d3dcompiler_47]`, dgVoodoo.conf with Direct3D 11 output (`files`: the dump asks D3D12, NULL device crash) |
+| `homura-typex` | Homura (Type X) | typex | attract mode (headless), not played; the NESiCA build is `homura` | wal-loader, JVS, native DirectMusic as GigaWing Generations, `WAL_ROTATE` 270 |
 | `chaos-breaker-typex` | Chaos Breaker | typex | works (user: perfect) | wal-loader, JVS, native DirectMusic prefix, its window mode (`args: [-window]`) in a screen-sized popup (`WAL_WINDOW_POPUP`, `WAL_WINDOW_SIZE: screen`): Wine drew its fullscreen 640x480 unscaled in the top-left corner |
 | `gaia-attack-4` | Gaia Attack 4 | typex | works (user: 100%, 4 guns, coins, sound, videos) | wal-loader, JVS, guns in the gun board record (4 x 10 bytes, `COM1,!COM3`; no patch of its per-frame gun update, which copies it), volume knob on analog 0 (its volume write not patched out), `WAL_PIN_CWD`, WMV9 + Indeo 5 codecs (`WAL_VFW_CODECS`; ir50_32.dll copied into the dump), `dxvk: false` (first attract video crashed), windowed 1280x720 device in a screen-sized popup window (any screen mode; a 1280x720 window went past an 800x600 screen) |
 | `gouketsuji-ichizoku-typex2` | Gouketsuji Ichizoku - Matsuri Senzo Kuyou | typex | works (user: 100%) | wal-loader, JVS (native 640x480, no override); movie blocked: VMR second wined3d GL context fails — see docs/GOUKETSUJI-INTRO-VIDEO-DEBUG.md |
@@ -13501,6 +13522,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `usagi-online` | Usagi - Yasei no Toupai Online | typex | works (user: 100%), offline mode, no cards (Taito G-Net cards: TODO), touch = mouse or gun with a pointer dot | wal-loader, JVS (touch on the screen position input, `WAL_TYPEX_JVS_HELD`), the cabinet's lobby daemons beside the game (`WAL_TYPEX_SERVERS`), D: drive, network check timeout patch 0xD2866 |
 | `wontertainment-music-channel` | Won!Tertainment Music Channel | typex | works (user: 100%), touch = mouse or gun with a pointer dot, virtual cards on an overlay | wal-loader, JVS (`wontertainment` switch layout, card dispenser, corrupted output packets read), barcode card scanner on COM3 and Idol Puppy toy on COM1 (`WAL_TYPEX_WONTERTAINMENT`, wontertainment.rs), card picker overlay (wontertainment_cards.rs), touch = posted mouse messages, windowed 640x480 letterboxed 4:3, dispenser check patch 0x3F552 |
 | `tetris-the-grand-master-3` | Tetris The Grand Master 3 Terror-Instinct | typex | works (user: perfect) | wal-loader, JVS, OpenGL, `WAL_WINDOW_POPUP` (overlapped window: empty frame), save folder patch, picture height 448 -> 480 (white bars) |
+| `trouble-witches-typex` | Trouble Witches AC: Amalgam no Joutachi (Type X) | typex | title screen (headless), not played; the NESiCA build is `trouble-witches-ac` | wal-loader, JVS |
 | `street-fighter-iv` | Street Fighter IV | typex | works (user: perfect), intro video plays | wal-loader, JVS, native 1920x1080 (no back buffer override), hide MS dinput8 |
 | `super-street-fighter-iv-ae` | Super Street Fighter IV Arcade Edition (export, standalone) | typex | works (user: 100%), intro video plays | wal-loader, JVS, 1280x720 game: windowed 1280x720 device scaled to the screen, 16:9 |
 | `super-street-fighter-iv-ae-cabinet` | Super Street Fighter IV Arcade Edition | typex | works (user: 100%) | cabinet build (`launcher.exe`), as the export build: 1280x720 windowed device scaled to the screen, 16:9 |

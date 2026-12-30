@@ -5,7 +5,8 @@ system: typex
 name: Usagi - Yasei no Toupai Online
 
 # The cabinet's game.exe (it needs a launch.conf the dump lacks) starts the game, mjc.exe, with
-# the local message relay (bin/lmrd.exe) and lobby (bin/llb.exe) daemons, which the game connects
+# the local message relay (lmrd.exe) and lobby (llb.exe) daemons (mr/bin and lb/bin on the
+# cabinet, both in bin in some dumps), which the game connects
 # to on TCP 52001 at boot: its network check screen never ends without them. mjc.exe is started
 # directly, the daemons by the payload, as game.exe does (WAL_TYPEX_SERVERS). The lobby reads the
 # cabinet settings on D: (master or slave): the daemons run with the payload as helpers, D:
@@ -17,15 +18,18 @@ files:
   # The relay asks NESYS (nesys.taito.co.jp, gone) for its world relay host: a local one
   # instead (nothing answers, as NESYS: the game goes on offline), no request to the Internet.
   etc/lmrd.conf: systemprofiles/typex/files/usagi-online/lmrd.conf
+  mr/etc/lmrd.conf: systemprofiles/typex/files/usagi-online/lmrd.conf
 
 initial_files:
+  # the lobby's settings, for a dump with them in lb/etc only (mjc.exe reads etc)
+  etc/lb.conf: systemprofiles/typex/files/usagi-online/lb.conf
   # The game's default settings with FACTORYSETTING FALSE: a first boot otherwise starts with
   # the clock setting screen (TEST to leave; the game's years end in 2020). The game keeps its
   # settings in it afterwards (test menu).
   WindowsLoader/config/gameconf.txt: systemprofiles/typex/files/usagi-online/gameconf.txt
 
 env:
-  WAL_TYPEX_SERVERS: "bin/lmrd.exe --no_daemon;bin/llb.exe --no_daemon"
+  WAL_TYPEX_SERVERS: "mr/bin/lmrd.exe|bin/lmrd.exe --no_daemon;lb/bin/llb.exe|bin/llb.exe --no_daemon"
   # Japanese text
   WAL_ANSI_CODEPAGE: "932"
   WAL_FONT_CODEPAGE: "932"

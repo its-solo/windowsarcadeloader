@@ -44,6 +44,12 @@ input:
       KEY_UP: accel
       KEY_DOWN: brake
 
+initial_files:
+  # The cabinet's settings with its pedals calibrated, for a dump without them: a first boot
+  # otherwise stops on the calibration ("Step on the accelerator pedal"). The game keeps its
+  # changes in it afterwards (test menu).
+  WindowsLoader/config.bin: systemprofiles/typex/files/battle-gear-4-tuned/config.bin
+
 env:
   # Wheel position from the steering board on COM1 (inverted: 0 = full left here).
   WAL_TYPEX_WHEEL_PORT: COM1

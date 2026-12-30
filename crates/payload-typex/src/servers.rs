@@ -5,7 +5,8 @@
 //! `WAL_TYPEX_SERVERS=<program> <args>;...`: programs of the game directory (paths relative to
 //! it), each started by the game's payload in its own folder, without a window, ended with the
 //! game: with the payload as a helper ([`wal_payload_common::helper`]), the cabinet's drives
-//! redirected for them too (Usagi's daemons read `d:/config/gameconf.txt`).
+//! redirected for them too (Usagi's daemons read `d:/config/gameconf.txt`). `<program>|<program>`:
+//! the first one the dump has (the cabinet's folders `mr\bin`, `lb\bin`, or a dump with both in `bin`).
 
 use std::path::Path;
 
@@ -16,8 +17,9 @@ pub(crate) fn init() {
     let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) else { return };
     for entry in list.split(';').map(str::trim).filter(|e| !e.is_empty()) {
         let (program, args) = entry.split_once(' ').unwrap_or((entry, ""));
+        let program = program.split('|').find(|p| dir.join(p).is_file()).unwrap_or(program);
         if helper::spawn(&dir, program, args) {
-            log!("servers: {entry} started");
+            log!("servers: {program} {args} started");
         }
     }
 }

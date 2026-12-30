@@ -9,6 +9,11 @@ input:
   guns_enabled: true
   stick_as_dpad: false
 
+first_save_files:
+  # The cabinet's settings with its touch screen calibrated, for a dump without a save: the first
+  # boot otherwise starts with the calibration screen. The file's name is its (encoded) date.
+  WindowsLoader/d45002588a1d0daf807b37ba131cbf1f_000/save/SystemSetting/73cb3c2c866a271a62e837b22e7197025c7d75384b3e93e9822d32d8: systemprofiles/typex/files/block-king-ball-shooter/SystemSetting
+
 env:
   # the network outputs' game name (DemulShooter's / U-Shoot's, their MAMEHooker .ini)
   WAL_OUTPUTS_NAME: "bkbs"

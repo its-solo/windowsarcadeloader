@@ -70,6 +70,11 @@ input:
       KEY_KPDOT: none
       KEY_KPENTER: none
 
+initial_files:
+  # The professional cabinet's settings with its pedals calibrated (clutch too), for a dump
+  # without them: the first boot otherwise stops on the calibration. The game keeps its changes.
+  WindowsLoader/config.bin: systemprofiles/typex/files/battle-gear-4-tuned-pro/config.bin
+
 env:
   # Wheel position from the steering board on COM1 (inverted: 0 = full left here).
   WAL_TYPEX_WHEEL_PORT: COM1

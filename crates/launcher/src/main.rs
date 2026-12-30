@@ -936,7 +936,10 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
             std::fs::create_dir_all(game_dir.join(dir))
                 .with_context(|| format!("creating {}", game_dir.join(dir).display()))?;
         }
-        for (name, src) in &profile.initial_files {
+        let first_saves = profile.first_save_files.iter().filter(|(name, _)| {
+            game_root.join(name).parent().is_some_and(|dir| !std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some()))
+        });
+        for (name, src) in profile.initial_files.iter().chain(first_saves) {
             let dst = game_root.join(name);
             if !dst.exists() {
                 if let Some(dir) = dst.parent() {

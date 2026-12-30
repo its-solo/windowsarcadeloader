@@ -147,6 +147,8 @@ files: {}
 # calibration the game then keeps updating): <path from the dump root>: <source> (a source
 # "{dump}/<path>": a file of the dump).
 initial_files: {}
+# The same, only when the file's folder is empty (saves named after their date).
+first_save_files: {}
 # Cabinet drive letters -> directories relative to the dump root. Created on launch and
 # mapped in Wine, so the game's settings and saves stay with this dump.
 drives: {}

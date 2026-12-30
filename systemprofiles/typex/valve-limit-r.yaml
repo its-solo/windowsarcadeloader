@@ -51,6 +51,12 @@ input:
   #   devices:
   #     "G29": {player: 1, map: {axis0: lx, axis2: -accel, axis3: -brake, button0: b1}}
 
+initial_files:
+  # The cabinet's settings with its wheel and pedals calibrated, for a dump without a save: the first boot
+  # otherwise stops on "Please calibrate I/O device". The game's factory file with the calibration.
+  WindowsLoader/expdat: systemprofiles/typex/files/valve-limit-r/expdat
+  WindowsLoader/extdat: systemprofiles/typex/files/valve-limit-r/extdat
+
 env:
   # cabinets on other PCs (the GUI's Common options): off, alone
   WAL_LINK: "0"
