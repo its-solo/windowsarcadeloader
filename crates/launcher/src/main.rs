@@ -42,6 +42,7 @@ mod mapping;
 mod net_outputs;
 mod eamuse_card;
 mod exe_index;
+mod exit_combo;
 mod nesica_card;
 mod pad_layout;
 mod players;

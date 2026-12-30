@@ -845,7 +845,7 @@ pub fn on_batocera() -> bool {
 }
 
 /// The machine's settings over `value`: `launcher.yaml` (the package's, replaced by an update),
-/// then `launcher.local.yaml` (the user's own, in no package), each optional.
+/// then `launcher.local.yaml` (the user's own, in no package), then the GUI's exit combo, each optional.
 fn merge_machine(value: &mut Value, root: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
     let package = root.join("launcher.yaml");
     if package.exists() {
@@ -856,6 +856,12 @@ fn merge_machine(value: &mut Value, root: &Path, sources: &mut Vec<PathBuf>) -> 
     if local.exists() {
         merge(value, read_yaml(&local)?);
         sources.push(local);
+    }
+    // the GUI's "Exit shortcut" buttons
+    match crate::exit_combo::load(root) {
+        Ok(Some(combo)) => merge(value, serde_yaml_ng::to_value(BTreeMap::from([("input", BTreeMap::from([("exit_combo", combo)]))]))?),
+        Ok(None) => {}
+        Err(e) => eprintln!("input: {e:#}"),
     }
     Ok(())
 }
@@ -1066,6 +1072,25 @@ mod tests {
         let p = Profile::without_game(&root).unwrap();
         assert_eq!((p.payloads_dir.as_path(), p.squashfs_saves.as_path()), (Path::new("a"), Path::new("c")));
         assert_eq!(p.sources.len(), 2);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn exit_combo_of_the_gui() {
+        let root = tmp("exit-combo");
+        let dir = root.join(SYSTEM_PROFILES).join("test");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("plain.yaml"), "{system: test}").unwrap();
+        std::fs::write(dir.join("off.yaml"), "{system: test, input: {exit_combo: []}}").unwrap();
+        std::fs::write(root.join("launcher.local.yaml"), "{input: {exit_combo: [guide]}}").unwrap();
+        let combo = |id: &str| Layers::load(id, &root).unwrap().profile(&root).unwrap().input.exit_combo;
+        assert_eq!(combo("test/plain"), ["guide"]);
+        crate::exit_combo::save(&root, Some(&["l3".to_string(), "r2".to_string()])).unwrap();
+        assert_eq!(combo("test/plain"), ["l3", "r2"]);
+        // a game needing the buttons keeps the combo off
+        assert!(combo("test/off").is_empty());
+        crate::exit_combo::save(&root, None).unwrap();
+        assert_eq!(combo("test/plain"), ["guide"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

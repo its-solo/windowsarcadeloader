@@ -5,6 +5,7 @@
 mod bindings;
 mod calibration;
 mod capture;
+mod exit_combo;
 // Wine prefixes: Linux only (the Windows launcher runs the games without one)
 #[cfg(unix)]
 mod prefixes;
@@ -266,6 +267,8 @@ struct App {
     /// The button layout window (`pad_layout.rs`): the machine's gamepad layouts, the
     /// controller edited (None: every controller's layout).
     show_layout: bool,
+    /// The "Exit shortcut" window.
+    exit_combo: exit_combo::ExitCombo,
     pad_layout: LayoutSettings,
     layout_target: Option<String>,
     /// The gamepad of the last captured input (its own layout).
@@ -403,6 +406,7 @@ impl App {
             pointer_priority,
             pointer_selected: None,
             show_layout: false,
+            exit_combo: Default::default(),
             pad_layout,
             layout_target: None,
             last_pad: None,
@@ -611,7 +615,12 @@ impl App {
                     self.last_pad = Some(*id);
                 }
             }
-            if !taken && self.show_layout && self.capture.is_none() {
+            if !taken && self.exit_combo.waiting() {
+                match &pad {
+                    Some(events) => events.iter().for_each(|e| self.exit_combo_input(e)),
+                    None => self.exit_combo_input(&ev),
+                }
+            } else if !taken && self.show_layout && self.capture.is_none() {
                 match &pad {
                     Some(events) => events.iter().for_each(|e| self.layout_input(e)),
                     None => self.layout_input(&ev),
@@ -653,8 +662,9 @@ impl App {
                         }
                     }
                 }
-                InputEvent::Key(code, true) if code == crate::keys::KEY_ESC && self.capture.is_some() => {
+                InputEvent::Key(code, true) if code == crate::keys::KEY_ESC && (self.capture.is_some() || self.exit_combo.waiting()) => {
                     self.capture = None;
+                    self.exit_combo.cancel();
                     self.status = "cancelled".into();
                     self.esc_cancel = Some(Instant::now());
                     continue;
@@ -665,6 +675,7 @@ impl App {
                 self.bind(c);
             }
         }
+        self.exit_combo_poll();
         if self.capture.as_ref().is_some_and(|c| c.started.elapsed() > CAPTURE_TIMEOUT) {
             self.capture = None;
             self.status = "no input pressed: cancelled".into();
@@ -2696,7 +2707,7 @@ impl eframe::App for App {
         #[cfg(windows)]
         self.runtimes.poll(ctx);
         self.poll_scan();
-        if self.capture.is_some() || self.show_layout {
+        if self.capture.is_some() || self.show_layout || self.exit_combo.waiting() {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
     }
@@ -2738,6 +2749,7 @@ impl eframe::App for App {
                         .on_hover_text("the gamepad's 8 arcade buttons: modern, classic or your own layout, in every game");
                     ui.toggle_value(&mut self.show_players, "🎮 Players")
                         .on_hover_text("which gamepad is player 1, 2...: a priority list over the frontend's order");
+                    self.exit_combo_toggle(ui);
                 });
                 ui.menu_button("🎫 Cards", |ui| {
                     ui.toggle_value(&mut self.show_card, "🎫 NESiCA card")
@@ -2750,6 +2762,7 @@ impl eframe::App for App {
         // Esc (window focused, no game running, no input awaited) quits, as Exit
         let esc = ui.input(|i| i.key_pressed(egui::Key::Escape))
             && self.capture.is_none()
+            && !self.exit_combo.waiting()
             && self.running.is_none()
             && self.esc_cancel.is_none_or(|t| t.elapsed() > Duration::from_millis(500));
         egui::Panel::bottom("status").show(ui, |ui| {
@@ -2782,6 +2795,7 @@ impl eframe::App for App {
         self.virtual_window(ui.ctx());
         self.players_window(ui.ctx());
         self.layout_window(ui.ctx());
+        self.exit_combo_window(ui.ctx());
         self.card_window(ui.ctx());
         self.eamuse_window(ui.ctx());
         egui::Panel::left("games").resizable(true).default_size(320.0).show(ui, |ui| self.game_list(ui));

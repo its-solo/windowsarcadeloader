@@ -283,6 +283,9 @@ pub fn compile(table: &MapTable, parse: fn(&str) -> Option<Source>) -> Result<Ma
     Ok(out)
 }
 
+/// A trigger is pressed, as a button of the exit combo, past this value (of 32767).
+pub const PRESSED: i32 = 16000;
+
 /// Physical state of one device and its contribution to a player's stick.
 pub struct DeviceState {
     pub player: usize,
@@ -311,9 +314,12 @@ impl DeviceState {
         }
     }
 
-    /// True when every source is pressed (for the exit combo).
+    /// True when every source is pressed (for the exit combo), a trigger past `PRESSED`.
     pub fn all_pressed(&self, sources: &[Source]) -> bool {
-        !sources.is_empty() && sources.iter().all(|s| matches!(self.value(s), Value::Digital(true)))
+        !sources.is_empty() && sources.iter().all(|s| match self.value(s) {
+                Value::Digital(pressed) => pressed,
+                Value::Analog(v, _) => v > PRESSED,
+            })
     }
 
     pub fn contribution(&self, deadzone: i16) -> StickState {

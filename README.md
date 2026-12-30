@@ -85,7 +85,8 @@ With PulseAudio in place of PipeWire, its 32-bit ALSA plugin: `libasound2-plugin
 * Frontend: `dist/arcade-loader` without a game opens the GUI: every game, its controls mapped
   per device (keyboard, gamepad, wheel) into `userprofiles/`, its dump folder, launch. The
   star before a game's name makes it a favourite; "Installed only" and "Favourites only"
-  shorten the list. Esc (any keyboard) or Back+Start stops the game. The "Input devices" menu has
+  shorten the list. Esc (any keyboard) or Back+Start
+  ("Exit shortcut" in the "Input devices" menu changes these buttons) stops the game. The "Input devices" menu has
   [Wheel calibration](#wheel-calibration), [Virtual gamepads](#virtual-gamepads), "Button
   layout" and "Players" ([Players and devices](#players-and-devices)). In the "Cards" menu,
   "NESiCA card" sets the player's card of every NESiCA game (`userprofiles/nesica-card.yaml`):
@@ -142,6 +143,8 @@ Every device is found at launch, and the players are given out with no setup; th
   by USB `vendor:product`) goes first, as the gamepads' one does.
 * **Keyboard**: the cabinet panel layout (top row Ctrl Alt Space C, bottom row Shift Z X V),
   F1 service, F2 test, Esc stops the game.
+* **Quit from the gamepad**: Back + Start held together, or your own buttons: "Exit shortcut" in the
+  GUI's "Input devices" (`userprofiles/exit-combo.yaml`), for every game.
 * Only the launcher's inputs reach the game: the payloads hide the real keyboard, mouse,
   DirectInput, XInput and winmm joysticks from it, so a device never acts twice.
 
