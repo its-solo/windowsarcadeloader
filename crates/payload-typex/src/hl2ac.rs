@@ -131,8 +131,8 @@ unsafe extern "system" fn set_cursor_pos(x: i32, y: i32) -> i32 {
 /// The engine keys held by the payload (bits: [`KEYS`]).
 static KEYS_HELD: AtomicUsize = AtomicUsize::new(0);
 /// The engine's binds the virtual stick presses: W forward, S back, A / D strafe (the left
-/// stick past half way), Ctrl duck (b3), Space jump (b4), R reload (b5); virtual keys.
-const KEYS: [u16; 7] = [b'W' as u16, b'S' as u16, b'A' as u16, b'D' as u16, 0x11, 0x20, b'R' as u16];
+/// stick past half way), Ctrl duck (b3), Space jump (b4), R reload (b5), Shift run (b8); virtual keys.
+const KEYS: [u16; 8] = [b'W' as u16, b'S' as u16, b'A' as u16, b'D' as u16, 0x11, 0x20, b'R' as u16, 0x10];
 /// The first bit of the mouse buttons in the held set (after [`KEYS`]).
 const MOUSE_BIT: usize = KEYS.len();
 /// Its mouse buttons: MOUSE1 fire (b1), MOUSE2 alt fire (b2).
@@ -179,6 +179,7 @@ fn binds() {
             | (stick.pressed(button::B3) as usize) << 4
             | (stick.pressed(button::B4) as usize) << 5
             | (stick.pressed(button::B5) as usize) << 6
+            | (stick.pressed(button::B8) as usize) << 7
             | (stick.pressed(button::B1) as usize) << MOUSE_BIT
             | (stick.pressed(button::B2) as usize) << (MOUSE_BIT + 1);
         let held = KEYS_HELD.swap(wanted, Ordering::Relaxed);
