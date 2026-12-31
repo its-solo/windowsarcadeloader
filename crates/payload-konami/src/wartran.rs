@@ -20,7 +20,8 @@
 //! replaced by the pointer (`gun_read`).
 //!
 //! Native inputs for `native_map`: `start trigger option shoulder sense offscreen` (players
-//! 1-4), `test service coin`.
+//! 1-4; `shoulder` and `sense` lower the gun, held against the shoulder otherwise),
+//! `test service coin`.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -71,7 +72,6 @@ const DEFAULT_MAP: &[(&str, &str)] = &[
     ("start", "start"),
     ("b1", "trigger"),
     ("b2", "option"),
-    ("b3", "shoulder"),
     ("b6", "offscreen"),
     ("test", "test"),
     ("service", "service"),
@@ -152,16 +152,19 @@ fn hub_switches(reply: &mut [u8]) {
 /// The 0x601 board's poll (command 0x49, 17 bytes: a byte, then the data): data bytes 0-3 /
 /// 4-7 / 8-11 counters of players 1-4 (the test menu's opt / shuld / gundata num, left 0),
 /// bytes 12-14 the guns' OPTION, SHOULDER, SENSE switches (bit 3 - player, active low).
+/// SHOULDER and SENSE tell that the rifle is held against the shoulder: the game shows a
+/// player's sight in the stages (and the scoped weapons' own zoom) only with both (0x45cc70).
+/// No PC gun or mouse has them: active, the `shoulder` / `sense` controls release them.
 fn gun_switches(reply: &mut [u8]) {
     let mut d = [0u8; 16];
-    d[12..15].fill(0x0f);
+    d[12] = 0x0f;
     for (player, pressed) in controls().iter().enumerate() {
         let bit = 0x08 >> player;
         for n in pressed {
             match n {
                 Native::Option => d[12] &= !bit,
-                Native::Shoulder => d[13] &= !bit,
-                Native::Sense => d[14] &= !bit,
+                Native::Shoulder => d[13] |= bit,
+                Native::Sense => d[14] |= bit,
                 _ => {}
             }
         }

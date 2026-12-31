@@ -5139,8 +5139,12 @@ message goes to the payload log). `wartran.rs`, `two_screens.rs`.
   P2 0x20, P3 0x10, P4 0x08) and SERVICE 0x40, byte 2 TRIGGER (same bits), byte 1 TEST 0x02
   and the coin mech 0x01, bytes 4-5 the coin counter (big endian, the game counts its steps).
   Board 3's command 0x49 (17 bytes: 1, then data): bytes 12-14 OPTION, SHOULDER, SENSE of the
-  four guns (bit 3 - player, active low); bytes 0-11 counters shown in a debug screen, 0. The
-  test menu opens on TEST's press (an edge) during the attract, P1/P2 trigger move, P1 start
+  four guns (bit 3 - player, active low); bytes 0-11 counters shown in a debug screen, 0.
+  SHOULDER and SENSE (the rifle held against the shoulder) are active by default, the
+  `shoulder` / `sense` natives release them: the game shows a player's sight in the stages
+  only with both (0x45cc70, issue #174), as the scoped weapons' own zoom (0x45c675); it reads
+  their levels only, no press edge. Command 0x47 (data `01 mask`) is an output, a bit per gun
+  (`01 0f`, `01 07`...), its 1-byte reply a status: 0. The test menu opens on TEST's press (an edge) during the attract, P1/P2 trigger move, P1 start
   executes; INPUT CHECK shows the four players.
 - **Security plugs.** Hub commands 0x40 / 0x41 select the system / game plug, 0x48 reads its
   64 bytes: the game plug holds the region at bytes 3.. (11 known: `GND00JA`, `GKD00UA`,
