@@ -358,6 +358,10 @@ fn card_file(card_id: &[u8], data_type: u32) -> String {
 /// Card data type of a session read (Fighting EX Layer, after the card is accepted): no
 /// session (no data) is "this NESiCA cannot be used".
 const CARD_GET_SESSION: u32 = 401;
+/// The cabinet's session read (Magical Beat, at boot): the same answer.
+const CABINET_GET_SESSION: u32 = 402;
+/// The card's binary save read (`/root/card_bdata`).
+const CARD_BDATA_READ: u32 = CARD_XML_READS[1].0;
 
 /// The session of a session read, whose parameter is `<root><info>...<card_id>`,
 /// `<mac_addr>...`: the card server's `/root/session` answer.
@@ -501,6 +505,17 @@ const CARD_NO_REISSUE: u32 = 27;
 /// before their data is read.
 fn register() -> bool {
     std::env::var("WAL_NESYS_REGISTER").is_ok_and(|v| v == "1")
+}
+
+/// `WAL_NESYS_STRICT=1` (Magical Beat): the game checks the answers.
+/// - Card answers: a successful one without data has not arrived yet, the request is sent again
+///   for ever. A card insert answers the new card, a binary save read of a card without one an
+///   empty record. The cabinet's session (read at boot with the default card id, never
+///   registered) is answered too.
+/// - Income answers: the request's income type and action (0 start, 1 end, 2 continue), else
+///   "a communication error occurred" on the screen.
+fn strict() -> bool {
+    std::env::var("WAL_NESYS_STRICT").is_ok_and(|v| v == "1")
 }
 
 /// The file marking a registered card.
@@ -652,6 +667,18 @@ fn handle(pipe: &Pipe, command: u32, data: &[u8]) {
             if card.is_empty() && u32_at(data, 16) == CARD_GET_SESSION {
                 card = session_xml(&data[24.min(data.len())..]).into_bytes();
             }
+            if strict() && u32_at(data, 16) == CABINET_GET_SESSION {
+                let session = card_answer(session_xml(&data[24.min(data.len())..]).into_bytes());
+                send(pipe, CARD_SELECT_REPLY, &card_status(100, &session));
+                return;
+            }
+            if strict() && card.is_empty() && u32_at(data, 16) == CARD_BDATA_READ {
+                card = format!(
+                    "<?xml version='1.0' encoding='UTF-8'?>\r\n<root>\r\n\t<card_bdata>\r\n\t\t<card_id>{}</card_id>\r\n\t\t<bdata></bdata>\r\n\t\t<bdata_size>0</bdata_size>\r\n\t</card_bdata>\r\n</root>\r\n",
+                    card_id_text(data)
+                )
+                .into_bytes();
+            }
             // the card's detail records (Street Fighter V): none yet
             if card.is_empty() && u32_at(data, 16) == CARD_DETAIL_READ {
                 card = b"<?xml version='1.0' encoding='UTF-8'?>\r\n<root>\r\n\t<card_detail>\r\n\t</card_detail>\r\n</root>\r\n".to_vec();
@@ -703,6 +730,11 @@ fn handle(pipe: &Pipe, command: u32, data: &[u8]) {
                 log!("nesys: card insert {:?} type {} data {:02x?}", String::from_utf8_lossy(&data[..16.min(data.len())]), u32_at(data, 16), &data[16.min(data.len())..]);
                 let _ = std::fs::write(registered_file(data), b"");
             }
+            if strict() {
+                let saved = card_answer(std::fs::read(card_file(data, CARD_XML_READS[0].0)).unwrap_or_default());
+                send(pipe, CARD_INSERT_REPLY, &card_status(100, &saved));
+                return;
+            }
             send(pipe, CARD_INSERT_REPLY, &Out::default().u32(1).u32(0).u32(0).u32(0).0)
         }
         CARD_UPDATE_REQUEST => {
@@ -743,7 +775,14 @@ fn handle(pipe: &Pipe, command: u32, data: &[u8]) {
         }
         CARD_REISSUE_REQUEST => send(pipe, CARD_REISSUE_REPLY, &card_status(100, &[])),
         INCOME_START_REQUEST | INCOME_END_REQUEST | INCOME_CONTINUE_REQUEST | INCOME_FREE_START_REQUEST => {
-            send(pipe, INCOME_STATUS_REPLY, &Out::default().u32(0).u32(1).0)
+            // { char cardId[16]; u32 incomeType; u32 paramSize; param }
+            let (kind, action) = match command {
+                _ if !strict() => (0, 1),
+                INCOME_END_REQUEST => (u32_at(data, 16), 1),
+                INCOME_CONTINUE_REQUEST => (u32_at(data, 16), 2),
+                _ => (u32_at(data, 16), 0),
+            };
+            send(pipe, INCOME_STATUS_REPLY, &Out::default().u32(kind).u32(action).0)
         }
         // Groove Coaster's rankings: { u32 cmd_type; u32 tenpo_id; u32 paramSize; param }, answered
         // { u32 result (1: OK); u32 size; data } (NesysService.exe 0x41F280 / 0x41F6D0)

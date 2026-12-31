@@ -1051,7 +1051,8 @@ import it statically, so it loads before the game entry point: no injector neede
 * **Registry** (`registry.rs`): writes `HKLM\SOFTWARE\TAITO\NESiCAxLive` and `...\TYPEX`
   values at load (32-bit view, Wine redirects to Wow6432Node) instead of hooking the registry
   API. Values the game writes back (GameResult, IOError*) are reset each launch.
-  `WAL_NESICA_REG=Name=value,...` overrides (e.g. `Resolution=0` for SD).
+  `WAL_NESICA_REG=Name=value,...` overrides (e.g. `Resolution=0` for SD). `CoinCredit` is 1 (one
+  coin per credit) with the common free play option off (`WAL_NESICA_FREEPLAY`, `WAL_FREEPLAY`).
 * **D: drive** (`drive.rs`): IAT hooks on the game's kernel32 file APIs (CreateFile,
   GetFileAttributes(Ex), Create/RemoveDirectory, DeleteFile, FindFirstFile(Ex), SetCurrentDirectory,
   GetDiskFreeSpaceEx, MoveFile(Ex), CopyFile, A and W) rewrite `D:\...` to
@@ -1068,11 +1069,17 @@ import it statically, so it loads before the game entry point: no injector neede
   kofxiiiclimax, persona4ultimix, usf4, darius) or a file in the game directory (KOF XIII Climax
   ships `303002.key`, identical to the built-in one). Replies `<u32 len><blob>` (`<u32 0>` on
   error): SIMPLEBLOB for the game key, or for KOF XIII Climax (`WAL_NESICA_CRYPT_REPLY=plaintext`)
-  a PLAINTEXTKEYBLOB RSA-encrypted with the game key. Uses CryptoAPI (Wine rsaenh).
+  a PLAINTEXTKEYBLOB RSA-encrypted with the game key. Magical Beat wants the plaintext one too (issue
+  #188): it decrypts `Resource\kfe.dat`, whose `DE AD BE AF` start sets a flag (0x175B0F8) its four
+  stage input functions (0x425D00-0x425E90) test: without it the menus work, the stages do not. Uses CryptoAPI (Wine rsaenh).
   Wine fix: BBCF imports the reply with `CryptImportKey(SIMPLEBLOB, hPubKey = 0)`, which Windows
   resolves to the container's AT_KEYEXCHANGE key but Wine rejects (NTE_BAD_PUBLIC_KEY, then the
   game asserts "Decrypt failed" when a match starts).
   The game's `CryptImportKey` is IAT-hooked to pass `CryptGetUserKey(AT_KEYEXCHANGE)`.
+* **Strict NESYS answers** (`WAL_NESYS_STRICT=1`, Magical Beat): a successful card answer without
+  data is requested again for ever, so the card insert answers the new card and a missing
+  `/root/card_bdata` an empty one; the income answer (0x124) must be the request's `{ income type
+  (offset 16), action (0 start, 1 end, 2 continue) }`, else 通信エラー on the screen.
 * **NESYS message size**: requests are read whole (`ERROR_MORE_DATA` loop); BBCF uploads a
   ~60 KB play log (`UPLOAD_CONFIG`), which used to break the pipe and show "NESiCA offline".
 * **BBCF shop hours**: NESiCA is disabled outside the test menu OPEN/CLOSE TIME (red
@@ -13690,7 +13697,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `kof-2002-um` | The King of Fighters 2002 Unlimited Match | nesica | works (user) | `WAL_D3D9_QUERY_FIX` (event query polled into a 1-byte variable: DXVK writes 4 bytes over the saved EBP) |
 | `kof-98-umfe` | The King of Fighters '98 Ultimate Match Final Edition | nesica | works (user) | `WAL_D3D9_QUERY_FIX` (event query polled into a 1-byte variable: DXVK writes 4 bytes over the saved EBP) |
 | `kof-xiii-climax` | The King of Fighters XIII Climax | nesica | in game, movies | key file 303002.key, crypto plaintext reply, dshow find-filter, xact, remuxed opening.wmv |
-| `magical-beat` | Magical Beat | nesica | works (user) | key magicalbeat, init wait patch |
+| `magical-beat` | Magical Beat | nesica | works (user) | key magicalbeat, plaintext key reply (stage controls), NESiCA card, free play option |
 | `nitroplus-blasterz` | Nitroplus Blasterz: Heroines Infinite Duel | nesica | works (user) | - |
 | `persona-4-arena` | Persona 4 The Ultimate in Mayonaka Arena | nesica | works (user: perfect) | key persona4arena, plaintext reply, NESYS on, shop hours patch 0x6C9D0 |
 | `persona-4-ultimax` | Persona 4 The Ultimax Ultra Suplex Hold | nesica | works (user) | shop hours patch |

@@ -4,7 +4,9 @@
 //! the real Wine registry before the game runs. Error values the game reported during the
 //! previous run (GameResult, IOError*) are reset every launch.
 //!
-//! Override with `WAL_NESICA_REG`, e.g. `Resolution=0,CoinCredit=1`.
+//! Override with `WAL_NESICA_REG`, e.g. `Resolution=0,CoinCredit=1`. `CoinCredit` (coins per
+//! credit) is 0, free play, unless the common free play option is off (`WAL_NESICA_FREEPLAY`, else
+//! `WAL_FREEPLAY`): 1 coin per credit.
 //!
 //! The NESiCA payload always writes them. Type X payload games built for NESiCAxLive read them
 //! too: written only when the profile sets `WAL_NESICA_REG` ([`init_if_set`]). 3D Cosplay
@@ -56,6 +58,7 @@ pub fn init() {
             .and_then(|(_, v)| v.trim().parse().ok())
             .unwrap_or(default)
     };
+    let free_play = crate::free_play("WAL_NESICA_FREEPLAY").unwrap_or(true);
 
     for key in KEYS {
         let mut hkey: HKEY = std::ptr::null_mut();
@@ -77,7 +80,8 @@ pub fn init() {
             continue;
         }
         for (name, default) in VALUES {
-            let value = value_of(name, *default);
+            let default = if *name == "CoinCredit" && !free_play { 1 } else { *default };
+            let value = value_of(name, default);
             let cname = format!("{name}\0");
             unsafe {
                 RegSetValueExA(hkey, cname.as_ptr(), 0, REG_DWORD, (&value as *const u32).cast(), 4);
