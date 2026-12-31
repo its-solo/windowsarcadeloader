@@ -416,6 +416,7 @@
 - {game: puyo-puyo-quest-arcade, exe: bin/Pj24App.exe, size: 32812032, md5: 86556a03ab2b8273bdc3b44faa8c9fd3}
 - {game: puzzle-and-dragons-battle-tournament, exe: game.exe, size: 5577728, md5: 7e1f0eda24bb82552422b047e92c0795}
 - {game: puzzle-bobble, exe: game.exe, size: 27123712, md5: 0564b247d83e0ee3b24178054ecb9d61}
+- {game: quake-arcade-tournament-edition, exe: glquake.exe, size: 556544, md5: 45f59de826c1f916d754eb15996d7f76}
 - {game: quake-arcade-tournament-edition, exe: glquake_decrypted.exe, size: 560640, md5: 1ed81279f07f804fee05e601a7542c57}
 - {game: r-tuned, exe: dsr, size: 4445032, md5: 99c510559613e853089064ee5ffcafac}
 - {game: rabbids-hollywood, exe: Game.exe, size: 650752, md5: 03e0ee884fcfa5333cd8ce7e700040cc, marker: GameLauncher.exe, marker_size: 378368}

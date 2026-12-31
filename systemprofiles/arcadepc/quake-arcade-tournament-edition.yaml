@@ -2,8 +2,9 @@
 # arcade's accounting, menus and tickets, 1.30 r3; OpenGL, 640x480, 32-bit) - template, override
 # values in userprofiles/arcadepc/quake-arcade-tournament-edition.yaml.
 # A one-player shooter: a joystick (move, strafe), a trackball (look), attack, jump and next
-# weapon buttons. glquake.exe is wrapped in its Sentinel dongle's protection: the dump's
-# glquake_decrypted.exe is the same program without it. The cabinet's GCI serial board (the
+# weapon buttons. glquake.exe is wrapped by its Sentinel dongle's shell: the loader answers for the
+# dongle in memory, the file untouched (WAL_LOADER_SENTINEL); glquake_decrypted.exe, the same
+# program without the shell, runs too. The cabinet's GCI serial board (the
 # trackball and buttons) is off; the payload plays its arcade keys and the mouse look from the
 # virtual sticks and shows the attract movies' window (docs §6.3i).
 system: arcadepc
@@ -19,13 +20,15 @@ dll_overrides:
 # and crashed the first map); -fullsbar: the status bar drawn each frame (GLQuake draws it only
 # when it changes and keeps it in the back buffers: the payload's scaling clears them, the HUD
 # only showed when shooting); -nojoy -noipx as the cabinet's glquake.bat
-args: [-nojoy, -noipx, -nogci, -basedir, ., -fullsbar]
+args: [-nojoy, -noipx, -nogci, -basedir, ., -fullsbar, +a_demo, "0"]
 
 # the 3dfx MiniGL (Glide): Wine's OpenGL instead
 hide: [OPENGL32.DLL]
 
 env:
   WAL_ARCADEPC_BOARD: quakearcade
+  # glquake.exe's Sentinel key emulated by wal-loader (glquake_decrypted.exe: started as usual)
+  WAL_LOADER_SENTINEL: "1"
   # the game's 640x480 full-screen mode not set: a borderless screen-sized window (a smaller
   # one is pushed under GNOME's top bar, the HUD cut), the 640x480 picture (its lower left
   # corner) and the movies scaled to its centered 4:3 rectangle
@@ -34,6 +37,9 @@ env:
   WAL_WINDOW_SIZE: screen
   WAL_D3D9_ASPECT: "4:3"
   WAL_GL_CORNER: 640x480
+  # the Windows launcher scales OpenGL games itself (WAL_GL_SCALE=auto): off, the corner scaling above
+  # is this game's (both together drew the window-sized picture's corner magnified)
+  WAL_GL_SCALE: "off"
   WAL_BEZEL: black
   WAL_HIDE_CURSOR: "1"
   # free play off: coins (a coin a credit), the attract's movies between the demos (the free time

@@ -8947,11 +8947,23 @@ Board `radikalbikers` (`radikalbikers.rs`), loaded at the entry point (`payload_
 #### Quake: Arcade Tournament Edition
 
 Lazer-Tron / LBE Systems' Quake cabinet (1998, 1.30 r3: GLQuake 1.07 with the arcade's
-accounting, menus, bots and tickets; OpenGL 640x480, 32-bit). `glquake.exe` is wrapped in its
-Sentinel dongle's protection; the dump's `glquake_decrypted.exe` (the same program without it)
-is the `.windowsloader`. Board `quakearcade` (`quakearcade.rs`), loaded at the entry point
-(`payload_loader`); the dump's 3dfx MiniGL `OPENGL32.DLL` hidden (Wine's OpenGL).
+accounting, menus, bots and tickets; OpenGL 640x480, 32-bit). The `.windowsloader`
+names the cabinet's own `glquake.exe` or `glquake_decrypted.exe` (the same program without its
+Sentinel dongle's protection): both run. Board `quakearcade`
+(`quakearcade.rs`), loaded at the entry point (`payload_loader`); the dump's 3dfx MiniGL
+`OPENGL32.DLL` hidden (Wine's OpenGL).
 
+- **Sentinel dongle** (`WAL_LOADER_SENTINEL=1`, `crates/loader/src/sentinel.rs`, SHA-256 checked;
+  the file is not modified). `glquake.exe` is wrapped by Rainbow's Sentinel SuperPro shell, a
+  script interpreter at its entry point (0xd84410, the script at 0xd82398): it finds the key
+  (developer id 0x8c53), asks its cell 8 two of 32 queries whose answers are in its settings,
+  then one query per encrypted section: the answer is the section's 32-bit seed, checked by a
+  checksum. It reads cell 0 again every two minutes. `wal-loader` replaces the shell's five
+  SuperPro routines in memory; the two seeds were found by trying all 2^32 against the original's
+  own checksums (the code's has three seeds with the same key stream). The shell decrypts, checks
+  and links the game itself; the payload loads at its call of the game's entry point (0xd84aee),
+  the image's import directory set to the game's. Any other executable
+  (`glquake_decrypted.exe`) gets the ordinary start.
 - **Arguments.** `-nogci`: the GCI (Game Control Interface) serial board off, its `gciarcade`
   cvar 0 (without the board the game says OUT OF ORDER). `-basedir .`: the map path
   (`<basedir>/id1/maps/<map>.bsp`) is written into a 64-byte buffer of `map` (0x421ea0): the
@@ -8982,7 +8994,9 @@ is the `.windowsloader`. Board `quakearcade` (`quakearcade.rs`), loaded at the e
   makes the inactive branch return at once (0x41e5d0: `ret`): a cabinet's game is never left.
 - **Picture.** The 640x480 full-screen mode is not set (`WAL_NO_MODE_CHANGE`): a borderless
   screen-sized window, the lower left 640x480 corner scaled to its centered 4:3 rectangle
-  (`WAL_GL_CORNER`, as SiN). A window of the 4:3 rectangle alone (2026-11-23) was pushed under
+  (`WAL_GL_CORNER`, as SiN;
+  `WAL_GL_SCALE=off`: the Windows launcher's own OpenGL scaling on top of it showed a magnified
+  corner). A window of the 4:3 rectangle alone (2026-11-23) was pushed under
   GNOME's top bar, the HUD cut at the bottom. `-fullsbar`: GLQuake draws its status bar only
   when it changes and keeps it in the back buffers, cleared by the scaling (the HUD only showed
   when shooting); with it the bar is drawn each frame. A larger mode (`-width 1440 -height
@@ -13959,7 +13973,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `master-sniper` | Master Sniper | arcadepc | headless tests (2026-12-11): free play attract, start, game mode, stage, player 1 aims, shoots, scope hits; the dump's PC mod removed (its calls taken out of the IL by the payload); attract movies black (runner) | profile `systemprofiles/arcadepc/master-sniper.yaml` |
 | `omatsuri-yasan-kingyo-sukui` | Omatsuri Yasan Kingyo Sukui | arcadepc | user 100% (2026-11-15), 1 player | Cave's goldfish scooping touch game (Direct3D 9, 32-bit, 1024x768, §6.3i, board `omatsuri`): the payload emulates the COM3 I/O board (coins, service, test), plays the touch screen (cursor + DirectInput mouse button events), passes the machine check (`common.log`), native `d3dx9_36` (mesh crash), free play as credits kept at 1 |
 | `omatsuri-yasan-ganso-takoyaki` | Omatsuri Yasan Ganso Takoyaki | arcadepc | user 100% (2026-11-15), 1 player | Cave's takoyaki cooking touch game (Direct3D 9, 32-bit, 1024x768, §6.3i, board `omatsuri`): as Kingyo Sukui, plus the prize dispenser's answer |
-| `quake-arcade-tournament-edition` | Quake: Arcade Tournament Edition | arcadepc | user 100% (2026-11-15), 1 player | Lazer-Tron / LBE Systems' GLQuake cabinet (OpenGL 640x480, 32-bit, §6.3i, board `quakearcade`): its GCI board off (`-nogci`), the payload posts its arcade keys (`AUX1`..`AUX32` through the scan code table) and the mouse look, shows and fits the attract movies' window, `-basedir .` (a map path overflow), free play as the operator's free time, the mouse as the trackball (pedal axes) |
+| `quake-arcade-tournament-edition` | Quake: Arcade Tournament Edition | arcadepc | user 100% (2026-11-15), 1 player | Lazer-Tron / LBE Systems' GLQuake cabinet (the original `glquake.exe`, its Sentinel SuperPro dongle emulated in memory by `wal-loader`: `WAL_LOADER_SENTINEL`, or `glquake_decrypted.exe`) (OpenGL 640x480, 32-bit, §6.3i, board `quakearcade`): its GCI board off (`-nogci`), the payload posts its arcade keys (`AUX1`..`AUX32` through the scan code table) and the mouse look, shows and fits the attract movies' window, `-basedir .` (a map path overflow), free play as the operator's free time, the mouse as the trackball (pedal axes) |
 | `dream-hunting` | Dream Hunting | arcadepc | user 100% (2026-11-12), 1 gun | Dream Gun's hunting game (`DreamGun.exe`, DirectDraw / Direct3D immediate mode 640x480, 32-bit, §6.3i): its COM1 gun board emulated (trigger, coins, test, zoom, walking joystick, the shot's place through the game's calibration), free play by the coin count, the payload's crosshair drawn into its DirectDraw back buffer (the game's mouse reticle hidden), Wine's DirectDraw |
 | `photo-finish-racing` | Photo Finish Racing | arcadepc | user 100% (2026-11-12), 3 players | Competitive Edge Games' horse racing derby (Direct3D 8, 32-bit, §6.3i, board `photofinish`): the ball drop holes (pulses) and credit switches given as the keys it polls, its COM1 relay board emulated, free play as `PhotoFinish.ini`'s `FreePlayMode` (start joins, start again races), 4:3 |
 | `house-of-the-dead-overkill` | The House of the Dead: Overkill | arcadepc | user 100% (2026-11-10), 2 guns | The Typing of the Dead: Overkill's Steam build (BlitzTech, Direct3D 9, 32-bit, §6.3i, board `hotdo`), with gbe_fork's `steam_api.dll` and `steam_settings\` (the game's interface versions): Overkill's menu opened at start (the Typing of the Dead's menu clicked behind a black screen); player 1's gun is the mouse (`GetCursorPos`, DirectInput's system mouse and keyboard); player 2 is a fake online player inside the same game (`hotdo_peer.rs`: Multi Player, Search for online player, Ready), the host running its score, health, reload and weapons; d-pad weapon switch, gun shop cash kept, every level and game mode unlocked (Director's Cut) |

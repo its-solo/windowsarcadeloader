@@ -22,6 +22,7 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod debug;
+mod sentinel;
 mod teratoma;
 
 pub(crate) use wal_inject::{NtQueryInformationProcess, ProcessBasicInformation, read, wide, write};
@@ -154,6 +155,8 @@ fn main() {
         let teratoma = std::env::var("WAL_LOADER_TERATOMA").is_ok_and(|s| s == "1");
         let result = if teratoma {
             teratoma::boot(&pi, &args[1], &payload)
+        } else if sentinel::wanted(&args[1]) {
+            sentinel::prepare(&pi, &args[1], &payload).map(|done| eprintln!("wal-loader: {done}"))
         } else {
             inject(pi.hProcess, pi.hThread, &payload).map(|done| eprintln!("wal-loader: {done}"))
         };
