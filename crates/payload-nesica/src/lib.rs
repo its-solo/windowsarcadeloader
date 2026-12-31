@@ -19,7 +19,7 @@
 //!
 //! Hoshi to Tsubasa no Paradox (Unreal) loads its I/O boards' DLL: this DLL is it (`galaxy.rs`).
 //!
-//! Groove Coaster (`WAL_NESICA_GAME=groovecoaster` / `groovecoasterex` / `groovecoaster474`): `groovecoaster.rs`.
+//! Groove Coaster (`WAL_NESICA_GAME=groovecoaster2` / `groovecoasterex` / `groovecoaster474`): `groovecoaster.rs`.
 //!
 //! Figureheads Ace (`WAL_NESICA_GAME=figureheads`, 64-bit, Unreal Engine 3): `figureheads.rs`, its
 //! servers `figureheads_server.rs`.

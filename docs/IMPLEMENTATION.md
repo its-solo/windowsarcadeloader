@@ -1166,7 +1166,7 @@ cleared).
 
 Taito, 2015 (RHYTHMVADERS 2), `game.exe` 2.06.01 (32-bit, Direct3D 9, portrait 720x1280; the
 dump's `game.exe` is the decrypted build, `game.exe.original` the encrypted one, the dump's
-`dinput8.dll` hidden). Profile `nesica/groove-coaster-2`, `WAL_NESICA_GAME=groovecoaster`
+`dinput8.dll` hidden). Profile `nesica/groove-coaster-2`, `WAL_NESICA_GAME=groovecoaster2`
 (`groovecoaster.rs`, `groovecoaster_server.rs`):
 
 * **Screen.** A 720x1280 window, then a 720x1280 full screen `Reset` that no monitor mode
