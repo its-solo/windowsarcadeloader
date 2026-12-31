@@ -32,7 +32,7 @@ Gaelco...) start from the same launcher, GUI and images, without Wine.
 * **Inputs**: keyboard, gamepads, wheels (calibrated, with an H shifter), light guns (Sinden
   frame, multiple guns), touch from a mouse or a pad stick; a common pad layout for every game;
   the game only sees the launcher's inputs.
-* **Cabinet hardware**: JVS and other I/O boards, keychips and dongles, coin and free play,
+* **Cabinet hardware**: JVS and other I/O boards, keychips and dongles (Sentinel SuperPro: Quake runs from the original, unmodified executable), coin and free play,
   service / test menus, card readers (Aime, Banapass, NESiCA, e-Amusement), cameras and
   microphones without a real device.
 * **Network services**: local ALL.Net, NESiCAxLive, e-Amusement and per-game servers, so online
@@ -823,7 +823,7 @@ as EmulationStation does (120 s), checked for attract mode at full screen or its
 | `master-sniper` | Master Sniper | arcadepc | headless tests (2026-12-11): free play attract, start, game mode, stage, player 1 aims, shoots, scope hits; the dump's PC mod removed (its calls taken out of the IL by the payload); attract movies black (runner) | runs: attract mode / title screen | attract mode (2026-12-15) |  | recoil | not in the test |  |
 | `omatsuri-yasan-kingyo-sukui` | Omatsuri Yasan Kingyo Sukui | arcadepc | user 100% (2026-11-15), 1 player | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
 | `omatsuri-yasan-ganso-takoyaki` | Omatsuri Yasan Ganso Takoyaki | arcadepc | user 100% (2026-11-15), 1 player | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
-| `quake-arcade-tournament-edition` | Quake: Arcade Tournament Edition | arcadepc | user 100% (2026-11-15), 1 player | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
+| `quake-arcade-tournament-edition` | Quake: Arcade Tournament Edition | arcadepc | user 100% (2026-11-15), 1 player | runs: attract mode / title screen, coins, play; the original `glquake.exe` (no decrypted exe needed: its Sentinel SuperPro dongle is emulated in memory, the file untouched) | attract mode (2026-12-15) |  |  | not in the test |  |
 | `dream-hunting` | Dream Hunting | arcadepc | user 100% (2026-11-12), 1 gun | runs: attract mode / title screen | attract mode (2026-12-15) |  | recoil | not in the test |  |
 | `photo-finish-racing` | Photo Finish Racing | arcadepc | user 100% (2026-11-12), 3 players | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
 | `house-of-the-dead-overkill` | The House of the Dead: Overkill | arcadepc | user 100% (2026-11-10), 2 guns | runs: attract mode / title screen | attract mode (2026-12-15) |  | recoil, damage, life, ammo (not seen) | not in the test |  |

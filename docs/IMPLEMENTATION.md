@@ -8918,7 +8918,7 @@ the `.windowsloader`. Board `quakearcade`
   SuperPro routines in memory; the two seeds were found by trying all 2^32 against the original's
   own checksums (the code's has three seeds with the same key stream). The shell decrypts, checks
   and links the game itself; the payload loads at its call of the game's entry point (0xd84aee),
-  the image's import directory set to the game's.
+  the image's import directory set to the game's. No decrypted copy of the executable is needed: the original runs as it is on the cabinet's disk, and the emulation answers only for the exe whose SHA-256 it knows.
 - **Arguments.** `-nogci`: the GCI (Game Control Interface) serial board off, its `gciarcade`
   cvar 0 (without the board the game says OUT OF ORDER). `-basedir .`: the map path
   (`<basedir>/id1/maps/<map>.bsp`) is written into a 64-byte buffer of `map` (0x421ea0): the
