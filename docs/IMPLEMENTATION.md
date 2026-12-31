@@ -715,7 +715,10 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   front when the foreground is another program's.
 * `win/guns.rs`: Raw Input mice, one by one (`RIDEV_INPUTSINK`). Guns: known USB ids (Sinden
   16C0:0F01/0F02/0F38/0F39, Gun4IR 2341:8042-8045, AimTrak D209:1601-1608) or a product name
-  naming a gun (Retro Shooter: 0483:575x is a generic id); mice fill the other players. Absolute reports (0..65535) aim directly, with
+  naming a gun (Retro Shooter: 0483:575x is a generic id); mice fill the other players (the mouse
+  of a wireless receiver shared with a keyboard, Logitech Unifying, comes after the other mice, as
+  does a keyboard's mouse part when it is the only pointer; a keyboard's macro node never plays:
+  `players::keyboard_mouse_plays`, issue #154). Absolute reports (0..65535) aim directly, with
   the off-screen debounce; relative ones move over `mouse_screen`; `mouse_wrap` trackball.
   `guns_grab` has no Windows equivalent.
 * `fsutil.rs`: run directory links: folders are junctions (symlinks when the dump is on a
@@ -2227,7 +2230,20 @@ is replaced by the full range while uncalibrated (for the test menu's I/O test).
 movies' info windows (`movinfowin_top` / `_bottom`, black GDI popups created visible, shown
 only when a flag changes) are created hidden: black boxes over the game otherwise. Its 2D
 screens follow the window's client size, so a 1360x768 gamescope screen (a screen-sized window
-or the engine's fullscreen left them in a corner).
+or the engine's fullscreen left them in a corner). On Windows the borderless cover answers the
+picture's client size from the moment the device is made (`cover_borderless`, before the window
+is placed): from the second start the video memory was already measured and the game read the
+size at once, laying its screens out for the whole screen (logos and menus in the top left corner).
+Mouse buttons: every posted mouse message carries all the buttons held (the `MK_` flags after the
+change), a mouse move restates them, repeated every 60 ms while a button is held and for 600 ms
+after the last release: a message the engine missed never leaves fire stuck down. Keyboard: the
+profile adds Space / C / R for jump / duck / reload and clears the default keys of players 2 and 3
+(A S D W R F G Q, I J K L...) that pressed their buttons along with the movement and aim keys.
+Free play is held on (`keep_free_play`: `g_Global` written again whenever the game changed it, a
+mode's start or the test menu's settings read again). Free play off (coin play): a coin weight of
+0 (no `config.bin`) becomes 2 coins a credit, and the coins and credits (`m_CoinCount` +0x4,
+`m_CreditCount` +0x8) are kept between runs in `hl2ac_credits.txt` (`WAL_TYPEX_HL2AC_CREDITS`
+for another file), restored 3 s after the start (`keep_credits`).
 Offline: "NESYS card can't be used now", the game start screen's START plays without a card.
 Two dumps: the original (hl2.exe imports `Xio_Init` from xioman.dll and starts XIO itself: the
 payload's own start is left out, a second one fails and leaves no input; engine.dll checks the
