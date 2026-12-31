@@ -49,15 +49,16 @@ const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub fn run(root: &Path) -> Result<()> {
     let root = root.to_path_buf();
+    let title = window_title(&root);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Windows Arcade Loader")
+            .with_title(&title)
             .with_app_id("windows-arcade-loader")
             .with_inner_size([1100.0, 720.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "Windows Arcade Loader",
+        &title,
         options,
         Box::new(move |cc| {
             let ctx = cc.egui_ctx.clone();
@@ -66,6 +67,13 @@ pub fn run(root: &Path) -> Result<()> {
         }),
     )
     .map_err(|e| anyhow::anyhow!("GUI: {e}"))
+}
+
+/// The window's title, with the version of the release package (its `VERSION` file; a source tree
+/// has none).
+fn window_title(root: &Path) -> String {
+    let version = std::fs::read_to_string(root.join("VERSION")).unwrap_or_default();
+    format!("Open Arcade Loader {}", version.trim()).trim_end().to_string()
 }
 
 struct Game {
@@ -1330,14 +1338,15 @@ impl App {
             if ui.checkbox(&mut self.installed_only, "Installed only").changed() {
                 self.save_settings();
             }
-            let count = installed.iter().filter(|i| **i).count();
-            ui.weak(format!("{count} / {} installed", self.games.len()));
+            let listed = self.games.iter().filter(|g| self.platform_listed(g)).count();
+            let count = self.games.iter().zip(&installed).filter(|(g, i)| **i && self.platform_listed(g)).count();
+            ui.weak(format!("{count} / {listed} installed"));
         });
         ui.horizontal(|ui| {
             if ui.checkbox(&mut self.favourites_only, "Favourites only").changed() {
                 self.save_settings();
             }
-            let count = self.games.iter().filter(|g| self.favourites.contains(&g.id)).count();
+            let count = self.games.iter().filter(|g| self.favourites.contains(&g.id) && self.platform_listed(g)).count();
             ui.weak(format!("{count} ★"));
         });
         self.platform_filter(ui);
@@ -1354,7 +1363,7 @@ impl App {
                 if self.installed_only && !ready {
                     continue;
                 }
-                if !self.platforms.is_empty() && !self.platforms.contains(&g.platform) {
+                if !self.platform_listed(g) {
                     continue;
                 }
                 let favourite = self.favourites.contains(&g.id);
@@ -1379,6 +1388,11 @@ impl App {
         if let Some(i) = clicked {
             self.select(i);
         }
+    }
+
+    /// Whether the systems menu lists the game's arcade system.
+    fn platform_listed(&self, game: &Game) -> bool {
+        self.platforms.is_empty() || self.platforms.contains(&game.platform)
     }
 
     /// The game list's "By system" menu: one or several arcade systems.
@@ -2804,7 +2818,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::Panel::top("toolbar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.strong("Windows Arcade Loader");
+                ui.strong("Open Arcade Loader");
                 ui.separator();
                 let scan = ui
                     .add_enabled(self.scanning.is_none(), egui::Button::new("🔎 Scan a folder of dumps…"))
