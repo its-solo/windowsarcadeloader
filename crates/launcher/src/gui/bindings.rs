@@ -187,12 +187,28 @@ pub fn binding(c: Captured, row: &Row) -> Option<(String, String)> {
     Some((src, row.dst(invert)))
 }
 
+/// Takes `src` off a row; the other rows it drives (`b1,start`) keep it.
+pub fn unbind(table: &mut MapTable, device: Device, row: &Row, src: &str) {
+    let Some(dst) = table.get(src) else { return };
+    let kept: Vec<&str> = dst
+        .split(',')
+        .map(str::trim)
+        .filter(|d| !row_of(device, src, d).is_some_and(|(t, k, _)| t == row.target && k == row.kind))
+        .collect();
+    if kept.is_empty() {
+        table.remove(src);
+    } else {
+        let kept = kept.join(",");
+        table.insert(src.to_string(), kept);
+    }
+}
+
 /// Sets `src -> dst` in a table (`replace`: the row's other inputs removed), the same physical
 /// input under another name (`lb` for `l1`) replaced.
 pub fn assign(table: &mut MapTable, device: Device, row: &Row, src: &str, dst: &str, replace: bool) {
     if replace {
         for (s, _) in bound(table, device, row) {
-            table.remove(&s);
+            unbind(table, device, row, &s);
         }
     }
     let parsed = device.parse(src);
@@ -491,6 +507,24 @@ mod tests {
         assert_eq!(t, table(&[("y", "b2"), ("l1", "b1")]));
         assert_eq!(diff(&base, &t), table(&[("x", "none"), ("lb", "none"), ("l1", "b1")]));
         assert!(diff(&base, &base).is_empty());
+    }
+
+    #[test]
+    fn shared_input_split() {
+        let (d, start) = (Device::Gun, row("start", RowKind::Button));
+        let base = table(&[("BTN_LEFT", "b1,start"), ("BTN_MIDDLE", "start")]);
+        // start removed from the trigger: it still fires
+        let mut t = base.clone();
+        unbind(&mut t, d, &start, "BTN_LEFT");
+        assert_eq!(t, table(&[("BTN_LEFT", "b1"), ("BTN_MIDDLE", "start")]));
+        assert_eq!(diff(&base, &t), table(&[("BTN_LEFT", "b1")]));
+        // another start button (replace): the same
+        let mut t = base.clone();
+        assign(&mut t, d, &start, "BTN_1", "start", true);
+        assert_eq!(t, table(&[("BTN_LEFT", "b1"), ("BTN_1", "start")]));
+        // the only target: the entry goes
+        unbind(&mut t, d, &start, "BTN_1");
+        assert_eq!(t, table(&[("BTN_LEFT", "b1")]));
     }
 
     #[test]

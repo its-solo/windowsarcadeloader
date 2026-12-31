@@ -1872,7 +1872,7 @@ impl App {
                                 )
                                 .on_hover_text(format!("{src}: remove"));
                             if chip.clicked() {
-                                action = Some(Action::Remove(src));
+                                action = Some(Action::Remove(row.clone(), src));
                             }
                         }
                     });
@@ -1911,9 +1911,7 @@ impl App {
             });
         });
         match action {
-            Some(Action::Remove(src)) => self.edit(device, |t| {
-                t.remove(&src);
-            }),
+            Some(Action::Remove(row, src)) => self.edit(device, |t| bindings::unbind(t, device, &row, &src)),
             Some(Action::Capture(row, replace)) => self.start_capture(device, row, replace),
             Some(Action::Cancel) => self.capture = None,
             Some(Action::Reset) => {
@@ -2799,7 +2797,7 @@ fn terminate(child: &Child) {
 }
 
 enum Action {
-    Remove(String),
+    Remove(Row, String),
     Capture(Row, bool),
     Cancel,
     Reset,

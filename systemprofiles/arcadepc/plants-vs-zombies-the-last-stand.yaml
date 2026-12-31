@@ -73,17 +73,26 @@ env:
 input:
   guns_enabled: true
   stick_as_dpad: false
+  # The trigger shoots (the game) and is the Shell's start button too (from the attract: the
+  # start screen, then a shot at its button starts); take it off Start in the game's controls
+  # to part them
+  gun:
+    BTN_LEFT: b1,start
+  gamepad:
+    x: b1,start
+  keyboard:
+    p1:
+      KEY_LEFTCTRL: b1,start
 
-# The trigger shoots (the game) and is the Shell's start button too (from the attract: the
-# start screen, then a shot at its button starts); start, coin: the Shell's I/O board's.
+# start, coin: the Shell's I/O board's.
 native_map:
-  b1: trigger+start
+  b1: trigger
   start: start
   coin: coin
 
 controls:
   lx: Gun aim (x)
   ly: Gun aim (y)
-  b1: Trigger (also start - from the attract the start screen, shoot its button to play)
-  start: Start
+  b1: Trigger
+  start: Start (from the attract the start screen, shoot its button to play)
   coin: Coin

@@ -26,6 +26,17 @@ input:
   # each player's gun (or mouse) aims, its trigger shoots
   guns_enabled: true
   stick_as_dpad: false
+  # the trigger also presses its player's START (a game started or joined with the gun alone);
+  # the cabinet has a START button: take the trigger off Start in the game's controls to part them
+  gun:
+    BTN_LEFT: b1,start
+  gamepad:
+    x: b1,start
+  keyboard:
+    p1:
+      KEY_LEFTCTRL: b1,start
+    p2:
+      KEY_A: b1,start
 
 # the virtual sticks' inputs -> the Linux loader's actions (its controls.ini names)
 native_map:

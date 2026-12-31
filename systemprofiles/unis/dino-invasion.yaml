@@ -20,15 +20,26 @@ input:
   # each player's gun (or mouse) aims, its trigger shoots
   guns_enabled: true
   stick_as_dpad: false
-
-# The trigger also presses start: shoot to start or join, no start button needed on a gun.
-native_map:
-  b1: trigger+start
+  # the trigger also presses its player's START (a game started or joined with the gun alone);
+  # take the trigger off Start in the game's controls to part them
+  gun:
+    BTN_LEFT: b1,start
+  gamepad:
+    x: b1,start
+  keyboard:
+    p1:
+      KEY_LEFTCTRL: b1,start
+    p2:
+      KEY_A: b1,start
+    p3:
+      KEY_RIGHTCTRL: b1,start
+    p4:
+      KEY_KP0: b1,start
 
 controls:
   lx: Gun aim (x)
   ly: Gun aim (y)
-  b1: Trigger (and start)
+  b1: Trigger
   b2: Select (operator)
   start: Start
   coin: Coin
