@@ -1048,6 +1048,9 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
     // prefix's, writable)
     #[cfg(windows)]
     wine.set_env(env::WINDOWS_DIR, &wine.windows_path(&run_dir.join("WINDOWS")));
+    // native Windows: the PC's own folders, on a drive whose letter may be a cabinet drive's too
+    #[cfg(windows)]
+    wine.set_env(env::REAL_DIRS, &wine.real_dirs(&[&profile.root, &run_dir, game_root]));
     let drives = wine.drive_redirects(&profile.drives, game_root, &profile.run_drives, &run_dir);
     if !drives.is_empty() {
         wine.set_env(env::DRIVES, &drives);

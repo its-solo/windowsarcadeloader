@@ -59,6 +59,10 @@ pub mod env {
     /// folder (the profile functions' default, `C:\Windows`: not writable), a folder of the run
     /// directory (Mario Kart Arcade GP DX's `WritableConfig.ini`).
     pub const WINDOWS_DIR: &str = "WAL_WINDOWS_DIR";
+    /// Native Windows: the PC's own folders of the loader, the run directory and the dump,
+    /// separated by `|`: never taken for a cabinet drive's by the payload's drive redirects (a
+    /// loader on the PC's drive D:, issue #145).
+    pub const REAL_DIRS: &str = "WAL_REAL_DIRS";
 }
 
 /// Digital inputs of the virtual stick, as bits of [`StickState::buttons`].

@@ -20,7 +20,7 @@ use std::ffi::c_void;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use crate::paths::{Redirected, rewrite_drive, rewrite_folder};
+use crate::paths::{Redirected, in_folder, rewrite_drive, rewrite_folder};
 use crate::{iat, log};
 use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameA, GetModuleFileNameW, GetModuleHandleA};
 
@@ -151,19 +151,20 @@ fn skip<T: Copy + Into<u32>>(mut r: Redirected<T>, target_len: usize) -> Redirec
 }
 
 fn ansi(p: *const u8) -> Redirected<u8> {
-    if let Some(letter) = letter() {
+    let real = real_dirs().iter().any(|d| unsafe { in_folder(p, &d.ansi) });
+    if !real && let Some(letter) = letter() {
         let r = skip(unsafe { rewrite_drive(p, letter, &target().ansi) }, target().ansi.len());
         if r.is_replaced() {
             return r;
         }
     }
-    if let Some(g) = game_drive() {
+    if !real && let Some(g) = game_drive() {
         let r = unsafe { rewrite_drive(p, g.letter, &g.ansi) };
         if r.is_replaced() {
             return r;
         }
     }
-    for d in mapped() {
+    for d in mapped().iter().filter(|_| !real) {
         let r = unsafe { rewrite_drive(p, d.letter, &d.ansi) };
         if r.is_replaced() {
             return r;
@@ -193,19 +194,20 @@ pub fn redirected(path: &str) -> String {
 }
 
 fn wide(p: *const u16) -> Redirected<u16> {
-    if let Some(letter) = letter() {
+    let real = real_dirs().iter().any(|d| unsafe { in_folder(p, &d.wide) });
+    if !real && let Some(letter) = letter() {
         let r = skip(unsafe { rewrite_drive(p, letter, &target().wide) }, target().wide.len());
         if r.is_replaced() {
             return r;
         }
     }
-    if let Some(g) = game_drive() {
+    if !real && let Some(g) = game_drive() {
         let r = unsafe { rewrite_drive(p, g.letter, &g.wide) };
         if r.is_replaced() {
             return r;
         }
     }
-    for d in mapped() {
+    for d in mapped().iter().filter(|_| !real) {
         let r = unsafe { rewrite_drive(p, d.letter, &d.wide) };
         if r.is_replaced() {
             return r;
@@ -221,6 +223,36 @@ fn wide(p: *const u16) -> Redirected<u16> {
         return r;
     }
     Redirected { original: p, replaced: None }
+}
+
+/// A folder of the launcher's `WAL_REAL_DIRS` (lower case, `\\` separators).
+struct RealDir {
+    ansi: Vec<u8>,
+    wide: Vec<u16>,
+}
+
+/// `WAL_REAL_DIRS=<Windows path>|...` (native Windows): the PC's own folders of the loader, the
+/// run directory and the dump. Their drive may have a cabinet drive's letter: with the loader in
+/// `D:\openarcadeloader`, the absolute paths Unreal makes of its files (Densha de GO!!'s
+/// `TG4AC.uproject`) went to the cabinet's D: folder, "Failed to open descriptor file" (issue
+/// #145). A drive's root is no such folder: everything on it would be the PC's.
+fn real_dirs() -> &'static [RealDir] {
+    static DIRS: OnceLock<Vec<RealDir>> = OnceLock::new();
+    DIRS.get_or_init(|| {
+        let spec = std::env::var(wal_protocol::env::REAL_DIRS).unwrap_or_default();
+        real_folders(&spec)
+            .into_iter()
+            .map(|path| RealDir { ansi: ansi_path(&path), wide: path.encode_utf16().collect() })
+            .collect()
+    })
+}
+
+/// `WAL_REAL_DIRS`' folders, normalized, the drives' roots left out.
+fn real_folders(spec: &str) -> Vec<String> {
+    spec.split('|')
+        .map(|p| p.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase())
+        .filter(|p| p.len() > 3)
+        .collect()
 }
 
 /// A drive of the launcher's `WAL_DRIVES` (the profile's cabinet drives): its folder.
@@ -1406,6 +1438,53 @@ fn ini_wide(p: *const u16) -> Redirected<u16> {
 }
 
 #[cfg(test)]
+mod real_dirs_tests {
+    #[test]
+    fn roots_left_out() {
+        assert_eq!(super::real_folders("D:\\OpenArcadeLoader|D:\\|E:|D:\\a/B\\|"), ["d:\\openarcadeloader", "d:\\a\\b"]);
+        assert!(super::real_folders("").is_empty());
+    }
+
+    /// The redirects of the tests that resolve a path, set before any of them reads one (each is
+    /// read once): a system drive D:, the profile's E: and F:, a game drive G:, and a loader
+    /// folder on each.
+    pub(super) fn setup() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let _ = super::CONFIG.set(super::Config { letter: b'D', var: "WAL_TEST_DDRIVE".into(), default: "D:\\loader\\run\\WindowsLoader".into() });
+            unsafe {
+                std::env::set_var(wal_protocol::env::DRIVES, "E=E:\\loader\\run\\amfs|F=C:\\run\\f");
+                std::env::set_var("WAL_GAME_DRIVE", "G");
+                std::env::set_var(wal_protocol::env::REAL_DIRS, "D:\\Loader|E:\\Loader|F:\\Loader|G:\\Loader|E:\\");
+            }
+        });
+    }
+
+    /// The loader on a PC's drive whose letter is a cabinet drive's too (issue #145: D:).
+    #[test]
+    fn real_folder_not_redirected() {
+        setup();
+        for letter in ["D", "d", "E", "F", "G"] {
+            for path in ["loader", "Loader\\run\\TG4AC.uproject", "LOADER/run/a.bin"] {
+                for sep in ["\\", "/"] {
+                    let path = format!("{letter}:{sep}{path}");
+                    assert_eq!(super::redirected(&path), path);
+                    assert!(!super::ansi(format!("{path}\0").as_ptr()).is_replaced(), "{path}");
+                }
+            }
+            for path in ["save.bin", "loader2\\a"] {
+                let path = format!("{letter}:\\{path}");
+                assert_ne!(super::redirected(&path), path);
+                assert!(super::ansi(format!("{path}\0").as_ptr()).is_replaced(), "{path}");
+            }
+        }
+        assert_eq!(super::redirected("D:\\save.bin"), "D:\\loader\\run\\WindowsLoader\\save.bin");
+        assert_eq!(super::redirected("E:\\save.bin"), "E:\\loader\\run\\amfs\\save.bin");
+        assert_eq!(super::redirected("F:\\save.bin"), "C:\\run\\f\\save.bin");
+    }
+}
+
+#[cfg(test)]
 mod windows_dir_tests {
     #[test]
     fn ini_files_named_alone() {
@@ -1705,6 +1784,7 @@ mod run_fallback_tests {
 
     #[test]
     fn payload_file_redirect_resolved() {
+        super::real_dirs_tests::setup();
         EXTRA_FILES.lock().unwrap().push(RunFile { run: normalized(&"C:\\Boys".encode_utf16().collect::<Vec<_>>()), ansi: ansi_path("Z:\\Boys"), wide: "Z:\\Boys".encode_utf16().collect() });
         let r = wide(wide_z("C:\\Boys").as_ptr());
         assert_eq!(out_wide(&r), "Z:\\Boys");
@@ -1712,6 +1792,7 @@ mod run_fallback_tests {
 
     #[test]
     fn redirected_path_for_calls_past_the_hooks() {
+        super::real_dirs_tests::setup();
         // a movie DirectShow opens itself (Beach Head 2002's attract): the redirect's path
         EXTRA_FILES.lock().unwrap().push(RunFile { run: normalized(&"C:\\MovieShell".encode_utf16().collect::<Vec<_>>()), ansi: ansi_path("Z:\\MovieShell"), wide: "Z:\\MovieShell".encode_utf16().collect() });
         assert_eq!(super::redirected("C:\\MovieShell"), "Z:\\MovieShell");

@@ -56,6 +56,33 @@ where
     out
 }
 
+/// Whether `path` is the folder `prefix` or in it (ASCII letters compared without case, `/`
+/// taken for `\\`; `prefix` given lower case with `\\` separators and no trailing one).
+///
+/// # Safety
+/// `path` must be null or a valid NUL terminated string.
+pub unsafe fn in_folder<T, U>(path: *const T, prefix: &[U]) -> bool
+where
+    T: Copy + Into<u32>,
+    U: Copy + Into<u32>,
+{
+    if path.is_null() || prefix.is_empty() {
+        return false;
+    }
+    let norm = |c: u32| match c {
+        0x2F => 0x5C,
+        0x41..=0x5A => c + 0x20,
+        _ => c,
+    };
+    // the terminator equals no character of the prefix: never read past
+    for (i, p) in prefix.iter().enumerate() {
+        if norm(unsafe { *path.add(i) }.into()) != (*p).into() {
+            return false;
+        }
+    }
+    matches!(unsafe { *path.add(prefix.len()) }.into(), 0 | 0x5C | 0x2F)
+}
+
 /// Rewrites a path in the folder `prefix` (`C:\\Gvr`: ASCII letters compared without case, `/`
 /// taken for `\\`, given lower case with `\\` separators and no trailing one) to `target\\rest`.
 /// Other paths, including `C:\\Gvr2`, are kept.
@@ -67,7 +94,7 @@ where
     T: Copy + Into<u32> + From<u8>,
 {
     let mut out = Redirected { original: path, replaced: None };
-    if path.is_null() || prefix.is_empty() {
+    if !unsafe { in_folder(path, prefix) } {
         return out;
     }
     let mut len = 0;
@@ -75,20 +102,6 @@ where
         len += 1;
     }
     let s = unsafe { std::slice::from_raw_parts(path, len) };
-    if len < prefix.len() {
-        return out;
-    }
-    let norm = |c: u32| match c {
-        0x2F => 0x5C,
-        0x41..=0x5A => c + 0x20,
-        _ => c,
-    };
-    if !s.iter().zip(prefix).all(|(c, p)| norm((*c).into()) == *p as u32) {
-        return out;
-    }
-    if !matches!(s.get(prefix.len()).map(|c| (*c).into()), None | Some(0x5C | 0x2F)) {
-        return out;
-    }
     let mut new: Vec<T> = target.to_vec();
     new.extend_from_slice(&s[prefix.len()..]);
     new.push(T::from(0));

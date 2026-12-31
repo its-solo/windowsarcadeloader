@@ -248,6 +248,21 @@ impl Wine {
             .join("|")
     }
 
+    /// `WAL_REAL_DIRS`: `folders` (absolute) and their real paths (a link's target: the dump).
+    pub fn real_dirs(&self, folders: &[&Path]) -> String {
+        let mut out: Vec<String> = Vec::new();
+        for folder in folders {
+            let absolute = std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf());
+            for path in [folder.canonicalize().ok(), Some(absolute)].into_iter().flatten() {
+                let path = self.windows_path(&path);
+                if !out.contains(&path) {
+                    out.push(path);
+                }
+            }
+        }
+        out.join("|")
+    }
+
     /// Folders of drive C: (`C:\Gvr`): their run directory folders made (a folder the dump does
     /// not have yet is made in the dump and linked, as on Linux); the payload redirects them
     /// ([`Self::dir_redirects`]).

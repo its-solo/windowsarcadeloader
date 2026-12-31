@@ -740,6 +740,12 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   them (`drive::run_files`, the path made absolute with `GetFullPathNameW`). A dump on another
   drive works without Developer Mode; the executable folder's listing lacks the skipped files.
   (SquashFS images run in their mount instead: below.)
+* `WAL_REAL_DIRS` (`Wine::real_dirs`): the loader's, the run directory's and the dump's own folders,
+  which the payload's drive redirects (`drive::real_dirs`: the system's drive, `WAL_DRIVES`,
+  `WAL_GAME_DRIVE`) leave alone. With the loader on a PC's drive that has a cabinet drive's letter
+  (`D:\openarcadeloader`), the absolute paths a game makes of its own files went to the cabinet's
+  folder (Densha de GO!!, "Failed to open descriptor file", issue #145). A drive's root is left
+  out: a dump at `D:\` itself is not covered.
 * `win/keyboard.rs`: Raw Input keyboards (`RIDEV_INPUTSINK`, message-only window), scancodes
   translated to the Linux key codes of `keys.rs` (evdev's names, checked against evdev by a test).
 * SquashFS images (`squashfs.rs`, `win::Mount`): `mount.exe` (squashoverlay,
