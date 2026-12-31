@@ -2139,12 +2139,15 @@ wal-loader); its NESYS client is `Plugins\NESYSUtil\NESiCAUtilLib.dll` on the pa
   `ResolutionQuality` is put back to 100). With a render scale the three writes are patched out.
   Its motion blur is already off. Radeon 860M, character select: scale 50 and every effect off, 57%
   less GPU time.
+  The picture: 1920x1080 on Windows with a 1920x1080 screen (render scale 70: about 720p), 1280x720
+  under Proton. Windows, RTX 2070 SUPER: 60 fps in fights, scale 50 applied.
 
 **Samurai Shodown's graphics options (issue #151, `samsho.rs`).** The same options
 (`WAL_SAMSHO_...`, with motion blur and sharpening) in `%LOCALAPPDATA%\Onion\Saved\Config\
 WindowsNoEditor\Engine.ini`. The game loads `NxL2Core.dll` after Unreal read the file: the payload is
 loaded at the entry point (`payload_loader`). The picture is 1280x720 whatever the system setting
-`Resolution` (0, 1, 2). GPU time in the same fight (Radeon 860M): render scale 50 47% less, every
+`Resolution` (0, 1, 2); on Windows the first start's is 1920x1080, the next ones' 1280x720 (the size
+the game saves in `GameUserSettings.ini`). GPU time in the same fight (Radeon 860M): render scale 50 47% less, every
 effect off 22% less.
 
 **Million Arthur white screen (2026-10-11, offline only).** Not seen with NESYS online (user:
