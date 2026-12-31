@@ -1779,7 +1779,7 @@ impl App {
                 ui.weak("No lightgun or mouse readable in /dev/input (add your user to the input group).");
             }
             Some(pointers) => {
-                for (i, p) in self.pointer_order(true).into_iter().map(|i| &pointers[i]).enumerate() {
+                for (i, p) in self.pointer_order(true).into_iter().map(|(player, i)| (player, &pointers[i])) {
                     ui.horizontal(|ui| {
                         ui.label(format!("P{} {} {}", i + 1, if p.is_gun { "🔫" } else { "🖱" }, p.name));
                         for (axis, v) in ["x", "y"].iter().zip(p.pos) {
@@ -2225,7 +2225,7 @@ impl App {
         let own = input.map_or(&[][..], |i| &i.players);
         let mut taken: Vec<(usize, bool)> = Vec::new();
         let mut out = Vec::new();
-        for unit in players::plan(&present, &self.virtual_pads, [own, &self.priority], &players::frontend_order()) {
+        for (unit, pin) in players::plan(&present, &self.virtual_pads, [own, &self.priority], &players::frontend_order()) {
             let (wheel, player) = match &unit {
                 Unit::Virtual(..) => (false, None),
                 Unit::Device(id) => {
@@ -2239,10 +2239,12 @@ impl App {
                     (wheel, c.and_then(|c| c.player).map(|p| p.saturating_sub(1)))
                 }
             };
-            let player = player.unwrap_or_else(|| players::next_player(wheel, &taken));
+            let player = pin.or(player).unwrap_or_else(|| players::next_player(wheel, &taken));
             taken.push((player, wheel));
             out.push((player, unit));
         }
+        // the pinned ones were given their player first; stable
+        out.sort_by_key(|(p, _)| *p);
         out
     }
 
@@ -2312,12 +2314,19 @@ impl App {
         };
         let selected = if guns { &mut self.pointer_selected } else { &mut self.priority_selected };
         ui.push_id((own, guns), |ui| {
-            if let Some((i, to)) = priority_list(ui, &list, selected, count, empty) {
-                let entry = list.remove(i);
-                if let Some(to) = to {
-                    list.insert(to, entry);
+            if let Some(edit) = priority_list(ui, &list, selected, count, empty) {
+                match edit {
+                    ListEdit::Move(i, to) => {
+                        let entry = list.remove(i);
+                        list.insert(to, entry);
+                        *selected = Some(to);
+                    }
+                    ListEdit::Remove(i) => {
+                        list.remove(i);
+                        *selected = None;
+                    }
+                    ListEdit::Pin(i, player) => list[i].player = player,
                 }
-                *selected = to;
                 changed = true;
             }
             if own && !list.is_empty() && ui.button("Use the order of every game").on_hover_text("empties this game's list").clicked() {
@@ -2343,7 +2352,7 @@ impl App {
                     if listed {
                         ui.weak("in the list");
                     } else if ui.button("➕ Add").clicked() {
-                        list.push(players::Pad { guid: guid.clone(), name: name.trim_start_matches(['🔫', '🖱', ' ']).to_string() });
+                        list.push(players::Pad::new(guid.clone(), name.trim_start_matches(['🔫', '🖱', ' ']).to_string()));
                         changed = true;
                     }
                 });
@@ -2354,13 +2363,13 @@ impl App {
         }
     }
 
-    /// The pointers' indices in player order: the selected game's list (`own`), every game's,
-    /// then the launcher's order.
-    fn pointer_order(&self, own: bool) -> Vec<usize> {
+    /// The pointers' players (0 first) and indices, in player order: the selected game's list
+    /// (`own`), every game's, then the launcher's order.
+    fn pointer_order(&self, own: bool) -> Vec<(usize, usize)> {
         let devices: Vec<_> =
             self.pointers.iter().flatten().enumerate().map(|(i, p)| players::Device { key: i, guid: p.id.clone(), path: None }).collect();
         let lists = [if own { self.player_list(true, true) } else { Priority::new() }, self.pointer_priority.clone()].concat();
-        players::order(&devices, &lists, &[])
+        players::assign(&devices, &lists)
     }
 
     /// The Players window (every game's lists), or a game's Players tab (`own`).
@@ -2376,6 +2385,10 @@ impl App {
              Two identical gamepads (same id) take their entries in the frontend's order. \
              A wheel is always P1, the first gamepad with it. A game may have its own order: its Players tab."
         });
+        ui.label(
+            "\"Auto\" takes the next free player. P1, P2... pins the device: always that player, even when the \
+             others are not connected.",
+        );
         ui.add_space(6.0);
         let mut available: Vec<(String, String, String)> = Vec::new();
         for pad in &self.virtual_pads {
@@ -2423,7 +2436,7 @@ impl App {
         ui.add_space(8.0);
         ui.strong(if own { "Players in this game now" } else { "Players in a game now" });
         let pointers = self.pointers.as_deref().unwrap_or_default();
-        for (player, i) in self.pointer_order(own).into_iter().take(wal_protocol::MAX_PLAYERS).enumerate() {
+        for (player, i) in self.pointer_order(own) {
             ui.label(format!("P{}: {} {}", player + 1, icon(&pointers[i]), pointers[i].name));
         }
     }
@@ -3091,16 +3104,24 @@ fn unit_devices(unit: &Unit<u32>) -> &[u32] {
     }
 }
 
-/// A priority list with its Up / Down / Remove buttons; `connected`: the devices of an id.
-/// The move asked: (entry, its new place or `None`: removed).
+/// A change asked in a priority list, of its n-th entry.
+enum ListEdit {
+    Move(usize, usize),
+    Remove(usize),
+    /// Its pinned player (1: P1), none: the next one free.
+    Pin(usize, Option<usize>),
+}
+
+/// A priority list, the player of each entry, and its Up / Down / Remove buttons; `connected`:
+/// the devices of an id. The change asked.
 fn priority_list(
     ui: &mut egui::Ui,
     list: &[players::Pad],
     selected: &mut Option<usize>,
     connected: impl Fn(&str) -> usize,
     empty: &str,
-) -> Option<(usize, Option<usize>)> {
-    let mut moved = None;
+) -> Option<ListEdit> {
+    let mut edit = None;
     ui.horizontal(|ui| {
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.set_min_width(400.0);
@@ -3118,9 +3139,22 @@ fn priority_list(
                         egui::RichText::new(format!("{text} (not connected)")).weak()
                     };
                     let is = *selected == Some(i);
-                    if ui.selectable_label(is, text).on_hover_text(&pad.guid).clicked() {
-                        *selected = (!is).then_some(i);
-                    }
+                    ui.horizontal(|ui| {
+                        let shown = |p: Option<usize>| p.map_or("Auto".to_string(), |p| format!("P{p}"));
+                        let pinned = pad.pin().map(|p| p + 1);
+                        let mut player = pinned;
+                        egui::ComboBox::from_id_salt(("pin", i)).selected_text(shown(pinned)).width(56.0).show_ui(ui, |ui| {
+                            for p in std::iter::once(None).chain((1..=wal_protocol::MAX_PLAYERS).map(Some)) {
+                                ui.selectable_value(&mut player, p, shown(p));
+                            }
+                        });
+                        if player != pinned {
+                            edit = Some(ListEdit::Pin(i, player));
+                        }
+                        if ui.selectable_label(is, text).on_hover_text(&pad.guid).clicked() {
+                            *selected = (!is).then_some(i);
+                        }
+                    });
                 }
             });
         });
@@ -3128,15 +3162,15 @@ fn priority_list(
             let sel = selected.filter(|i| *i < list.len());
             let n = list.len();
             if ui.add_enabled(sel.is_some_and(|i| i > 0), egui::Button::new("▲ Up")).clicked() {
-                moved = sel.map(|i| (i, Some(i - 1)));
+                edit = sel.map(|i| ListEdit::Move(i, i - 1));
             }
             if ui.add_enabled(sel.is_some_and(|i| i + 1 < n), egui::Button::new("▼ Down")).clicked() {
-                moved = sel.map(|i| (i, Some(i + 1)));
+                edit = sel.map(|i| ListEdit::Move(i, i + 1));
             }
             if ui.add_enabled(sel.is_some(), egui::Button::new("✖ Remove")).clicked() {
-                moved = sel.map(|i| (i, None));
+                edit = sel.map(ListEdit::Remove);
             }
         });
     });
-    moved
+    edit
 }

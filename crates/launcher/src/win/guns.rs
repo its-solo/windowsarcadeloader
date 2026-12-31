@@ -346,13 +346,13 @@ pub fn start(
         // system's order (stable)
         read.sort_by_key(|d| !d.gun);
         let keyed: Vec<_> = read.iter().enumerate().map(|(i, d)| players::Device { key: i, guid: d.id.clone(), path: None }).collect();
-        for i in players::order(&keyed, priority, &[]).into_iter().take(MAX_PLAYERS) {
+        for (player, i) in players::assign(&keyed, priority) {
             let d = read[i];
             let index = pointers.len();
             for h in &d.handles {
                 by_handle.insert(*h as usize, index);
             }
-            pointers.push(Pointer { path: d.path.clone().into(), id: d.id.clone(), name: d.name.clone(), is_gun: d.gun, player: index });
+            pointers.push(Pointer { path: d.path.clone().into(), id: d.id.clone(), name: d.name.clone(), is_gun: d.gun, player });
         }
     }
     if pointers.is_empty() {

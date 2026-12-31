@@ -344,10 +344,10 @@ impl<'a> Hub<'a> {
         }
         let present = self.present(|_| true);
         let units = players::plan(&present, &self.virtual_pads, self.lists.each_ref().map(|l| l.as_slice()), &players::frontend_order());
-        for unit in units {
+        for (unit, pin) in units {
             match unit {
-                players::Unit::Device(id) => self.add(id),
-                players::Unit::Virtual(i, members) => self.add_virtual(i, &members),
+                players::Unit::Device(id) => self.add(id, pin),
+                players::Unit::Virtual(i, members) => self.add_virtual(i, &members, pin),
             }
         }
     }
@@ -399,18 +399,26 @@ impl<'a> Hub<'a> {
             }
         }
         let units = players::plan(&present, &self.virtual_pads, self.lists.each_ref().map(|l| l.as_slice()), &[]);
-        let unit = units.into_iter().find(|u| matches!(u, players::Unit::Virtual(_, m) if m.contains(&id)));
+        let unit = units.into_iter().find(|(u, _)| matches!(u, players::Unit::Virtual(_, m) if m.contains(&id)));
         match unit {
-            Some(players::Unit::Virtual(i, members)) => self.add_virtual(i, &members),
-            _ => self.add(id),
+            Some((players::Unit::Virtual(i, members), pin)) => self.add_virtual(i, &members, pin),
+            _ => {
+                let playing = |(k, d): (&DevKey, &DeviceState)| match k {
+                    DevKey::Sdl(other) => Some((players::sdl_guid(*other), d.player)),
+                    _ => None,
+                };
+                let there: Vec<_> = self.devices.iter().filter_map(playing).collect();
+                let pin = players::pin_left(&players::sdl_guid(id.raw()), self.lists.each_ref().map(|l| l.as_slice()), &there);
+                self.add(id, pin)
+            }
         }
     }
 
-    /// A virtual gamepad and its devices, the next player.
-    fn add_virtual(&mut self, index: usize, members: &[JoystickId]) {
+    /// A virtual gamepad and its devices: its pinned player, else the next one.
+    fn add_virtual(&mut self, index: usize, members: &[JoystickId], pin: Option<usize>) {
         let pad = self.virtual_pads[index].clone();
         let mapping = self.pad_mapping(&pad.name);
-        let player = self.free_player(false);
+        let player = pin.unwrap_or_else(|| self.free_player(false));
         eprintln!("input: virtual gamepad '{}' ({}) -> player {}", pad.name, pad.devices().into_iter().collect::<Vec<_>>().join(" + "), player + 1);
         let v = self.virtuals.len();
         self.virtuals.push(Virtual { pad, raw: RawState::new() });
@@ -688,7 +696,8 @@ impl<'a> Hub<'a> {
         }
     }
 
-    fn add(&mut self, id: JoystickId) {
+    /// A device alone; `pin`: its player in the Players lists.
+    fn add(&mut self, id: JoystickId, pin: Option<usize>) {
         let raw_id = id.raw();
         if self.handles.contains_key(&raw_id) {
             return;
@@ -760,9 +769,9 @@ impl<'a> Hub<'a> {
             }
         };
 
-        // a wheel is P1, the first gamepad (SDL does not know it as a wheel) joins it
+        // pinned to a player; else a wheel is P1, the first gamepad (SDL does not know it as a wheel) joins it
         let wheel = !matches!(handle, Handle::Pad(_)) || players::sdl_is_wheel(raw_id);
-        let player = dev_cfg.and_then(|d| d.player).map(|p| p.saturating_sub(1)).unwrap_or_else(|| self.free_player(wheel));
+        let player = pin.or_else(|| dev_cfg.and_then(|d| d.player).map(|p| p.saturating_sub(1))).unwrap_or_else(|| self.free_player(wheel));
         let mut state = DeviceState::new(player, mapping);
         match &handle {
             // pedals rest at a non zero position: read the initial axes
@@ -1186,7 +1195,7 @@ mod tests {
         )
         .unwrap();
         // both in every game's list; the second one has its own button layout: R2 is its top row 4
-        let entry = |id| players::Pad { guid: format!("virtual:{id}"), name: String::new() };
+        let entry = |id| players::Pad::new(format!("virtual:{id}"), String::new());
         players::save(&root, &vec![entry(1), entry(2)]).unwrap();
         std::fs::write(root.join("userprofiles/pad-layout.yaml"), "all: {layout: modern}\ndevices: {Test Arcade: {layout: classic}}\n").unwrap();
         let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

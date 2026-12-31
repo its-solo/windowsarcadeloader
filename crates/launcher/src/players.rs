@@ -11,7 +11,8 @@
 //! it. The other devices take the first free player.
 //!
 //! A game may have its own list (`input.players`, set in its Players tab): it goes before every
-//! game's. The virtual gamepads (`virtual_pad.rs`) play when they are in one of the lists, once
+//! game's. An entry of a list may be pinned to a player (`player`): its device is always that
+//! one, even a wheel, or with P1 absent; the others take the players left. The virtual gamepads (`virtual_pad.rs`) play when they are in one of the lists, once
 //! each of their devices is connected and in nothing before them: a device plays once.
 
 use std::path::{Path, PathBuf};
@@ -38,6 +39,20 @@ pub struct Pad {
     pub guid: String,
     /// The device's name when added (shown in the GUI).
     pub name: String,
+    /// The player its device always is (1: P1), none: the next one in the list's order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player: Option<usize>,
+}
+
+impl Pad {
+    pub fn new(guid: String, name: String) -> Pad {
+        Pad { guid, name, player: None }
+    }
+
+    /// The pinned player, 0 first.
+    pub fn pin(&self) -> Option<usize> {
+        self.player.filter(|p| (1..=MAX_PLAYERS).contains(p)).map(|p| p - 1)
+    }
 }
 
 /// The priority list, P1 first.
@@ -112,8 +127,24 @@ pub fn keyboard_mouse_plays(name: &str, alone: bool) -> bool {
     alone || ["receiver", "dongle", "2.4g"].iter().any(|w| name.contains(w))
 }
 
-/// `devices` (in SDL's order) in player order: the priority list's, then the frontend's.
-pub fn order<T: Copy>(devices: &[Device<T>], priority: &[Pad], frontend: &[String]) -> Vec<T> {
+/// `devices` (in the system's order) and their players (0 first), sorted by player: the pinned
+/// ones of the priority list on theirs, the others on the players left, in the list's order. A
+/// device beyond the last player is left out.
+pub fn assign<T: Copy>(devices: &[Device<T>], priority: &[Pad]) -> Vec<(usize, T)> {
+    let ordered = order(devices, priority, &[]);
+    let mut out: Vec<(usize, T)> = ordered.iter().filter_map(|&(k, pin)| Some((pin?, k))).collect();
+    for (key, _) in ordered.iter().filter(|(_, pin)| pin.is_none()) {
+        let Some(player) = (0..MAX_PLAYERS).find(|p| !out.iter().any(|(t, _)| t == p)) else { break };
+        out.push((player, *key));
+    }
+    // stable: two devices pinned to one player stay in the list's order
+    out.sort_by_key(|(p, _)| *p);
+    out
+}
+
+/// `devices` (in SDL's order) in player order, with their pinned player: the priority list's,
+/// then the frontend's.
+fn order<T: Copy>(devices: &[Device<T>], priority: &[Pad], frontend: &[String]) -> Vec<(T, Option<usize>)> {
     let rank = |d: &Device<T>| d.path.as_ref().and_then(|p| frontend.iter().position(|f| f == p)).unwrap_or(usize::MAX);
     let mut base: Vec<&Device<T>> = devices.iter().collect();
     // stable: unlisted devices keep SDL's order
@@ -121,10 +152,10 @@ pub fn order<T: Copy>(devices: &[Device<T>], priority: &[Pad], frontend: &[Strin
     let mut out = Vec::with_capacity(base.len());
     for pad in priority {
         if let Some(i) = base.iter().position(|d| d.guid.eq_ignore_ascii_case(&pad.guid)) {
-            out.push(base.remove(i).key);
+            out.push((base.remove(i).key, pad.pin()));
         }
     }
-    out.extend(base.iter().map(|d| d.key));
+    out.extend(base.iter().map(|d| (d.key, None)));
     out
 }
 
@@ -156,9 +187,23 @@ pub enum Unit<T> {
     Virtual(usize, Vec<T>),
 }
 
-/// The controllers in player order: the lists' (the game's own first, then every game's), then
-/// the other devices in the frontend's order. Each device is in one of them.
-pub fn plan<T: Copy + PartialEq>(devices: &[Present<T>], pads: &[VirtualPad], lists: [&[Pad]; 2], frontend: &[String]) -> Vec<Unit<T>> {
+/// The pinned player of a device plugged during the game: its id's first entry not taken by an
+/// identical device there (`there`: the ids and players of the devices playing).
+pub fn pin_left(guid: &str, lists: [&[Pad]; 2], there: &[(String, usize)]) -> Option<usize> {
+    let mut entries: Vec<&Pad> = lists.into_iter().flatten().filter(|p| p.guid.eq_ignore_ascii_case(guid)).collect();
+    for (_, player) in there.iter().filter(|(g, _)| g.eq_ignore_ascii_case(guid)) {
+        let own = entries.iter().position(|e| e.pin() == Some(*player));
+        if let Some(i) = own.or_else(|| entries.iter().position(|e| e.pin().is_none())) {
+            entries.remove(i);
+        }
+    }
+    entries.first().and_then(|e| e.pin())
+}
+
+/// The controllers and their pinned player: the pinned ones first (the others then take the
+/// players left), then in player order: the lists' (the game's own first, then every game's),
+/// then the other devices in the frontend's order. Each device is in one of them.
+pub fn plan<T: Copy + PartialEq>(devices: &[Present<T>], pads: &[VirtualPad], lists: [&[Pad]; 2], frontend: &[String]) -> Vec<(Unit<T>, Option<usize>)> {
     let rank = |d: &Present<T>| d.device.path.as_ref().and_then(|p| frontend.iter().position(|f| f == p)).unwrap_or(usize::MAX);
     let mut free: Vec<&Present<T>> = devices.iter().collect();
     // stable: unlisted devices keep SDL's order
@@ -170,13 +215,15 @@ pub fn plan<T: Copy + PartialEq>(devices: &[Present<T>], pads: &[VirtualPad], li
             let members: Vec<T> = free.iter().filter(|d| d.joins && names.contains(d.name.as_str())).map(|d| d.device.key).collect();
             if !names.is_empty() && members.len() == names.len() {
                 free.retain(|d| !members.contains(&d.device.key));
-                out.push(Unit::Virtual(i, members));
+                out.push((Unit::Virtual(i, members), entry.pin()));
             }
         } else if let Some(i) = free.iter().position(|d| d.device.guid.eq_ignore_ascii_case(&entry.guid)) {
-            out.push(Unit::Device(free.remove(i).device.key));
+            out.push((Unit::Device(free.remove(i).device.key), entry.pin()));
         }
     }
-    out.extend(free.iter().map(|d| Unit::Device(d.device.key)));
+    out.extend(free.iter().map(|d| (Unit::Device(d.device.key), None)));
+    // stable
+    out.sort_by_key(|(_, pin)| pin.is_none());
     out
 }
 
@@ -240,7 +287,72 @@ mod tests {
     }
 
     fn pad(guid: &str) -> Pad {
-        Pad { guid: guid.into(), name: String::new() }
+        Pad::new(guid.into(), String::new())
+    }
+
+    fn pinned(guid: &str, player: usize) -> Pad {
+        Pad { player: Some(player), ..pad(guid) }
+    }
+
+    /// Without the pinned players.
+    fn order(devices: &[Device<u32>], priority: &[Pad], frontend: &[String]) -> Vec<u32> {
+        super::order(devices, priority, frontend).into_iter().map(|(k, _)| k).collect()
+    }
+
+    fn plan(devices: &[Present<u32>], pads: &[VirtualPad], lists: [&[Pad]; 2], frontend: &[String]) -> Vec<Unit<u32>> {
+        super::plan(devices, pads, lists, frontend).into_iter().map(|(u, _)| u).collect()
+    }
+
+    #[test]
+    fn pinned_pointers() {
+        let (a, b, c) = (dev(1, "aa", "/e1"), dev(2, "bb", "/e2"), dev(3, "cc", "/e3"));
+        let list = [pinned("aa", 1), pinned("bb", 2)];
+        // issue #160: gun 1 unplugged, gun 2 stays P2
+        assert_eq!(assign(&[b], &list), [(1, 2)]);
+        // an unlisted device takes the player left
+        let b = dev(2, "bb", "/e2");
+        assert_eq!(assign(&[b, c], &list), [(0, 3), (1, 2)]);
+        // pins first, whatever the list's order; the same player for two devices
+        let all = || [dev(1, "aa", "/e1"), dev(2, "bb", "/e2"), dev(3, "cc", "/e3")];
+        assert_eq!(assign(&all(), &[pad("cc"), pinned("aa", 1)]), [(0, 1), (1, 3), (2, 2)]);
+        assert_eq!(assign(&all(), &[pinned("cc", 2), pinned("aa", 2)]), [(0, 2), (1, 3), (1, 1)]);
+        // the game's own list (first) over every game's; not a player: not pinned
+        assert_eq!(assign(&[a], &[pad("aa"), pinned("aa", 2)]), [(0, 1)]);
+        assert_eq!(assign(&all()[..1], &[pinned("aa", 9)]), [(0, 1)]);
+        let many: Vec<_> = (0..6).map(|i| dev(i, "dd", "/e")).collect();
+        assert_eq!(assign(&many, &[]).len(), MAX_PLAYERS);
+    }
+
+    #[test]
+    fn pinned_gamepads() {
+        let present = |key, guid: &str| Present { device: dev(key, guid, "/e"), name: String::new(), joins: true };
+        let devices = [present(1, "aa"), present(2, "bb")];
+        // the pinned ones first, added before the others take a player
+        let units = super::plan(&devices, &[], [&[], &[pad("aa"), pinned("bb", 1)]], &[]);
+        assert_eq!(units, [(Unit::Device(2), Some(0)), (Unit::Device(1), None)]);
+        // a game's own entry over every game's
+        let units = super::plan(&devices[1..], &[], [&[pinned("bb", 3)], &[pinned("bb", 1)]], &[]);
+        assert_eq!(units, [(Unit::Device(2), Some(2))]);
+    }
+
+    #[test]
+    fn replugged_identical_gamepads() {
+        let list = [pinned("aa", 1), pinned("aa", 2)];
+        let there = |p: &[usize]| p.iter().map(|p| ("AA".to_string(), *p)).collect::<Vec<_>>();
+        assert_eq!(pin_left("aa", [&[], &list], &there(&[])), Some(0));
+        assert_eq!(pin_left("aa", [&[], &list], &there(&[0])), Some(1));
+        assert_eq!(pin_left("aa", [&[], &list], &there(&[1])), Some(0));
+        assert_eq!(pin_left("aa", [&[], &list], &there(&[0, 1])), None);
+        assert_eq!(pin_left("bb", [&[], &list], &there(&[])), None);
+    }
+
+    #[test]
+    fn pins_in_the_file() {
+        let old: Priority = serde_yaml_ng::from_str("- {guid: aa, name: A}").unwrap();
+        assert_eq!(old, [Pad::new("aa".into(), "A".into())]);
+        assert!(!serde_yaml_ng::to_string(&old).unwrap().contains("player"));
+        let list = vec![pinned("aa", 2)];
+        assert_eq!(serde_yaml_ng::from_str::<Priority>(&serde_yaml_ng::to_string(&list).unwrap()).unwrap(), list);
     }
 
     #[test]

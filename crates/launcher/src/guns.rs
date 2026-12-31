@@ -235,7 +235,7 @@ pub fn start(
         .map(|(i, f)| players::Device { key: i, guid: f.as_ref().map(|f| f.id.clone()).unwrap_or_default(), path: None })
         .collect();
     let mut pointers = Vec::new();
-    for i in players::order(&keyed, priority, &[]).into_iter().take(MAX_PLAYERS) {
+    for (player, i) in players::assign(&keyed, priority) {
         let Some(f) = found[i].take() else { continue };
         let index = pointers.len();
         let (path, name) = (f.nodes[0].0.clone(), f.nodes[0].1.name().unwrap_or("?").to_string());
@@ -250,15 +250,17 @@ pub fn start(
                 std::thread::spawn(move || read_mouse(index, dev, mouse_screen, tx));
             }
         }
-        pointers.push(Pointer { path, id: f.id, name, is_gun: f.is_gun, player: index });
+        pointers.push(Pointer { path, id: f.id, name, is_gun: f.is_gun, player });
     }
     // the streaming client's absolute pointer: its relative mouse's player (the same hand)
     for (path, dev) in streaming {
         let shared = pointers.iter().find(|p| !p.is_gun && is_virtual(&p.path)).map(|p| p.player);
         let player = match shared {
             Some(player) => player,
-            None if pointers.len() < MAX_PLAYERS => pointers.len(),
-            None => break,
+            None => match (0..MAX_PLAYERS).find(|n| !pointers.iter().any(|p| p.player == *n)) {
+                Some(player) => player,
+                None => break,
+            },
         };
         let index = pointers.len();
         let pointer = Pointer { id: usb_id(&path), path, name: dev.name().unwrap_or("?").to_string(), is_gun: false, player };

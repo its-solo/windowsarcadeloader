@@ -311,7 +311,7 @@ impl App {
         if on {
             let ours = |guid: &str| self.virtual_pads.iter().any(|p| p.entry() == guid);
             let at = self.priority.iter().rposition(|p| ours(&p.guid)).map_or(0, |i| i + 1);
-            self.priority.insert(at, players::Pad { guid: entry, name: pad.name.clone() });
+            self.priority.insert(at, players::Pad::new(entry, pad.name.clone()));
         }
         self.save_priority();
     }

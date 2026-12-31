@@ -241,6 +241,11 @@ Every device is found at launch, and the players are given out with no setup; th
   order. A device plugged in during the game takes the first free player.
 * **A game's own order**: its "Players" tab (gamepads, virtual gamepads, lightguns and mice:
   `input.players` and `input.pointers` of its user profile) goes before every game's list.
+* **Pinned to a player**: a device of either list set to P1, P2... instead of "Auto" (`player: 2`
+  in the list) is always that player, even alone: gun 2 stays P2 with gun 1 unplugged. The others
+  take the players left. A pinned wheel is not moved to P1. A game's own list goes before every
+  game's here too. Two identical devices (same id) cannot be told apart: alone, one takes the
+  first entry of its id.
 * **A wheel is always P1**, and the first gamepad joins it there, so the driver also
   navigates the menus and presses the cabinet buttons; a second wheel takes the first free
   player.

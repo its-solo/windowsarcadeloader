@@ -307,7 +307,11 @@ those profiles add `tricks: [d3dcompiler_47]`.
     ES's players), then SDL's. Devices sharing a GUID take its entries in the frontend's order.
     A wheel (calibrated, SDL's wheel type, or a raw `input.devices` joystick) is always P1, the
     first gamepad joins it there; the others (and a second wheel) take the first free player.
-    An `input.devices` entry's `player` wins.
+    An `input.devices` entry's `player` wins. An entry of a list (gamepads, or lightguns and
+    mice: `players::assign`) may have a `player` (1: P1, issue #160): its device is always that
+    player, before the wheel's rule and `input.devices`; the pinned ones are added first, the
+    others take the players left; an absent pinned device keeps no player for itself; two pinned
+    to one player both play it. Plugged during the game: `players::pin_left`.
   * Device add uses `JoyDeviceAdded` only (SDL also emits `GamepadAdded`). Gamepads known to SDL
     use `input.gamepad` (+ the device's `map` extras); other joysticks (wheels) are only opened
     if an `input.devices` entry matches their name, with raw sources. `raw: true` forces raw
@@ -356,7 +360,7 @@ those profiles add `tricks: [d3dcompiler_47]`.
     deflection in that time, as an analog stick or pedal pushed progressively (`Hub::frame`:
     each player's keyboards merged, then `mapping::ramp` per axis); released, the axis is back at
     once, reversed it starts from the center. Super Bikes: 1000 (lean and throttle).
-  * Player slots: `devices.<name>.player`, else the lowest slot not used by another SDL device.
+  * Player slots: the Players lists' `player`, else `devices.<name>.player`, else the lowest slot not used by another SDL device.
     Keyboards are fixed per `input.keyboard.pN` and share one global key state.
   * evdev keyboards: one reader thread per device that has KEY_A and KEY_ENTER, no grab (the
     game still receives keys through X11), autorepeat ignored; events reach the main thread
