@@ -148,35 +148,75 @@ fn install_device(device: Device, modules: &[usize]) {
     HOOKED.store(true, Ordering::Relaxed);
     hook_modules(modules);
     if device.port.eq_ignore_ascii_case("COM*") {
-        list_dos_device();
+        hook_slots();
     }
 }
 
 /// The port of a `COM*` device in the MS-DOS device list.
 const DOS_PORT: &str = "COM1";
 type QueryDosDeviceA = unsafe extern "system" fn(*const u8, *mut u8, u32) -> u32;
-static QUERY_DOS_DEVICE: AtomicUsize = AtomicUsize::new(0);
+type ReadFile = unsafe extern "system" fn(P, *mut u8, u32, *mut u32, P) -> i32;
+type WriteFile = unsafe extern "system" fn(P, *const u8, u32, *mut u32, P) -> i32;
+/// The import slots' previous values: `QueryDosDeviceA`, `ReadFile`, `WriteFile`.
+static SLOTS: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
 
-/// `WAL_SERIAL_DOS_DEVICES=<rva>`: the executable's import slot of `QueryDosDeviceA`, for a
-/// game that opens the COM ports of the MS-DOS device list (Teratoma's gun board, `COM*`). A PC
-/// without a serial port lists none, the game then never opens its board (no trigger, start nor
-/// test menu buttons): COM1 always listed, the PC's own ports not. The slot, not the function:
-/// the executable is packed (the slot holds the packer's stub), and Wine's function has no hot
-/// patch prologue.
-fn list_dos_device() {
-    let Some(rva) = std::env::var("WAL_SERIAL_DOS_DEVICES").ok().and_then(|v| usize::from_str_radix(v.trim().trim_start_matches("0x"), 16).ok()) else { return };
-    let slot = (unsafe { GetModuleHandleW(std::ptr::null()) } as usize + rva) as *mut usize;
-    unsafe {
+/// `WAL_SERIAL_SLOTS=<function>=<rva>,...`: import slots of a packed executable (they hold the
+/// packer's stubs) with a `COM*` device, where patching the functions themselves is not enough
+/// (Teratoma's gun board: no trigger, start nor test menu buttons).
+/// `QueryDosDeviceA`: the game opens the COM ports of the MS-DOS device list, a PC without a
+/// serial port has none: COM1 always listed, the PC's own ports not.
+/// `ReadFile`, `WriteFile`: native Windows' have no hot patch prologue (Wine's do), the game's
+/// requests to its board were lost.
+fn hook_slots() {
+    let Ok(spec) = std::env::var("WAL_SERIAL_SLOTS") else { return };
+    let base = unsafe { GetModuleHandleW(std::ptr::null()) } as usize;
+    for item in spec.split(',').map(str::trim).filter(|i| !i.is_empty()) {
+        let parsed = item.split_once('=').and_then(|(name, rva)| {
+            let (index, hook) = match name.trim() {
+                "QueryDosDeviceA" => (0, slot_query_dos_device as *const () as usize),
+                "ReadFile" => (1, slot_read_file as *const () as usize),
+                "WriteFile" => (2, slot_write_file as *const () as usize),
+                _ => return None,
+            };
+            Some((index, hook, usize::from_str_radix(rva.trim().trim_start_matches("0x"), 16).ok()?))
+        });
+        let Some((index, hook, rva)) = parsed else {
+            log!("serial: WAL_SERIAL_SLOTS: {item} not understood");
+            continue;
+        };
+        let slot = (base + rva) as *mut usize;
         let mut old = 0;
-        if VirtualProtect(slot.cast(), size_of::<usize>(), PAGE_EXECUTE_READWRITE, &mut old) == 0 {
-            log!("serial: no import slot at +{rva:#x} (WAL_SERIAL_DOS_DEVICES)");
-            return;
+        unsafe {
+            if VirtualProtect(slot.cast(), size_of::<usize>(), PAGE_EXECUTE_READWRITE, &mut old) == 0 {
+                log!("serial: WAL_SERIAL_SLOTS: no import slot at +{rva:#x}");
+                continue;
+            }
+            SLOTS[index].store(slot.read(), Ordering::Relaxed);
+            slot.write(hook);
+            VirtualProtect(slot.cast(), size_of::<usize>(), old, &mut old);
         }
-        QUERY_DOS_DEVICE.store(slot.read(), Ordering::Relaxed);
-        slot.write(query_dos_device_a as *const () as usize);
-        VirtualProtect(slot.cast(), size_of::<usize>(), old, &mut old);
+        log!("serial: import slot {item} hooked");
     }
-    log!("serial: {DOS_PORT} the only COM port of the MS-DOS device list");
+}
+
+/// The function an import slot held.
+unsafe fn slot_original<F: Copy>(index: usize) -> F {
+    let f = SLOTS[index].load(Ordering::Relaxed);
+    unsafe { std::mem::transmute_copy(&f) }
+}
+
+unsafe extern "system" fn slot_read_file(h: P, buf: *mut u8, n: u32, read: *mut u32, ov: P) -> i32 {
+    match device(h) {
+        Some(_) => unsafe { read_file(h, buf, n, read, ov) },
+        None => unsafe { slot_original::<ReadFile>(1)(h, buf, n, read, ov) },
+    }
+}
+
+unsafe extern "system" fn slot_write_file(h: P, buf: *const u8, n: u32, written: *mut u32, ov: P) -> i32 {
+    match device(h) {
+        Some(_) => unsafe { write_file(h, buf, n, written, ov) },
+        None => unsafe { slot_original::<WriteFile>(2)(h, buf, n, written, ov) },
+    }
 }
 
 /// A COM port's name (`COM1`..).
@@ -193,9 +233,9 @@ fn dos_device_list(real: &[u8]) -> Vec<u8> {
     out
 }
 
-unsafe extern "system" fn query_dos_device_a(name: *const u8, target: *mut u8, max: u32) -> u32 {
+unsafe extern "system" fn slot_query_dos_device(name: *const u8, target: *mut u8, max: u32) -> u32 {
     use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, SetLastError};
-    let real: QueryDosDeviceA = unsafe { std::mem::transmute(QUERY_DOS_DEVICE.load(Ordering::Relaxed)) };
+    let real: QueryDosDeviceA = unsafe { slot_original(0) };
     if !name.is_null() || target.is_null() {
         return unsafe { real(name, target, max) };
     }
