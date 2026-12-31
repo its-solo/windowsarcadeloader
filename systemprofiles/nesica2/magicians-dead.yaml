@@ -26,8 +26,9 @@ env:
   WAL_NESICA_NESYS_HOST: card_id=7020392010281502,ms=127.0.0.1,ss=127.0.0.1
   # The card is put on the reader when the game reads it (no card input on a gamepad).
   WAL_NESICA_CARD_AUTO: "1"
-  # NESiCA play: the dump's executable turns the card off (acceptance hours "closed"), the
-  # payload puts the check back and runs the game server the card's data names (the player's
+  # NESiCA play: the game takes a card only in its acceptance hours (the PC's clock, 8:00 to
+  # 6:00 by default; a dump's executable never), the payload at any hour, and runs the game
+  # server the card's data names (the player's
   # profile and progress in magiciansdead\ of the D: data folder). "0": guest play only.
   WAL_MAGICIANS_NESICA: "1"
   # A new card is registered by the game first (NESYS card insert): unregistered, no reissue

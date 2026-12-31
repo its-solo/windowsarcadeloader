@@ -1898,8 +1898,10 @@ income mode 0x20, and (Million Arthur) HTTP posts 0x1B; later 0x4 game start, 0x
   the game's Leap keys itself (+0x2857fa0 press / +0x2858200 release, one `FKey` reference consumed).
 * The dump's executable is another loader's build: free play forced (settings byte +0xEA, read at
   +0x762ACE, set at +0xF029D7: the common free play option written there) and NESiCA turned off
-  (the acceptance hours check +0x75F448 made "closed": the card read and ignored);
-  `WAL_MAGICIANS_NESICA=1` (default) puts the original `jge` back.
+  (the acceptance hours check +0x75F448 made "closed": the card read and ignored). The original's
+  check (+0x75F3F0) takes a card only in the test menu's NESiCA acceptance hours, by the PC's
+  clock (8:00 to 6:00 by default): "Unable to use NESiCA at this time" between 6 and 8 in the
+  morning (issue #185). `WAL_MAGICIANS_NESICA=1` (default): always open (+0x75F40C).
 * NESiCA: NESYS card select data type 0. `WAL_NESYS_REGISTER=1` (`nesys.rs`): a card without the
   `card_<id>_registered` marker is unregistered (status 23), the reissue test answers no reissue
   (27), the game asks "register this NESiCA?" and sends a card insert (the marker written). The

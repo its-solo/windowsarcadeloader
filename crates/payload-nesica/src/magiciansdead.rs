@@ -223,22 +223,26 @@ fn free_play(exe: usize) {
     log!("magiciansdead: free play {}", if on { "on" } else { "off" });
 }
 
-/// NESiCA play (`WAL_MAGICIANS_NESICA`, default 1): the dump's executable turns the card off
-/// (its NESiCA acceptance hours check, +0x75F448, made to answer "closed": the game ignores the
-/// card): the original check is put back, and the game server the card's data names started
-/// (`magiciansdead_server.rs`). 0: guest play only.
+/// NESiCA play (`WAL_MAGICIANS_NESICA`, default 1). The game takes a card only inside its NESiCA
+/// acceptance hours (+0x75F3F0, the PC's clock against the test menu's hours, 8:00 to 6:00 by
+/// default, or always with the byte +0x44): outside them the card is ignored, guest play only
+/// (issue #185, a PC at 7 in the morning), and one dump's executable makes the check answer
+/// "closed" at any time (+0x75F448). Always open here, and the game server the card's data names
+/// started (`magiciansdead_server.rs`). 0: guest play only.
 fn nesica(exe: usize) {
     if std::env::var("WAL_MAGICIANS_NESICA").is_ok_and(|v| v == "0") {
         log!("magiciansdead: NESiCA off (guest play)");
         return;
     }
-    // jmp -> the original jge (inside the hours: open)
-    let at = (exe + 0x75f448) as *const [u8; 2];
+    // cmp byte [rcx+0x44], 0; mov rbx, rcx; jne open -> jmp open
+    let at = (exe + 0x75f405) as *const [u8; 9];
     match unsafe { at.read_unaligned() } {
-        [0xeb, 0x1c] => wal_payload_common::patches::apply_list("75f448:7D1C"),
-        [0x7d, 0x1c] => {}
+        [0x80, 0x79, 0x44, 0x00, 0x48, 0x8b, 0xd9, 0x75, 0x43] => {
+            wal_payload_common::patches::apply_list("75f40c:EB43");
+            log!("magiciansdead: NESiCA accepted at any hour");
+        }
         other => {
-            log!("magiciansdead: unknown executable at +0x75f448 ({other:02x?}): NESiCA left as it is");
+            log!("magiciansdead: unknown executable at +0x75f405 ({other:02x?}): NESiCA left as it is");
             return;
         }
     }
