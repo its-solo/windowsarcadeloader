@@ -155,6 +155,7 @@ fn binds() {
     let mut window: windows_sys::Win32::Foundation::HWND = std::ptr::null_mut();
     let mut last_held: Option<std::time::Instant> = None;
     let mut last_sync = std::time::Instant::now();
+    let mut wheel_was = [false; 2];
     loop {
         std::thread::sleep(std::time::Duration::from_millis(10));
         if window.is_null() {
@@ -201,6 +202,15 @@ fn binds() {
                 wal_payload_common::input_filter::post_mouse(window, if pressed { down } else { up }, 680, 384, state);
                 resync = true;
             }
+        }
+        // the weapon change: b6 / b7 are a notch of the mouse wheel (the engine's invprev /
+        // invnext binds), one per press
+        for (i, (mask, delta)) in [(button::B6, 120i16), (button::B7, -120)].into_iter().enumerate() {
+            let down = stick.pressed(mask);
+            if down && !wheel_was[i] {
+                wal_payload_common::input_filter::post_wheel(window, delta, 680, 384);
+            }
+            wheel_was[i] = down;
         }
         let now = std::time::Instant::now();
         if state != 0 {

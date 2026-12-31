@@ -27,6 +27,7 @@ native_map:
   b4: btn8
   b5: none
   b6: none
+  b7: none
 
 # The cabinet's 1360x768 window (the Source launcher's -width / -height). Not -nomouse: the
 # arcade client reads the cabinet's sticks and switches in the engine's mouse input (no stick,
@@ -110,6 +111,9 @@ input:
     a: b4
     b: b3
     x: b5
+    # weapon change: d-pad up previous, down next
+    dpup: b6
+    dpdown: b7
   # the mouse aims: its position wraps (a counter) on the pedal axes (unused here), the payload
   # turns its motion into the engine's mouse look; left button fire, right alt fire
   guns_enabled: true
@@ -121,6 +125,9 @@ input:
     y: brake
     BTN_LEFT: b1
     BTN_RIGHT: b2
+    # the mouse wheel changes weapon (the engine's own binds)
+    wheel_up: b6
+    wheel_down: b7
   keyboard:
     p1:
       KEY_LEFT: -lx
@@ -138,6 +145,8 @@ input:
       KEY_SPACE: b4
       KEY_C: b3
       KEY_R: b5
+      KEY_Q: b6
+      KEY_E: b7
     # single player: the default keys of players 2 / 3 (A S D W R F G Q, I J K L...) would press
     # their buttons along with the movement and aim keys above
     p2:
@@ -216,3 +225,5 @@ controls:
   b3: Duck
   b4: Jump
   b5: Reload
+  b6: Previous weapon (mouse wheel up)
+  b7: Next weapon (mouse wheel down)
