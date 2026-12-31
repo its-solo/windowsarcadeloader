@@ -336,9 +336,18 @@ pub(crate) fn free_play() {
 
 /// The extended image (the cabinet's second program, its storage's `Y:\SBVA.extend`) marked
 /// installed: the boot checks for the two files (empty) on its data root Y:, else "Error 0913
-/// Game Program Not Found on Storage Device". Created when missing.
+/// Game Program Not Found on Storage Device". Created when missing, and kept
+/// ([`is_extend_marker`]).
+const EXTEND_MARKERS: [&str; 2] = ["Y:\\SBVA.extend", "Y:\\SBVA.extend.complete"];
+
+/// Scramble and X empty the storage on their first start (no backup yet), the two files with
+/// it: error 0913 until the next start. Their deletion is not done.
+pub(crate) fn is_extend_marker(path: &[u8]) -> bool {
+    EXTEND_MARKERS.iter().any(|m| path.eq_ignore_ascii_case(m.as_bytes()))
+}
+
 pub(crate) fn extend_markers() {
-    for name in ["Y:\\SBVA.extend", "Y:\\SBVA.extend.complete"] {
+    for name in EXTEND_MARKERS {
         if !std::path::Path::new(name).exists() {
             match std::fs::write(name, b"") {
                 Ok(()) => log!("bbserver: {name} created"),

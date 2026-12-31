@@ -153,9 +153,12 @@ env:
 
 # amPlatformGetOsVersion reads C:\System\SystemVersion.txt (8 digits: the RingEdge OS version,
 # 0011.01.02 the RingEdge Lv2 SDK of HwInfo.ini); without it the boot check FUN_0045a6f0 sets
-# error index 3 = "Error 0902 Wrong System Platform". The dump's System/ folder holds it.
+# error index 3 = "Error 0902 Wrong System Platform". The dump's System/ folder holds it,
+# installed there when missing (a file of the cabinet's system disk, not of the game's).
 c_folders:
   System: System
+initial_files:
+  System/SystemVersion.txt: systemprofiles/ringedge2/files/border-break/SystemVersion.txt
 
 # the cabinet's Y: and W: drives (FUN_0089cdc0: the data roots, W:/lfs_server the network data
 # download list; absent, "[LFS SERVER] Download-list Write Error"): folders of the dump

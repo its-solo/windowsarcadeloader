@@ -347,6 +347,9 @@ unsafe extern "system" fn make_sure_directory_path_exists(path: *const u8) -> i3
 }
 
 unsafe extern "system" fn delete_file_a(name: *const u8) -> i32 {
+    if !name.is_null() && crate::bbserver::is_extend_marker(unsafe { std::ffi::CStr::from_ptr(name.cast()) }.to_bytes()) {
+        return 1;
+    }
     let file = app_user_file_a(name);
     let name = file.as_ref().map_or(name, |f| f.as_ptr());
     unsafe { orig::<unsafe extern "system" fn(*const u8) -> i32>(DELETE)(name) }
