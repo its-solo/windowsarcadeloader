@@ -49,6 +49,8 @@ mod joystick;
 mod link;
 mod tl;
 mod touch;
+#[cfg(target_arch = "x86_64")]
+mod vf5fs;
 
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -242,6 +244,10 @@ pub extern "system" fn DllMain(_module: HINSTANCE, reason: u32, _reserved: *mut 
         if !IS_TEST_PROGRAM.load(Ordering::Relaxed) {
             emoney::start();
             link::start();
+            #[cfg(target_arch = "x86_64")]
+            if vf5fs::wanted() {
+                vf5fs::init();
+            }
             if touch::enabled() {
                 touch::start();
             }

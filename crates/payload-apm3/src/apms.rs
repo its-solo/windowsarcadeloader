@@ -342,6 +342,10 @@ fn watch_gs_module() {
                     }
                 }
                 log!("apms: {name} loaded: its connect and key imports hooked");
+                #[cfg(target_arch = "x86_64")]
+                if crate::vf5fs::wanted() {
+                    crate::vf5fs::core_loaded(base);
+                }
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(2));

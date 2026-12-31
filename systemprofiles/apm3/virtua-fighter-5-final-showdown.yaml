@@ -1,10 +1,11 @@
-# Virtua Fighter 5 Final Showdown (Sega ALLS, APM3 edition; 64-bit, Direct3D 11). Runs
-# App\runtime\media\arashi.exe; its test mode is the same program (the dump's gametest.bat),
-# started again by the test switch.
-# Aime card: always on the reader (the game asks after START); the card input (F4, pad guide)
-# takes it off. The player's data in apms/gs-<aime id>.json of the game folder (the payload's
-# ABAAS game server).
-# Override values in userprofiles/apm3/virtua-fighter-3tb-online.yaml.
+# Virtua Fighter 5 Final Showdown (Sega ALLS, APM3 edition; 64-bit, Direct3D 11): vfes.exe, the
+# stand-alone loader of the game core Virtua Fighter eSports runs (that dump's vf5fs folder). Its
+# test mode is the same program, started again by the test switch.
+# The entry menus after START (Aime or guest, matching, arcade or training) are drawn by the
+# payload (vf5fs.rs): the core leaves them to eSports' front end, absent here.
+# Aime card: always on the reader; the card input (F4, pad guide) takes it off. The player's data
+# in apms/gs-<aime id>.json of the game folder (the payload's ABAAS game server).
+# Override values in userprofiles/apm3/virtua-fighter-5-final-showdown.yaml.
 system: apm3
 name: Virtua Fighter 5 Final Showdown
 

@@ -11865,8 +11865,8 @@ whole stack under the real amdaemon; here the payload replaces the library inste
   ABAAS game server client is in that core DLL (`WAL_APM3_GS_MODULE`), without it Aime play is
   greyed. A new card agrees to the play terms (default "no": left then button 1). The core draws
   its entry / Aime menus only through a host callback (frame context object `+0x1fe10`, size
-  `0x20270`) that eve.exe fills; `vf5fs\vfes.exe`, the core's own loader, leaves it null, so run
-  alone it shows the attract and the test menu but a black screen after START. Test mode = that
+  `0x20270`) that eve.exe fills; `vf5fs\vfes.exe`, the core's own loader, leaves it null (run
+  alone: Virtua Fighter 5 Final Showdown, below). Test mode = that
   loader (`gametest.bat`: `pushd ...\vf5fs`, `vfes.exe`): `-wal-test`, run from `vf5fs\`
   (`WAL_APM3_TEST_CWD`, the launcher's relaunch `exe=<file> cwd=<dir>`; from the game folder it
   boots eve's content instead), our `apm.dll` installed there too. National / in-store / password
@@ -11876,6 +11876,19 @@ whole stack under the real amdaemon; here the payload replaces the library inste
   green icon, no "versus unavailable" banner, a MATCHING SELECT screen whose versus modes stay
   greyed ("play alone"). Found with `WAL_APM3_TRACE_CALLERS=1` (each new caller of a system
   function logged, `module+offset`): the callers of `AllnetAuth_isGood` / `Aime_isDBAlive`.
+* **Virtua Fighter 5 Final Showdown** (`vfes.exe`, 64-bit Direct3D 11: eSports' `vf5fs\` folder
+  alone). Without a host callback the core draws its own screens (attract, character select,
+  fights), all but the entry task's after START (`TaskApm3Entry`): black, but answering the
+  buttons. `vf5fs.rs` takes that task's control method (vtable slot `0x5513d8`, method
+  `0x21acc0`; compared first, nothing done in another build) and puts a callback of its own in
+  the context (`+0x1fe10`, the context's pointer at `0xc3b6f0`) for that call only, so that the
+  other screens stay the core's. Command `0x31` is the entry screen of the frame: byte 0 the
+  screen (odd = its opening frame, even = open: 1 play mode, 3 card reading, 5 access code, 7 yes /
+  no, 9 user data, 11 matching, 13 password, 15 game mode; 0 while the task waits), 1 the
+  selection, 2 the question (3 = play terms) or the missing credit, `+0xc` the frames left,
+  `+0xe` the password, `+0x10` the choices not available (bits), `+0x40` the player's name,
+  `+0x48` the access code; `+0xa` is the host's answer "still animating" (0). Drawn over the
+  picture in English (`card_ui`, `canvas_d3d11`), the choices named after eSports' own screens.
 * **Guilty Gear Xrd REV 2 (APM3)** (`Binaries\Win32\GuiltyGearXrd.exe`, 32-bit Unreal Engine 3,
   Direct3D 9): the dump's `game.bat` arguments (`-FULLSCREEN -ResX=1920 -ResY=1080 -APM3 ...`);
   test mode = the same program with `-TESTMODE` (`gametest.bat`). Its ABAAS link client is built
@@ -13703,7 +13716,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `umihara-kawase-fresh` | Umihara Kawase Fresh! for AC | apm3 | user 100% (2026-11-08), jump on b1 (left Ctrl); headless: Aime cards (player loaded, rankings), Time Attack stage start, test mode | Sega ALLS APM3 (§6.3k): 32-bit OpenGL, game id SDGU, test program `gametest.exe` (.NET) |
 | `tapping-skill-test` | Tapping Skill Test | apm3 | user ok (2026-11-08): touch (mouse / gun), pinch = two finger pinch around the touch point (b2 / b3, mouse wheel; 2026-11-29); headless: Aime cards (player loaded), minigames, test mode | Sega ALLS APM3 (§6.3k): 64-bit D3D11 touch game, I/O read as a winmm joystick (`WAL_APM3_JOYSTICK`), pinch = two pointers (`WAL_APM3_POINTER_PINCH`) |
 | `virtua-fighter-3tb-online` | Virtua Fighter 3tb Online | apm3 | user 100% (2026-11-07), network icon green; headless: Aime cards (terms, user data, saved), team battle play, test mode and back | Sega ALLS APM3 (§6.3k): 64-bit Direct3D 11, Model 3 game in `pre3`, same-program test mode |
-| `virtua-fighter-5-final-showdown` | Virtua Fighter 5 Final Showdown | apm3 | in progress: attract, test menu and Aime card; black screen after START | `vfes.exe`: its entry menus are drawn by a host program the dump lacks |
+| `virtua-fighter-5-final-showdown` | Virtua Fighter 5 Final Showdown | apm3 | headless (2026-12-31): Aime card (terms, new player, saved at game over), guest arcade play to game over, training, access code; no network versus; Windows not tested | Sega ALLS APM3 (§6.3k): eSports' core run alone, its entry menus drawn by the payload (`vf5fs.rs`) |
 | `virtua-fighter-esports` | Virtua Fighter eSports | apm3 | headless (2026-11-07): Aime cards (terms, new player saved), guest and Aime arcade play, test mode (`vf5fs\vfes.exe`) and back, network icon green; no network versus | Sega ALLS APM3 (§6.3k): Dragon Engine front end + VF5FS core DLL (ABAAS client), test program in `vf5fs\` |
 | `dengeki-bunko-fighting-climax-apm3` | Dengeki Bunko: Fighting Climax (APM3) | apm3 | user 100% (2026-11-06); headless: online, Aime cards, CPU fights | Sega ALLS APM3 (§6.3k): 32-bit Direct3D 9, network state patches, `Aime_getConfirm` AimeDB |
 | `guilty-gear-xrd-rev2-apm3` | Guilty Gear Xrd REV 2 (APM3) | apm3 | user 100% (2026-11-06): Aime cards, the player saved and reloaded, test menu, full screen | Sega ALLS APM3 (§6.3k): 32-bit Unreal Engine 3, Direct3D 9, built-in link client not started, title server by `gethostbyname` |
