@@ -724,6 +724,73 @@ unsafe extern "C" fn fopen_s(file: *mut *mut c_void, name: *const u8, mode: *con
     unsafe { real(file, name, mode) }
 }
 
+static GET_IF_TABLE2: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// `GetIfTable2`: about 2 minutes after its start the launcher checks its network again
+/// (TC5200-1-NA 0x14003ad30, then the pings, [`icmp_send_echo`]). The last hardware card of the
+/// list decides: a PC on Wi-Fi with an unplugged network card goes offline (05-57 NETWORK
+/// DISCONNECTION ERROR, "the Banapassport card cannot be used right now"). The server is in this
+/// process: every hardware card is connected, and there is one. MIB_IF_ROW2 x64: 0x548 bytes from
+/// 8, flags 0x480 (bit 0 hardware), media connect state 0x48c (1 connected).
+unsafe extern "system" fn get_if_table2(table: *mut *mut u8) -> u32 {
+    type F = unsafe extern "system" fn(*mut *mut u8) -> u32;
+    let real: F = unsafe { std::mem::transmute(GET_IF_TABLE2.load(Ordering::Relaxed)) };
+    let status = unsafe { real(table) };
+    if status != 0 || table.is_null() || unsafe { *table }.is_null() {
+        return status;
+    }
+    let (mut hardware, mut unplugged) = (0, 0);
+    unsafe {
+        let rows = *(*table as *const u32) as usize;
+        let row = |i: usize| (*table).add(8 + i * 0x548);
+        for i in 0..rows {
+            if *row(i).add(0x480) & 1 == 0 {
+                continue;
+            }
+            hardware += 1;
+            let state = row(i).add(0x48c) as *mut u32;
+            unplugged += (*state != 1) as u32;
+            *state = 1;
+        }
+        if hardware == 0 && rows > 0 {
+            *row(0).add(0x480) |= 1;
+            *(row(0).add(0x48c) as *mut u32) = 1;
+        }
+    }
+    log!("tc5: network cards: {hardware}, {unplugged} not connected (shown connected)");
+    status
+}
+
+/// `IcmpSendEcho`: the same check pings the shop's router (the PC's gateway, an answer within
+/// 100 ms) and the content router; without an answer the cabinet goes offline too. Answered at
+/// once, the data sent back (the launcher compares it).
+unsafe extern "system" fn icmp_send_echo(_handle: usize, dest: u32, data: *const u8, size: u16, _options: usize, reply: *mut u8, reply_size: u32, _timeout: u32) -> u32 {
+    static LOGGED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+    {
+        let mut logged = LOGGED.lock().unwrap();
+        if !logged.contains(&dest) {
+            logged.push(dest);
+            log!("tc5: ping {} answered", std::net::Ipv4Addr::from(u32::from_be(dest)));
+        }
+    }
+    // ICMP_ECHO_REPLY: address, status (0 success), round trip, data size, data, options (TTL)
+    const REPLY: usize = 40;
+    let size = if data.is_null() { 0 } else { size as usize };
+    if reply.is_null() || (reply_size as usize) < REPLY + size {
+        return 0;
+    }
+    unsafe {
+        std::ptr::write_bytes(reply, 0, REPLY);
+        *(reply as *mut u32) = dest;
+        *(reply.add(8) as *mut u32) = 1;
+        *(reply.add(12) as *mut u16) = size as u16;
+        *(reply.add(16) as *mut usize) = reply as usize + REPLY;
+        *reply.add(24) = 64;
+        std::ptr::copy_nonoverlapping(data, reply.add(REPLY), size);
+    }
+    1
+}
+
 /// `WAL_NAMCOES3_BANAPASS=1`: the network the Banapass cards need. The launcher's AMCUS auth
 /// daemon (`IAuth`) in-process, the game server (`spp.rs`, players in `F:\tc5srv`) at its
 /// ALL.Net uri, the player's card on the reader with the `card` button. The launcher's own
@@ -752,6 +819,13 @@ fn network(base: usize) {
     } {
         Some(o) => CO_CREATE_INSTANCE.store(o, Ordering::Relaxed),
         None => log!("tc5: CoCreateInstance not hooked"),
+    }
+    match unsafe { wal_payload_common::iat::hook_module(base, "iphlpapi.dll", "GetIfTable2", get_if_table2 as *const () as usize) } {
+        Some(o) => GET_IF_TABLE2.store(o, Ordering::Relaxed),
+        None => log!("tc5: GetIfTable2 not hooked"),
+    }
+    if unsafe { wal_payload_common::iat::hook_module(base, "iphlpapi.dll", "IcmpSendEcho", icmp_send_echo as *const () as usize) }.is_none() {
+        log!("tc5: IcmpSendEcho not hooked");
     }
     let verbose = std::env::var("WAL_NAMCOES3_SERVER_LOG").is_ok_and(|v| v == "1");
     wal_namcoes3srv::spp::start(

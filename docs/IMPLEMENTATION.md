@@ -3243,6 +3243,16 @@ Time Crisis 5 code. Unlike Lost Land Adventure the game, not the launcher, owns 
   no LOAD_USER. It is not the server (REGISTER_PCB answers, the launcher's state 2 with HTTP
   200) but the PC's clock. The payload makes that function answer 0 (`xor eax, eax; ret`) with
   the network on. With it: online, the card read, LOAD_USER, the player made or loaded.
+  **The network check.** About 2 minutes after its start the launcher checks its network again
+  (TC5200-1-NA 0x14003ad30, 0x14003adb0, 0x14003b190): `GetIfTable2`, where the last hardware card of
+  the list decides (a PC on Wi-Fi with an unplugged network card: "not connected"), then
+  `IcmpSendEcho` to the PC's gateway (100 ms) and the content router. One failure: 05-57 NETWORK
+  DISCONNECTION ERROR (37 in `TC5ErrorLogData.bin`), offline, no card. With the network on the payload
+  shows every hardware card connected and answers the pings itself.
+  **The card prompt** is the Japanese version's: with the Japanese texts (TC5200-1-NA), two coins
+  open it, the touch makes or loads the player (name entry, player data). A dump without them
+  (`time-crisis-5`) goes from the coins to the mode select, no prompt, no LOAD_USER; a touch in the
+  attract mode shows an empty message.
 - **Builds.** The game executable exists in two builds, two game ids: `time-crisis-5` (the addresses above)
   and `time-crisis-5-na` = TC5200-1-NA (own profile and saves; PE time stamp 0x55bb6093, `TimeCrisisGame-Win64-Shipping.exe` 25767424
   bytes, `RSLauncher.exe` 3789312 bytes). The USB key enumeration is still at 0x20b0 and
