@@ -10685,6 +10685,12 @@ profile, another `main.vmo`): a Virtools 3.5 player linked into
   ours in front of DirectSound's, its secondary buffers made with a volume control and set to
   the minimum. The profiles' volume (the common option, §6.7) is 60%: the sounds and music are
   mastered at full scale.
+- **GeForce RTX 50 freeze (issue #152, cause unproven).** Picture frozen, sound looping, in Dark
+  Mine (the mine cart, the big rock) with DXVK on an RTX 5070, not with WineD3D, not on AMD. The
+  game's textures ask for automatic mipmaps (`D3DUSAGE_AUTOGENMIPMAP`), which DXVK 3.2.1 makes
+  on NVIDIA with a compute shader it had disabled for hanging these cards (its commits
+  654a2410e, 19ed75f1c; no setting). `WAL_D3D9_POINT_MIPS=1` (a profile option, default off)
+  sets the textures' mipmap filter to point: DXVK then uses plain copies.
 - **Play.** Coins, start; the game draws its own gun cursors (the crosshair option off). The
   game has no free play (its coin setting 0 does not give one): `WAL_UNIS_FREEPLAY` (default
   on, a profile option) makes a start press a coin, then the start.

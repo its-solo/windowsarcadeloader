@@ -75,6 +75,10 @@
 //!   with `UpdateSurface` (Koihime Enbu: 1-level system memory sprites into full mip chain
 //!   textures, the characters stayed invisible).
 //!
+//! * `WAL_D3D9_POINT_MIPS=1`: the automatic mipmaps (`D3DUSAGE_AUTOGENMIPMAP`) made with the
+//!   point filter: DXVK then makes them with plain copies, not its compute shader (After Dark,
+//!   issue #152: suspected of freezing GeForce RTX 50 cards). Distant textures shimmer a little.
+//!
 //! * `WAL_D3D9_LOCK_SLACK=1`: a dynamic texture's `LockRect` returns a buffer of twice the
 //!   level's size, copied to the texture at `UnlockRect`: for games writing past the locked
 //!   rectangle (Pleasant Goat and Big Big Wolf Happy Happy Playground copies its movies' chroma
@@ -206,6 +210,7 @@ static MULTITHREADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 static QUERY_FIX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static UPDATE_TEXTURE_FIX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static LOCK_SLACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static POINT_MIPS: AtomicBool = AtomicBool::new(false);
 static FULLSCREEN_SIZE: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 /// `WAL_D3D9_BORDERLESS_SIZE`: the back buffer of a fullscreen device made borderless.
 static BORDERLESS_SIZE: Mutex<Option<(u32, u32)>> = Mutex::new(None);
@@ -403,6 +408,8 @@ pub fn init() {
     UPDATE_TEXTURE_FIX.store(update_texture_fix, Ordering::Relaxed);
     let lock_slack = std::env::var("WAL_D3D9_LOCK_SLACK").is_ok_and(|v| v == "1");
     LOCK_SLACK.store(lock_slack, Ordering::Relaxed);
+    let point_mips = std::env::var("WAL_D3D9_POINT_MIPS").is_ok_and(|v| v.trim() == "1");
+    POINT_MIPS.store(point_mips, Ordering::Relaxed);
     let trace = std::env::var("WAL_D3D9_TRACE").is_ok_and(|v| v == "1");
     TRACE.store(trace, Ordering::Relaxed);
     let pow2 = std::env::var("WAL_D3D9_POW2").is_ok_and(|v| v == "1");
@@ -576,7 +583,7 @@ unsafe fn wrap_device_slots(dev: P) {
         if TRACE.load(Ordering::Relaxed) || POW2.load(Ordering::Relaxed) {
             patch(dev, DEV_GET_DEVICE_CAPS, dev_caps as *const () as usize, &ORIG_DEV_CAPS);
         }
-        if TRACE.load(Ordering::Relaxed) || LOCK_SLACK.load(Ordering::Relaxed) {
+        if TRACE.load(Ordering::Relaxed) || LOCK_SLACK.load(Ordering::Relaxed) || POINT_MIPS.load(Ordering::Relaxed) {
             patch(dev, DEV_CREATE_TEXTURE, create_texture as *const () as usize, &ORIG_CREATE_TEXTURE);
         }
         if TRACE.load(Ordering::Relaxed) {
@@ -699,6 +706,14 @@ unsafe extern "system" fn create_texture(
     if hr >= 0 && LOCK_SLACK.load(Ordering::Relaxed) && usage & D3DUSAGE_DYNAMIC != 0 && !out.is_null() && !unsafe { *out }.is_null() {
         unsafe { lock_slack::watch(*out) };
     }
+    if hr >= 0 && POINT_MIPS.load(Ordering::Relaxed) && usage & D3DUSAGE_AUTOGENMIPMAP != 0 && !out.is_null() && !unsafe { *out }.is_null() {
+        let set_filter: unsafe extern "system" fn(P, u32) -> HRESULT = unsafe { std::mem::transmute(method(*out, TEX_SET_AUTO_GEN_FILTER)) };
+        let r = unsafe { set_filter(*out, D3DTEXF_POINT) };
+        static LOGGED: AtomicBool = AtomicBool::new(false);
+        if !LOGGED.swap(true, Ordering::Relaxed) {
+            log!("d3d9: automatic mipmaps with the point filter ({r:#x})");
+        }
+    }
     if !TRACE.load(Ordering::Relaxed) {
         return hr;
     }
@@ -710,6 +725,10 @@ unsafe extern "system" fn create_texture(
 }
 
 const D3DUSAGE_DYNAMIC: u32 = 0x200;
+const D3DUSAGE_AUTOGENMIPMAP: u32 = 0x400;
+/// IDirect3DBaseTexture9::SetAutoGenFilterType.
+const TEX_SET_AUTO_GEN_FILTER: usize = 14;
+const D3DTEXF_POINT: u32 = 1;
 
 /// `WAL_D3D9_LOCK_SLACK`: the dynamic textures' locks in buffers with room after the level.
 mod lock_slack {
