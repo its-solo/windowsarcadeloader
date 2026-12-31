@@ -14,6 +14,7 @@
 - {game: akuma-mortis-immortal, exe: data/game.exe, size: 978944, md5: 4143b362a0cced0f6633974c710d91f9}
 - {game: aliens-armageddon, exe: game, size: 9149556, md5: 06b9d6d4d25d72fa3dc3ce1650becf4d}
 - {game: aliens-armageddon, exe: game, size: 9157492, md5: 3a2a62e3de9c8e0c053e025c74faaf43}
+- {game: aliens-extermination, exe: aliens.exe, size: 89698304, md5: a4d24d3decb5590cc04c2e2a1e94dbd5}
 - {game: aliens-extermination, exe: aliens.exe, size: 89698304, md5: edca00df45460b19b68f1d274af87d6f}
 - {game: allied-tank-attack, exe: TankII-single.exe, size: 6817792, md5: 1568764d3b78982e0d34c98386923814}
 - {game: allied-tank-attack, exe: TankII-single.exe, size: 6817792, md5: c5e10b4ce7083a527dbf7a36dd598b95}

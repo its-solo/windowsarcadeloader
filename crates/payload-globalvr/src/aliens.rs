@@ -12,6 +12,13 @@
 //!   The game reloads on a shot off screen: a position outside its calibrated range.
 //!   `offscreen` (a lightgun pointing off the screen) sends such a position, `reload` (mice,
 //!   pads) also pulls the trigger.
+//!   The position goes through the player's gun calibration (`record + 0x2cc`: X minimum,
+//!   maximum, range, direction, then Y's, floats), read from the adjustments 0xE5..0xEC of
+//!   `DATA\ABH.ADJ`. Without that file the game has its cabinet guns' default (X 0x0E74..0x1FA4,
+//!   Y 0x1130..0x1D4C): nearly every position was off screen, no crosshair and the trigger only
+//!   reloading. [`gun`] calibrates by itself: [`CALIBRATION`], the whole range, in place of that
+//!   default and of the wrong one a known dump comes with ([`REPLACED`]). Any other one, made in
+//!   the test menu, is kept.
 //! * `0x42f790(player, record)`: the panel buttons, player 1's record only, from the PC
 //!   keyboard (`GetAsyncKeyState`, a table of 11 keys and bits at `0x85edf0`, numeric keypad
 //!   keys at `0x85ee48` in another setting). Its `GetAsyncKeyState` call (`0x42f7c7`) goes to
@@ -90,6 +97,15 @@ const DEFAULT_MAP: &[(&str, &str)] = &[
     ("up", "key9"),
     ("down", "key0"),
 ];
+
+/// The gun calibration of a player's record (see above), 0..65535 the whole picture: X then Y,
+/// minimum, maximum, range, direction.
+const CALIBRATION: [f32; 8] = [0.0, 65535.0, 65535.0, 1.0, 0.0, 65535.0, 65535.0, 1.0];
+const CALIBRATION_OFFSET: usize = 0x2cc;
+/// The calibrations replaced (X minimum, maximum, Y minimum, maximum): the game's default (its
+/// cabinet's guns), then the two guns' of the `ABH.ADJ` a known dump comes with (player 1's
+/// aim at the middle of the screen was 68% down).
+const REPLACED: [[f32; 4]; 3] = [[3700.0, 8100.0, 4400.0, 7500.0], [239.0, 65501.0, 0.0, 48241.0], [68.0, 65125.0, 61.0, 55583.0]];
 
 /// Coin queue of the GVRIO thread: a count per slot, 0x18 bytes apart.
 const COIN_QUEUE: usize = 0x5279f80;
@@ -225,6 +241,11 @@ unsafe extern "C" fn gun(index: i32, record: *mut u32) -> i32 {
         *record = buttons;
         *(record as *mut u8).add(0x1ec).cast::<i32>() = x;
         *(record as *mut u8).add(0x1f0).cast::<i32>() = y;
+        let calibration = &mut *(record as *mut u8).add(CALIBRATION_OFFSET).cast::<[f32; 8]>();
+        if REPLACED.contains(&[calibration[0], calibration[1], calibration[4], calibration[5]]) {
+            *calibration = CALIBRATION;
+            log!("aliens: gun {}: default calibration, the whole range set", index + 1);
+        }
     }
     1
 }
