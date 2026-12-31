@@ -7,6 +7,9 @@ name: Samurai Shodown (1.80.00)
 # NxL2Core.dll at run time from its Unreal plugin folder: the payload's x86_64 build goes there.
 # Its NESYS client is the game's own NxL2NESYSLib.dll (served by the payload's NESYS pipe).
 payload_install: [Onion/Plugins/NxL2CorePlugin/NxL2Core.dll]
+# Loaded before the game (wal-loader): the graphics options are in Engine.ini when Unreal
+# reads it.
+payload_loader: true
 
 env:
   # Offline NESYS: the service answers but reports the network down (NW_ERROR), as other
@@ -19,6 +22,17 @@ env:
   # the common free play option: the system settings' coins per credit 0 (the test menu's
   # FREE PLAY)
   WAL_NXL2_FREEPLAY: CoinCreditCoin=0
+  # Graphics (payload unreal_ini.rs: Unreal's console variables in the game's Engine.ini),
+  # for small GPUs. The defaults are the cabinet's picture.
+  WAL_SAMSHO_RENDER_SCALE: "100"
+  WAL_SAMSHO_SHARPEN: game
+  WAL_SAMSHO_SHADOWS: "on"
+  WAL_SAMSHO_AA: game
+  WAL_SAMSHO_AO: "1"
+  WAL_SAMSHO_SSR: "1"
+  WAL_SAMSHO_MOTION_BLUR: "1"
+  WAL_SAMSHO_DOF: "1"
+  WAL_SAMSHO_BLOOM: "1"
 
 options:
   - title: Game
@@ -29,6 +43,57 @@ options:
         description: >-
           Games start without coins (the test menu's FREE PLAY). Off: the game's own coin
           setting. Batocera: FREE PLAY in the game's advanced settings.
+  - title: Display
+    options:
+      - key: WAL_SAMSHO_RENDER_SCALE
+        label: Render scale
+        kind: choice
+        choices: ["100", "85", "70", "60", "50"]
+        description: >-
+          The 3D picture's resolution in percent of the game's, upscaled by the game: the
+          setting that helps a slow graphics card most (50: about half the work in a fight).
+          The gauges and their names get softer too. 100 (the default) is the cabinet's.
+      - key: WAL_SAMSHO_SHARPEN
+        label: Sharpening
+        kind: choice
+        choices: [game, "0.5", "1"]
+        description: >-
+          Unreal's sharpening of the picture (useful under a render scale of 100). game (the
+          default): the game's own setting.
+  - title: Effects
+    options:
+      - key: WAL_SAMSHO_SHADOWS
+        label: Shadows
+        kind: choice
+        choices: ["on", low, "off"]
+        description: >-
+          The real-time shadows: on (the cabinet's and the default), low (low resolution, one
+          cascade) or off.
+      - key: WAL_SAMSHO_AA
+        label: Anti-aliasing
+        kind: choice
+        choices: [game, fxaa, "off"]
+        description: The game's own (the default), FXAA (lighter, blurrier) or none.
+      - key: WAL_SAMSHO_AO
+        label: Ambient occlusion
+        kind: bool
+        description: The screen space ambient occlusion. On (the default).
+      - key: WAL_SAMSHO_SSR
+        label: Reflections
+        kind: bool
+        description: The screen space reflections. On (the default).
+      - key: WAL_SAMSHO_MOTION_BLUR
+        label: Motion blur
+        kind: bool
+        description: On (the default).
+      - key: WAL_SAMSHO_DOF
+        label: Depth of field
+        kind: bool
+        description: On (the default).
+      - key: WAL_SAMSHO_BLOOM
+        label: Bloom
+        kind: bool
+        description: The bloom and lens flares. On (the default).
 
 # Gamepad: the console layout, X = A (light slash), Y = B (medium slash), B = C (heavy
 # slash), A = D (kick). Top row 3 (r1: R1 in the modern and classic layouts) = light +

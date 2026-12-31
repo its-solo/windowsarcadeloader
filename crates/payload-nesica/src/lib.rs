@@ -103,6 +103,9 @@ mod puzzledragons;
 #[cfg(target_pointer_width = "32")]
 mod puzzledragons_server;
 mod rfid;
+// 64-bit only (Samurai Shodown)
+#[cfg(target_pointer_width = "64")]
+mod samsho;
 // 64-bit only (Street Fighter V Type Arcade)
 #[cfg(target_pointer_width = "64")]
 mod sfv;
@@ -184,6 +187,10 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         #[cfg(target_pointer_width = "64")]
         if sfv::detected(module) {
             sfv::init();
+        }
+        #[cfg(target_pointer_width = "64")]
+        if samsho::detected() {
+            samsho::init();
         }
         #[cfg(target_pointer_width = "64")]
         if galaxy::detected(module) {

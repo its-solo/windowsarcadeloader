@@ -2131,6 +2131,21 @@ wal-loader); its NESYS client is `Plugins\NESYSUtil\NESiCAUtilLib.dll` on the pa
   (`WAL_NESICA_PLAYER_NAME`).
 * Input: XInput (`xinput1_3` ordinals 2 / 3) answers no pad, DirectInput disabled, the real
   keyboard and mouse filtered.
+* Graphics options (issue #151, `WAL_SFV_RENDER_SCALE`, `_SHADOWS`, `_AA`, `_AO`, `_SSR`, `_DOF`,
+  `_BLOOM`; `unreal_ini.rs`, `graphics`, shared with The House of the Dead: Scarlet Dawn): Unreal's
+  console variables in the saved `Engine.ini`'s `[SystemSettings]`. The game writes
+  `r.ScreenPercentage` itself at the console's priority, over the file's: its dynamic resolution each
+  frame (+0x4FA41F), +0x4E6D67 and its own graphics settings (+0x7E8980; `GameUserSettings.ini`'s
+  `ResolutionQuality` is put back to 100). With a render scale the three writes are patched out.
+  Its motion blur is already off. Radeon 860M, character select: scale 50 and every effect off, 57%
+  less GPU time.
+
+**Samurai Shodown's graphics options (issue #151, `samsho.rs`).** The same options
+(`WAL_SAMSHO_...`, with motion blur and sharpening) in `%LOCALAPPDATA%\Onion\Saved\Config\
+WindowsNoEditor\Engine.ini`. The game loads `NxL2Core.dll` after Unreal read the file: the payload is
+loaded at the entry point (`payload_loader`). The picture is 1280x720 whatever the system setting
+`Resolution` (0, 1, 2). GPU time in the same fight (Radeon 860M): render scale 50 47% less, every
+effect off 22% less.
 
 **Million Arthur white screen (2026-10-11, offline only).** Not seen with NESYS online (user:
 training and story modes fine); offline (NESYS off), with DXVK the picture turns white at the

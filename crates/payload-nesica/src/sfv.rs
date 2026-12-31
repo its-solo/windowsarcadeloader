@@ -19,7 +19,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use wal_payload_common::mapping::ButtonMap;
-use wal_payload_common::{iat, input_filter, log};
+use wal_payload_common::{iat, input_filter, log, unreal_ini};
 use windows_sys::Win32::Foundation::HMODULE;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 
@@ -95,6 +95,7 @@ pub(crate) fn init() {
     input_filter::init(exe, |_| false);
     title_pack();
     culture();
+    graphics();
     window_settings();
     crate::sfv_english::init(exe);
     free_play(exe);
@@ -234,6 +235,20 @@ fn culture() {
         Ok(()) => log!("sfv: culture ja written to {path}"),
         Err(e) => log!("sfv: {path}: {e}"),
     }
+}
+
+/// The graphics options (`WAL_SFV_RENDER_SCALE`, `WAL_SFV_SHADOWS`...): Unreal's console
+/// variables in the saved `Engine.ini`. The game writes `r.ScreenPercentage` itself, at the
+/// console's priority (over the file's): its dynamic resolution each frame (+0x4FA41F, the write
+/// skipped when the value is the same), its camera's (+0x4E6D67) and its own graphics settings
+/// (+0x7E8980). With a render scale, none of the three writes.
+fn graphics() {
+    let Some(ini) = unreal_ini::local_engine_ini("StreetFighterV") else { return };
+    let settings = unreal_ini::graphics("WAL_SFV");
+    if settings.iter().any(|(cvar, _)| *cvar == "r.ScreenPercentage") {
+        wal_payload_common::patches::apply_list("4fa41f:EB15/7415,4e6d67:909090/FF5058,7e8980:909090/FF5058");
+    }
+    unreal_ini::system_settings(&ini, &settings);
 }
 
 /// Native Windows: the saved `GameUserSettings.ini` removed, each start as the first one. The
