@@ -4522,10 +4522,14 @@ emulates the same devices).
   `COIN::make_coin_xml` writes it to coin.xml, read by eamuse.dll. Chase Chase Jokers:
   `CreditManager.IsFreePlay()` replaced and marked NoInlining (`ccj_mono.rs`; inlined in
   `ConsumeCredit`, the entry froze). The AVS games without a `prop/bootstrap.xml` get coin.xml's
-  `<freeplay>` from wal-avs-boot (Road Fighters 3D, Bishi Bashi Channel). Always free play for
-  now, whatever the option: Gashaaaan Refill, Hello! Pop'n Music, Lethal Enforcers 3, Silent
-  Hill, Wartran Troopers, Winning Eleven 2008 and 2012. Metal
-  Gear Arcade stays in free play (its profile): a coin gives no credit there.
+  `<freeplay>` from wal-avs-boot (Road Fighters 3D, Bishi Bashi Channel).
+  Settings objects: Gashaaaan Refill `[0x6bb0d8]`+0x18, Wartran Troopers `[0x5ac560]` (GxD000.CFG
+  +0xffc; a block's CRC-16 follows it), Lethal Enforcers 3 0x686190 (coin_options.sav), Silent Hill
+  0x6fb6c8 (setting.1 +0x10), Winning Eleven 2008 0xc83074, Hello! Pop'n Music `popn.dll`+0x1977ec
+  (config.dat +8). Winning Eleven 2012: `weac12_bootstrap_release.dll`+0x173861c and coin.xml's
+  `<free>` (wal-avs-boot; libavs-win32-ea3 reads it itself and counts no coin while it is 1; its
+  checksum is not verified). Metal Gear Arcade stays in free play (its profile): a coin gives no
+  credit there.
 - **HBHI board (`hbhi.rs`).** `ac_io_hbhi_get_control_status_buffer` fills the 0x40-byte status:
   the 15-byte packet at +4 and what libacio derives from it: +0x14 eight 10-bit analog channels
   (left-aligned; channels 0-3 from packet bytes 0-7, high byte then the next byte's top 2 bits;

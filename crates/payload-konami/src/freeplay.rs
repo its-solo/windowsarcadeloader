@@ -66,6 +66,13 @@ pub const HYPER_SPORTS: &str = "Hyper Sports 2011";
 pub const OTOMEDIUS: &str = "Otomedius";
 pub const THRILL_DRIVE: &str = "Thrill Drive 4";
 pub const DUEL_TERMINAL: &str = "Duel Terminal 6";
+pub const GASHAAAAN_REFILL: &str = "Gashaaaan Refill";
+pub const HELLO_POPN: &str = "Hello! Pop'n Music";
+pub const LETHAL_ENFORCERS: &str = "Lethal Enforcers 3";
+pub const SILENT_HILL: &str = "Silent Hill: The Arcade";
+pub const WARTRAN: &str = "Wartran Troopers";
+pub const WINNING_ELEVEN_2008: &str = "Winning Eleven 2008";
+pub const WINNING_ELEVEN_2012: &str = "Winning Eleven 2012";
 
 const GAMES: &[Game] = &[
     // the coin object (0x640c78) + 0x44: mov ecx, 0x640c78
@@ -99,6 +106,27 @@ const GAMES: &[Game] = &[
         code: (0x413ac0, &[0xa1, 0x90, 0x7a, 0xe7, 0, 0x83, 0xf8, 0x05]),
         at: At::Fixed(0xe77a90),
         values: PLAY_FEE,
+    },
+    // mov eax, [0x6bb0d8]; cmp dword [eax + 0x18], 0: the settings object
+    Game { name: GASHAAAAN_REFILL, code: (0x42956a, &[0xa1, 0xd8, 0xb0, 0x6b, 0, 0x83, 0x78, 0x18, 0]), at: At::Object(0x6bb0d8, 0x18), values: FLAG },
+    // mov dl, [popn.dll + 0x1977ec]: the coin settings, config.dat + 8 (relocated: the address's
+    // low half checked)
+    Game { name: HELLO_POPN, code: (0x9e544, &[0x8a, 0x15, 0xec, 0x77]), at: At::Dll(c"popn.dll", 0x1977ec), values: FLAG },
+    // cmp dword [0x686190], 0: coin_options.sav's first value
+    Game { name: LETHAL_ENFORCERS, code: (0x51feb9, &[0x83, 0x3d, 0x90, 0x61, 0x68, 0, 0]), at: At::Fixed(0x686190), values: FLAG },
+    // mov eax, 0x6fb6c0: the settings (setting.1 after its name) getter, free play at + 8
+    Game { name: SILENT_HILL, code: (0x4d8660, &[0xb8, 0xc0, 0xb6, 0x6f, 0, 0xc3]), at: At::Fixed(0x6fb6c8), values: FLAG },
+    // mov eax, [0x5ac560]: the coin settings getter (GxD000.CFG + 0xffc)
+    Game { name: WARTRAN, code: (0x405f00, &[0xa1, 0x60, 0xc5, 0x5a, 0, 0xc3]), at: At::Object(0x5ac560, 0), values: FLAG },
+    // mov eax, 0xc83074: the coin settings getter
+    Game { name: WINNING_ELEVEN_2008, code: (0x413070, &[0xb8, 0x74, 0x30, 0xc8, 0, 0xc3]), at: At::Fixed(0xc83074), values: FLAG },
+    // the coin settings getter: they are loaded from coin.xml (`/coin/free`) at its first call
+    // (wal-avs-boot sets the file too, which the e-Amusement library reads)
+    Game {
+        name: WINNING_ELEVEN_2012,
+        code: (0xf049e0, &[0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x83, 0xec, 0x14, 0x33, 0xc0, 0x56]),
+        at: At::Dll(c"weac12_bootstrap_release.dll", 0x173861c),
+        values: FLAG,
     },
 ];
 

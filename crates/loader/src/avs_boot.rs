@@ -541,7 +541,13 @@ fn bootstrap_default_files(core: HMODULE, names: &AvsNames, own_free_play: bool)
         xml.replace_range(at..end, value);
         true
     };
-    nvram("coin.xml", &|xml| set(xml, "<coin>", "<freeplay __type=\"u8\">"), None);
+    // Winning Eleven 2012's coin.xml says `<free>` (its checksum is not verified): the e-Amusement
+    // library counts no coin while it is 1
+    let coin = |xml: &mut String| {
+        let tag = if xml.contains("<freeplay ") { "<freeplay __type=\"u8\">" } else { "<free __type=\"u8\">" };
+        set(xml, "<coin>", tag)
+    };
+    nvram("coin.xml", &coin, None);
     if !bootstrap {
         return;
     }

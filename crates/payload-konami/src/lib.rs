@@ -344,11 +344,13 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if popn != 0 {
             hpm::init(module);
+            freeplay::hold(freeplay::HELLO_POPN);
             log!("konami: HBHI board and card reader emulated (Hello! Pop'n Music)");
             return TRUE;
         }
         if we12 != 0 {
             we2012::init(module);
+            freeplay::hold(freeplay::WINNING_ELEVEN_2012);
             log!("konami: PJEI board, PS2 and PS3 pad ports, card reader and touch screen emulated (Winning Eleven 2012)");
             return TRUE;
         }
@@ -359,10 +361,12 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if wartran::detected(module) {
             wartran::init();
+            freeplay::hold(freeplay::WARTRAN);
             return TRUE;
         }
         if le3::detected(module) {
             le3::init();
+            freeplay::hold(freeplay::LETHAL_ENFORCERS);
             return TRUE;
         }
         if f24::detected(module) {
@@ -372,6 +376,7 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if shg::detected(module) {
             shg::init();
+            freeplay::hold(freeplay::SILENT_HILL);
             return TRUE;
         }
         if file_name(module).eq_ignore_ascii_case("libbms.dll") && file_name(std::ptr::null_mut()).eq_ignore_ascii_case("HCV.exe") {
@@ -381,6 +386,7 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if file_name(module).eq_ignore_ascii_case("libbms.dll") {
             ig2::init();
+            freeplay::hold(freeplay::GASHAAAAN_REFILL);
             wal_payload_common::crosshair::init();
             return TRUE;
         }
@@ -453,6 +459,7 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if winning_eleven::detected() {
             winning_eleven::init(module);
+            freeplay::hold(freeplay::WINNING_ELEVEN_2008);
             log!("konami: PJEI board, PS2 pad port and touch screen emulated (Winning Eleven 2008)");
             return TRUE;
         }
