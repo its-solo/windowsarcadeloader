@@ -37,9 +37,6 @@ env:
   WAL_WINDOW_SIZE: screen
   WAL_D3D9_ASPECT: "4:3"
   WAL_GL_CORNER: 640x480
-  # the Windows launcher scales OpenGL games itself (WAL_GL_SCALE=auto): off, the corner scaling above
-  # is this game's (both together drew the window-sized picture's corner magnified)
-  WAL_GL_SCALE: "off"
   WAL_BEZEL: black
   WAL_HIDE_CURSOR: "1"
   # free play off: coins (a coin a credit), the attract's movies between the demos (the free time

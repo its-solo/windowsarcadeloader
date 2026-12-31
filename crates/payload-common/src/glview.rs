@@ -88,6 +88,10 @@ pub fn init() {
     if let Some((w, h)) = corner {
         CORNER[0].store(w, Ordering::Relaxed);
         CORNER[1].store(h, Ordering::Relaxed);
+        // the Windows launcher's `WAL_GL_SCALE=auto` scaled the corner again (SiN, KanColle Arcade,
+        // Quake: the picture's lower left part magnified): its window corrections and
+        // screenshots only
+        crate::glscale::scale_off();
     } else if let Some((w, h)) = viewports {
         WIDTH.store(w, Ordering::Relaxed);
         HEIGHT.store(h, Ordering::Relaxed);

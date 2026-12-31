@@ -757,7 +757,8 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   (`WAL_GL_SCALE=auto`, also a Windows default; `glscale::init_generic`): `gdi32!SwapBuffers` /
   `opengl32!wglSwapBuffers` of the game and its DLLs; a picture whose viewport is the size the
   game gave its window, smaller than the real window, is scaled over it (`blit_scaled`, GL 3
-  framebuffer blit, aspect rule as above). DXGI and OpenGL: compile-checked only (no local dump).
+  framebuffer blit, aspect rule as above); not with `WAL_GL_CORNER` (`glview.rs` scales the same
+  corner: twice, SiN, KanColle Arcade and Quake showed its lower left part magnified). DXGI and OpenGL: compile-checked only (no local dump).
   Fallback per profile: `WAL_NO_MODE_CHANGE: "0"` and `WAL_WINDOW_SIZE: none`.
 * Native Windows details (payload, off under Wine): a fullscreen device made windowed with a 16
   or 24-bit back buffer gets X8R8G8B8 (a window on a 32-bit desktop presents no other);
@@ -8994,9 +8995,7 @@ Sentinel dongle's protection): both run. Board `quakearcade`
   makes the inactive branch return at once (0x41e5d0: `ret`): a cabinet's game is never left.
 - **Picture.** The 640x480 full-screen mode is not set (`WAL_NO_MODE_CHANGE`): a borderless
   screen-sized window, the lower left 640x480 corner scaled to its centered 4:3 rectangle
-  (`WAL_GL_CORNER`, as SiN;
-  `WAL_GL_SCALE=off`: the Windows launcher's own OpenGL scaling on top of it showed a magnified
-  corner). A window of the 4:3 rectangle alone (2026-11-23) was pushed under
+  (`WAL_GL_CORNER`, as SiN). A window of the 4:3 rectangle alone (2026-11-23) was pushed under
   GNOME's top bar, the HUD cut at the bottom. `-fullsbar`: GLQuake draws its status bar only
   when it changes and keeps it in the back buffers, cleared by the scaling (the HUD only showed
   when shooting); with it the bar is drawn each frame. A larger mode (`-width 1440 -height
