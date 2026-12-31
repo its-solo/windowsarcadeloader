@@ -10,8 +10,9 @@ name: Winning Eleven 2012
 env:
   # the game's AVS heaps (the 16 MB default is too small)
   WAL_KONAMI_AVS_HEAP_MB: "30"
-  # the cabinet's region: A Asia (English text, data/convert/ac/english: this dump's), J Japan
-  # (data/convert/ac/j), C China (data/convert/ac/csimpl)
+  # the cabinet's region: A Asia (English text, data/convert/ac/english), J Japan
+  # (data/convert/ac/j), C China (data/convert/ac/csimpl). A dump without the region's folder
+  # (a Japanese cabinet's: j only) runs with its j folder in place
   WAL_KONAMI_DEST: "A"
   # Japanese text (messages, test menu) in Shift-JIS
   WAL_ANSI_CODEPAGE: "932"

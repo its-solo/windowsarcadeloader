@@ -60,6 +60,7 @@ pub fn init(module: *mut c_void) {
     log!("we2012: {hooked} libtouchpanel imports answered by the payload");
     crate::net::adapters_fit();
     product_check_init();
+    region_data_init();
     // Japan: the LCD monitor; the touch screen's USB device (its description among the PC's
     // devices, rva 0xedb1a0) present: sub esp, 0x30; mov eax, [__security_cookie]
     wal_payload_common::serial::install_in("COM1", lcd, &[game_module()]);
@@ -71,6 +72,7 @@ pub fn init(module: *mut c_void) {
     wal_payload_common::crosshair::init();
     controller_select_init();
     network_on_init();
+    network_frame_init();
     pin_keypad_init();
     player_data_defaults_init();
     // the network notice (rva 0xfe5a00, drawn while its id is not 0): not for id 1, "Operating
@@ -224,6 +226,42 @@ fn product_check_init() {
     patch(0xedfef0, &head, &jump);
 }
 
+/// The Japanese data's folder name in the game (`/j`, in `data/convert/ac`).
+const JAPAN_DATA: usize = 0x1491bfc;
+/// The other regions' (rva 0xf04450 picks one: `mov eax, <name>; ret` each): that instruction,
+/// the folder.
+const REGION_DATA: &[(usize, &str)] = &[(0xf04496, "english"), (0xf0449c, "ctrad"), (0xf044a2, "csimpl")];
+
+/// A cabinet's dump holds its own region's data only: a Japanese one (`KCK-001`) has
+/// `data/convert/ac/j`, no `english`. Run as Asia (the profile's region) it had no menu, no
+/// movie and no title (a loading circle for ever, demo matches, START without effect): a region
+/// folder the dump lacks is read from `j`.
+fn region_data_init() {
+    // the boot runs in contents/
+    let data = std::path::Path::new("data/convert/ac");
+    if !data.join("j").is_dir() {
+        return;
+    }
+    let japan = game_module() + JAPAN_DATA;
+    for &(at, folder) in REGION_DATA {
+        if data.join(folder).is_dir() {
+            continue;
+        }
+        // the folder's name, where the instruction points
+        let name = unsafe { ((game_module() + at + 1) as *const u32).read_unaligned() };
+        let mut head = vec![0xb8];
+        head.extend_from_slice(&name.to_le_bytes());
+        head.push(0xc3);
+        let mut code = vec![0xb8];
+        code.extend_from_slice(&(japan as u32).to_le_bytes());
+        let known = unsafe { std::slice::from_raw_parts(japan as *const u8, 3) } == b"/j\0";
+        if known && patch(at, &head, &code) {
+            log!("we2012: no data/convert/ac/{folder} in the dump, its j folder used");
+        } else {
+            log!("we2012: region data code differs, data/convert/ac/{folder} missing");
+        }
+    }
+}
 
 /// Frames of the controller choice scene (AcSceneControllerTypeSelect_2012, vtable rva
 /// 0x14d90ac: its slot 5 runs once a frame while it is on screen).
@@ -330,6 +368,42 @@ fn network_on_init() {
     jump.push(0x90);
     patch(NETWORK_OPTIONS, &NETWORK_OPTIONS_HEAD, &jump);
     log!("we2012: network on (e-Amusement server)");
+}
+
+/// The network's frame (rva 0xea0c00, the network's state in edi, called at rva 0xeb11f7 only)
+/// polls the server through a client object (the state's +0x232c8) its start creates. On a busy
+/// PC the first frames can come before it: the game crashed at boot (rva 0xea8098, a null
+/// client). They are skipped until the client is there.
+const NETWORK_FRAME: usize = 0xea0c00;
+const NETWORK_FRAME_CALL: usize = 0xeb11f7;
+static NETWORK_FRAME_AT: AtomicUsize = AtomicUsize::new(0);
+
+core::arch::global_asm!(
+    ".globl {stub}\n{stub}:",
+    "cmp dword ptr [edi + 0x232c8], 0",
+    "je 2f",
+    "jmp dword ptr [{frame}]",
+    "2:",
+    "mov al, 1",
+    "ret",
+    stub = sym network_frame,
+    frame = sym NETWORK_FRAME_AT,
+);
+unsafe extern "C" {
+    fn network_frame();
+}
+
+fn network_frame_init() {
+    let call = game_module() + NETWORK_FRAME_CALL;
+    let frame = game_module() + NETWORK_FRAME;
+    let mut head = vec![0xe8];
+    head.extend_from_slice(&(frame.wrapping_sub(call + 5) as i32).to_le_bytes());
+    let mut code = vec![0xe8];
+    code.extend_from_slice(&((network_frame as *const () as usize).wrapping_sub(call + 5) as i32).to_le_bytes());
+    NETWORK_FRAME_AT.store(frame, Ordering::Relaxed);
+    if !patch(NETWORK_FRAME_CALL, &head, &code) {
+        log!("we2012: network frame code differs, kept");
+    }
 }
 
 /// The PIN screens (AcSceneIcCardConfirmPassword_2012, a card's PIN, and

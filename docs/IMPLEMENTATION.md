@@ -4955,8 +4955,13 @@ its heaps 30 MB (`WAL_KONAMI_AVS_HEAP_MB`). The payload is its `libacio.dll` (`w
   attract with spice2x, which runs it from `C:\game\contents`). The licence check compares it
   with the soft id code's destination (`J` 2, `A` 1, `C` 0; SECURITY ERROR 5-1512-0006 when they
   differ). `WAL_KONAMI_DEST` sets both: wal-avs-boot gives that destination (in place of the
-  dump's `/ea3/soft/dest`), the payload answers the check for its code. This dump is the
-  English one (`english` data, `j` renamed `j-old`): `A`.
+  dump's `/ea3/soft/dest`), the payload answers the check for its code. The profile's: `A`.
+- **Region data.** A cabinet's dump has its own region's folder only: a Japanese one has
+  `data/convert/ac/j`, no `english` (our image's `english` is a copy of its `j`). As Asia
+  it showed a loading circle for ever and demo matches, no title nor menu, START without effect
+  (issue #177). The function picking the folder's name (rva 0xf04450, `mov eax, <name>; ret` per
+  region: 0xf04496 `/english`, 0xf0449c `/ctrad`, 0xf044a2 `/csimpl`) gives `/j` (rva 0x1491bfc)
+  for a folder the dump lacks.
 - **Touch screen.** Player 1's right stick (the profile's mouse or gun) and button 7. Asia and
   China: the serial panel of `libtouchpanel.dll` (`ac_touchpanel_new2(640, 480)`), its imports
   answered, over the whole picture. Japan: a USB touch monitor (an Elo, a mouse for Windows):
@@ -4995,6 +5000,8 @@ its heaps 30 MB (`WAL_KONAMI_AVS_HEAP_MB`). The payload is its `libacio.dll` (`w
   also after a game), the game's libavs `property_node_refer` reads a missing value as 0 (a
   date: the game's release) and `property_search` answers a missing group or list entry with
   the answer's `empty` group (the server's). The player list needs 32 entries (`player/num`).
+  On a busy PC the network's frame (rva 0xea0c00) could run before its client object (state
+  +0x232c8) was created, a crash at boot (rva 0xea8098): skipped until then.
   A new card: e-Amusement terms (touch YES), the team, a match. Not verified yet: the save at
   a game's end and its reload (user test pending).
 - **Touch** (`touchpanel.rs`, screen calibration). The game calibrates its serial panel in
