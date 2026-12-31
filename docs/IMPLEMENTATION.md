@@ -3234,9 +3234,15 @@ Time Crisis 5 code. Unlike Lost Land Adventure the game, not the launcher, owns 
   accepted. REGISTER_PCB must answer the status INITIALIZED (0) or REPAIR: with NORMAL the
   launcher ends in its "PCB invalid" state (22-02, 05-20, 05-56). Online, the card manager
   polls the reader (game card mode `+0x4f0` 1, the touch sets 2) and reads the card (access
-  code, type 0x101). The game's script then never calls `TCArcadeLoadTouchedPlayerData` (mode
-  5, the launcher's LOAD_USER): the touch only shows an empty message. To find in the script
-  (LZO-compressed `TimeCrisisGame.u`). Off: offline, 05-20 / 05-34 on the test menu.
+  code, type 0x101). Off: offline, 05-20 / 05-34 on the test menu.
+  **The maintenance window.** The launcher has its own one, 01:30-07:00 Japan time
+  (`RSLauncher.exe` 0x140016ef0, the PC's clock + 9 h against 5400..25200 s; the same address in
+  both builds). Inside it, the network check (0x14003a040) gives 05-52 SERVER UNDER
+  MAINTENANCE instead of online: the game's network icon crossed out ("the Banapassport card
+  cannot be used right now" on touching it), no card poll, the card manager stuck in its state 2,
+  no LOAD_USER. It is not the server (REGISTER_PCB answers, the launcher's state 2 with HTTP
+  200) but the PC's clock. The payload makes that function answer 0 (`xor eax, eax; ret`) with
+  the network on. With it: online, the card read, LOAD_USER, the player made or loaded.
 - **Builds.** The game executable exists in two builds, two game ids: `time-crisis-5` (the addresses above)
   and `time-crisis-5-na` = TC5200-1-NA (own profile and saves; PE time stamp 0x55bb6093, `TimeCrisisGame-Win64-Shipping.exe` 25767424
   bytes, `RSLauncher.exe` 3789312 bytes). The USB key enumeration is still at 0x20b0 and
