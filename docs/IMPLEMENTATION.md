@@ -283,6 +283,13 @@ those profiles add `tricks: [d3dcompiler_47]`.
 * `dpad_steering()`: gamepads whose lever is a d-pad (arcade encoders) steer too: d-pad left /
   right also drive `lx` (full deflection) in the games that use `lx` without `ly` and have no
   use for left / right. Games with their own left / right (menus, shift lever) are left alone.
+* Lightgun games (`guns_enabled` without `mouse_wrap`): steering wheels are not opened
+  (`gun_game`), unless `input.devices` maps the device or the profile has an `input.wheel` table
+  (After Dark, Night Hunter: the cabinet's wheel, a wheel's steering = `left` / `right`). A player with a gun or a mouse
+  aiming on `lx` / `ly` aims with it alone (`gun_aim`): these axes are left out of the player's
+  gamepads (a stick or wheel at rest off its center made a dead zone in the middle of the
+  screen, issues #172, #135). Buttons and other axes stay; a player without a gun or mouse aims
+  with the stick. Not in the games with a `pad_pointer` nor where the gun drives other axes.
 * `Hub` (input.rs):
   * SDL3 runs on the main thread (`wait_event_timeout` 4 ms). `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1`
     is required: the game window has the focus.

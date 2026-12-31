@@ -55,6 +55,11 @@ input:
   # each player's gun (or mouse) aims, its trigger shoots
   guns_enabled: true
   stick_as_dpad: false
+  # a wheel turns the cabinet's steering wheel (left / right), never the gun's aim
+  wheel:
+    leftx: none
+    -leftx: left
+    +leftx: right
 
 controls:
   lx: Gun aim (x)

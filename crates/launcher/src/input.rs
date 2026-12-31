@@ -545,8 +545,20 @@ impl<'a> Hub<'a> {
         // each device's contribution, the keyboards of each player merged then ramped
         let mut sticks = Vec::new();
         let mut keyboards = [None::<StickState>; MAX_PLAYERS];
+        // the axes each player's gun or mouse aims with
+        let mut aimed = [0u32; MAX_PLAYERS];
+        if gun_game(&self.config.input) && self.pointer.is_none() {
+            for (key, dev) in &self.devices {
+                if let (DevKey::Pointer(_), Some(axes)) = (key, aimed.get_mut(dev.player)) {
+                    *axes |= gun_aim(&dev.mapping);
+                }
+            }
+        }
         for (key, dev) in &self.devices {
-            let c = dev.contribution(deadzone);
+            let mut c = dev.contribution(deadzone);
+            if let (DevKey::Sdl(_) | DevKey::Virtual(_), Some(axes)) = (key, aimed.get(dev.player)) {
+                without_axes(&mut c, *axes);
+            }
             match (key, keyboards.get_mut(dev.player)) {
                 (DevKey::Keyboard(_), Some(slot)) if ramp_ms > 0 => {
                     let k = slot.get_or_insert_with(StickState::default);
@@ -695,6 +707,12 @@ impl<'a> Hub<'a> {
         let joy_name = players::sdl_name(raw_id);
         let calibration = dev_cfg.is_none().then(|| wheels::find(&self.calibrations, &joy_name).cloned()).flatten();
 
+        let gun_game_wheel = gun_game(&self.config.input) && dev_cfg.is_none() && (calibration.is_some() || players::sdl_is_wheel(raw_id));
+        if gun_game_wheel && self.config.input.wheel.is_empty() {
+            let name = if name.is_empty() { joy_name } else { name };
+            return eprintln!("input: wheel '{name}' not used in a lightgun game");
+        }
+
         // a calibrated wheel's part of its travel the game's lock keeps (per mille)
         let mut lock_keep = 1000;
         let (handle, mapping) = if let Some(cal) = calibration {
@@ -720,7 +738,7 @@ impl<'a> Hub<'a> {
                 Ok(p) => p,
                 Err(e) => return eprintln!("input: cannot open gamepad {name}: {e}"),
             };
-            let mut mapping = self.pad_mapping(&name);
+            let mut mapping = if gun_game_wheel { self.wheel_map.clone() } else { self.pad_mapping(&name) };
             if let Some(d) = dev_cfg {
                 match mapping::compile(&d.map, mapping::parse_pad_source) {
                     Ok(extra) => mapping.extend(extra),
@@ -865,6 +883,36 @@ impl<'a> Hub<'a> {
                 self.set(which, RawKey::JoyHat(hat_idx), hat_bits(state), false)
             }
             _ => {}
+        }
+    }
+}
+
+/// A game aimed with guns or a touch screen (not a trackball's or mouse look's `mouse_wrap`).
+/// Steering wheels are not used there, unless its profile has a `wheel` table (After Dark's
+/// cabinet has a wheel too).
+fn gun_game(input: &crate::config::InputConfig) -> bool {
+    input.guns_enabled && !input.mouse_wrap
+}
+
+/// The virtual axes (bits) a lightgun or mouse aims with: a lightgun game's are the left
+/// stick's (`lx`, `ly`). 0 when its position drives others (a touch screen next to the sticks).
+fn gun_aim(mapping: &Mapping) -> u32 {
+    let axes = mapping
+        .iter()
+        .filter_map(|(source, target)| match (source.key(), target) {
+            (RawKey::GunAxis(_), Target::Axis { axis, .. }) => Some(1 << *axis as u32),
+            _ => None,
+        })
+        .fold(0, |axes, a: u32| axes | a);
+    if axes & (1 << Axis::LeftX as u32 | 1 << Axis::LeftY as u32) != 0 { axes } else { 0 }
+}
+
+/// The axes (bits) a player's gun aims with taken out of a gamepad's contribution: a stick off
+/// its center must not win over a gun aiming nearer the center.
+fn without_axes(c: &mut StickState, axes: u32) {
+    for (i, v) in c.axes.iter_mut().enumerate() {
+        if axes & (1 << i) != 0 {
+            *v = 0;
         }
     }
 }
@@ -1043,6 +1091,35 @@ mod tests {
         p.apply(&mut sticks, elapsed, 12000);
         let frame = mapping::merge_sticks(sticks.into_iter().map(|(p, c, _)| (p, c)), 12000, false);
         (frame.players[0].axis(Axis::RightX), frame.players[0].axis(Axis::RightY))
+    }
+
+    #[test]
+    fn gun_aims_alone() {
+        use crate::config::MapTable;
+        use wal_protocol::button;
+        let table = |x: &str, y: &str| [("x", x), ("y", y), ("BTN_LEFT", "b1")].map(|(a, b)| (a.to_string(), b.to_string())).into_iter().collect();
+        let aim = |x, y| gun_aim(&mapping::compile(&table(x, y), mapping::parse_gun_source).unwrap());
+        // a gamepad's or stick's aim axes left out, its other axes and buttons kept
+        let mut c = StickState { buttons: 0x10, ..Default::default() };
+        c.axes[Axis::LeftX as usize] = 7000;
+        c.axes[Axis::RightX as usize] = 9000;
+        without_axes(&mut c, aim("lx", "ly"));
+        assert_eq!((c.buttons, c.axis(Axis::LeftX), c.axis(Axis::RightX)), (0x10, 0, 9000));
+        // After Dark's wheel: left / right, never the aim
+        let to_table = |t: &[(&str, &str)]| t.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<MapTable>();
+        let wheel = mapping::wheel_table(
+            &to_table(&[("leftx", "lx"), ("lefty", "ly")]),
+            &to_table(&[("leftx", "none"), ("-leftx", "left"), ("+leftx", "right")]),
+        );
+        let mut dev = DeviceState::new(0, mapping::compile(&wheel, mapping::parse_pad_source).unwrap());
+        for (x, buttons) in [(-20000, button::LEFT), (5000, 0), (20000, button::RIGHT)] {
+            dev.raw.insert(RawKey::PadAxis(sdl3::gamepad::Axis::LeftX as i32), x);
+            let c = dev.contribution(12000);
+            assert_eq!((c.buttons, c.axis(Axis::LeftX)), (buttons, 0));
+        }
+        // a touch screen next to the sticks, a gun not aiming
+        assert_eq!(aim("rx", "ry"), 0);
+        assert_eq!(aim("none", "none"), 0);
     }
 
     #[test]
