@@ -50,6 +50,12 @@ where
     if len > 3 {
         new.push(T::from(b'\\'));
         new.extend_from_slice(&s[3..]);
+    } else if let [_, colon] = target
+        && (*colon).into() == b':' as u32
+    {
+        // a game at a drive's root (Windows: the image's mount, `V:\`): `V:` alone is that
+        // drive's current directory, not its root (Usagi's `chdir("e:/")`: its files not found)
+        new.push(T::from(b'\\'));
     }
     new.push(T::from(0));
     out.replaced = Some(new);
@@ -129,6 +135,16 @@ mod tests {
         assert_eq!(run("C:\\D:\\x"), "C:\\D:\\x");
         assert_eq!(run("Data.bin"), "Data.bin");
         assert_eq!(run("D:file"), "D:file");
+    }
+
+    /// A target that is a drive's root: `V:` alone would be that drive's current directory.
+    #[test]
+    fn redirects_to_a_drive_root() {
+        for (path, to) in [("e:/", "V:\\"), ("E:", "V:\\"), ("E:\\data\\a.bin", "V:\\data\\a.bin")] {
+            let p: Vec<u8> = path.bytes().chain([0]).collect();
+            let r = unsafe { rewrite_drive(p.as_ptr(), b'E', b"V:") };
+            assert_eq!(unsafe { std::ffi::CStr::from_ptr(r.ptr().cast()) }.to_str(), Ok(to));
+        }
     }
 
     fn folder(path: &str) -> String {
