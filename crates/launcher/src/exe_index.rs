@@ -415,6 +415,9 @@ fn files(dir: &Path, rel: &str, depth: usize, out: &mut Vec<(String, PathBuf, u6
 /// known executable's (ignoring case), of its size and MD5. Several games with the same
 /// executable (the same engine's player): the one whose marker file is there, none when that
 /// is not one game; variants of one dump (no markers): all of them, for the user to choose.
+/// A game known in several layouts (Steel Chronicle Victroopers: `arkkgg.dll` at the root or in
+/// `modules/`): the longest path the file's ends with, `dir`'s own folders included (`dir` may be
+/// the dump's `modules` folder: the root is then above it).
 pub fn identify(dir: &Path, index: &[Entry]) -> Vec<Found> {
     let sizes: BTreeSet<u64> = index.iter().map(|e| e.size).collect();
     let mut all = Vec::new();
@@ -427,12 +430,13 @@ pub fn identify(dir: &Path, index: &[Entry]) -> Vec<Found> {
         }
         let lower = rel.to_lowercase();
         let name = lower.rsplit('/').next().unwrap_or(&lower).to_string();
+        let full = path.to_string_lossy().replace('\\', "/").to_lowercase();
         let candidates: Vec<&Entry> = index
             .iter()
             .filter(|e| e.size == size && e.exe.to_lowercase().rsplit('/').next() == Some(name.as_str()))
             .filter(|e| {
                 let exe = e.exe.to_lowercase();
-                lower == exe || lower.ends_with(&format!("/{exe}"))
+                lower == exe || full.ends_with(&format!("/{exe}"))
             })
             .collect();
         if candidates.is_empty() {
@@ -440,13 +444,15 @@ pub fn identify(dir: &Path, index: &[Entry]) -> Vec<Found> {
         }
         let Ok((md5, _)) = File::open(&path).map(BufReader::new).and_then(md5_of) else { continue };
         let mut games: Vec<&Entry> = candidates.into_iter().filter(|e| e.md5 == md5).collect();
-        games.sort_by(|a, b| a.game.cmp(&b.game));
+        // each game's longest path first: the one kept
+        let depth = |e: &Entry| e.exe.split('/').count();
+        games.sort_by(|a, b| a.game.cmp(&b.game).then(depth(b).cmp(&depth(a))));
         games.dedup_by(|a, b| a.game == b.game);
         if games.len() > 1 {
             // the root's path in `dir`, then each game's marker file
             let depth = games[0].exe.split('/').count();
             let parts: Vec<&str> = lower.split('/').collect();
-            let prefix = parts[..parts.len() - depth].join("/");
+            let prefix = parts[..parts.len().saturating_sub(depth)].join("/");
             let has = |m: &str, size: u64| {
                 let m = m.to_lowercase();
                 let want = if prefix.is_empty() { m } else { format!("{prefix}/{m}") };
@@ -471,7 +477,7 @@ pub fn identify(dir: &Path, index: &[Entry]) -> Vec<Found> {
         for _ in 0..depth {
             root.pop();
         }
-        let exe = rel.split('/').skip(rel.split('/').count() - depth).collect::<Vec<_>>().join("/");
+        let exe = path.strip_prefix(&root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
         let games: Vec<String> = games.iter().map(|e| e.game.clone()).collect();
         if !found.iter().any(|f| f.root == root && f.games == games) {
             found.push(Found { root, games, exe });
@@ -580,6 +586,26 @@ mod tests {
         twice[2].marker = Some("bin/data.pak".into());
         twice[2].marker_size = Some(5);
         assert_eq!(identify(&dir, &twice), found);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A game known with its executable at the root and in `modules/`: each dump's own root.
+    #[test]
+    fn identifies_each_layout() {
+        let dir = std::env::temp_dir().join(format!("wal-exe-layouts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("flat")).unwrap();
+        std::fs::create_dir_all(dir.join("cabinet/modules")).unwrap();
+        std::fs::write(dir.join("flat/ark.dll"), b"hello").unwrap();
+        std::fs::write(dir.join("cabinet/modules/ark.dll"), b"hello").unwrap();
+        let (md5, size) = md5_of(&b"hello"[..]).unwrap();
+        let e = |exe: &str| Entry { game: "g".into(), exe: exe.into(), size, md5: md5.clone(), marker: None, marker_size: None };
+        let index = [e("ark.dll"), e("modules/ark.dll")];
+        let f = |root: &str, exe: &str| vec![Found { root: dir.join(root), games: vec!["g".into()], exe: exe.into() }];
+        assert_eq!(identify(&dir.join("flat"), &index), f("flat", "ark.dll"));
+        assert_eq!(identify(&dir.join("cabinet"), &index), f("cabinet", "modules/ark.dll"));
+        // the folder inside the dump (the scan of the game's own folder looks in each subfolder)
+        assert_eq!(identify(&dir.join("cabinet/modules"), &index), f("cabinet", "modules/ark.dll"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
