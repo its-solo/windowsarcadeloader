@@ -8905,7 +8905,7 @@ Board `radikalbikers` (`radikalbikers.rs`), loaded at the entry point (`payload_
 
 Lazer-Tron / LBE Systems' Quake cabinet (1998, 1.30 r3: GLQuake 1.07 with the arcade's
 accounting, menus, bots and tickets; OpenGL 640x480, 32-bit). The cabinet's own `glquake.exe` is
-the `.windowsloader` (the dump's `glquake_decrypted.exe` runs too). Board `quakearcade`
+the `.windowsloader`. Board `quakearcade`
 (`quakearcade.rs`), loaded at the entry point (`payload_loader`); the dump's 3dfx MiniGL
 `OPENGL32.DLL` hidden (Wine's OpenGL).
 
@@ -8918,8 +8918,7 @@ the `.windowsloader` (the dump's `glquake_decrypted.exe` runs too). Board `quake
   SuperPro routines in memory; the two seeds were found by trying all 2^32 against the original's
   own checksums (the code's has three seeds with the same key stream). The shell decrypts, checks
   and links the game itself; the payload loads at its call of the game's entry point (0xd84aee),
-  the image's import directory set to the game's. The dump's `glquake_decrypted.exe` has the same
-  code and data, byte for byte; it differs by its rebuilt imports (`.SCY`) and entry point.
+  the image's import directory set to the game's.
 - **Arguments.** `-nogci`: the GCI (Game Control Interface) serial board off, its `gciarcade`
   cvar 0 (without the board the game says OUT OF ORDER). `-basedir .`: the map path
   (`<basedir>/id1/maps/<map>.bsp`) is written into a 64-byte buffer of `map` (0x421ea0): the

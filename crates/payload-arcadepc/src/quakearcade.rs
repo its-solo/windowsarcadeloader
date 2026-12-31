@@ -1,7 +1,7 @@
 //! Quake: Arcade Tournament Edition (Lazer-Tron / LBE Systems, 1998: `glquake.exe` 1.30 r3,
 //! GLQuake 1.07 with the arcade's accounting, menus and tickets; OpenGL through the dump's 3dfx
-//! MiniGL, 32-bit; the profile runs `glquake_decrypted.exe`, the same program without its
-//! Sentinel dongle's protection, with `-basedir .`: the map path overflowed a 64-byte buffer
+//! MiniGL, 32-bit; the profile runs the original `glquake.exe`, its Sentinel dongle emulated by `wal-loader`,
+//! with `-basedir .`: the map path overflowed a 64-byte buffer
 //! with the run directory's): `WAL_ARCADEPC_BOARD=quakearcade`.
 //!
 //! **Controls.** The cabinet's controls went through the GCI (Game Control Interface) serial

@@ -3,8 +3,8 @@
 # values in userprofiles/arcadepc/quake-arcade-tournament-edition.yaml.
 # A one-player shooter: a joystick (move, strafe), a trackball (look), attack, jump and next
 # weapon buttons. glquake.exe is wrapped by its Sentinel dongle's shell: the loader answers for the
-# dongle in memory, the file untouched (WAL_LOADER_SENTINEL). The dump's glquake_decrypted.exe runs
-# too. The cabinet's GCI serial board (the
+# dongle in memory, the file untouched (WAL_LOADER_SENTINEL).
+#  The cabinet's GCI serial board (the
 # trackball and buttons) is off; the payload plays its arcade keys and the mouse look from the
 # virtual sticks and shows the attract movies' window (docs §6.3i).
 system: arcadepc
@@ -27,7 +27,7 @@ hide: [OPENGL32.DLL]
 
 env:
   WAL_ARCADEPC_BOARD: quakearcade
-  # glquake.exe's Sentinel key emulated by wal-loader (no effect on glquake_decrypted.exe)
+  # glquake.exe's Sentinel key emulated by wal-loader
   WAL_LOADER_SENTINEL: "1"
   # the game's 640x480 full-screen mode not set: a borderless screen-sized window (a smaller
   # one is pushed under GNOME's top bar, the HUD cut), the 640x480 picture (its lower left
