@@ -102,6 +102,10 @@ pub struct Profile {
     pub platform: Option<String>,
     pub name: Option<String>,
     pub args: Vec<String>,
+    /// More game arguments, after `args`, those of each yes / no option that is on (`"1"`):
+    /// `{WAL_SIMPLE_WATER: [+r_waterforceexpensive, "0"]}`.
+    #[serde(default)]
+    pub option_args: BTreeMap<String, Vec<String>>,
     /// Windows executables to run from the game directory before the game starts.
     pub pre_launch: Vec<String>,
     /// Programs started before the game and left running beside it (`<exe> [args]`).
@@ -679,7 +683,9 @@ impl Profile {
         profile.root = root.to_path_buf();
         profile.id = id.to_string();
         profile.sources = sources;
-        profile.args = profile.args.iter().map(|a| expand_env(a, &profile.env)).collect();
+        let on = |key: &str| profile.env.get(key).is_some_and(|v| v == "1");
+        let more = profile.option_args.iter().filter(|(key, _)| on(key)).flat_map(|(_, args)| args);
+        profile.args = profile.args.iter().chain(more).map(|a| expand_env(a, &profile.env)).collect();
         // a source chosen by an option (Sega Rally 2's aspect ratio file, read before the payload)
         for src in profile.files.values_mut() {
             *src = PathBuf::from(expand_env(&src.to_string_lossy(), &profile.env));
@@ -1163,6 +1169,15 @@ mod tests {
         assert_eq!(expand_env("-res={WAL_RESOLUTION}", &env), "-res=1280x720");
         assert_eq!(expand_env("{OTHER}", &env), "{OTHER}");
         assert_eq!(expand_env("-screen-width", &env), "-screen-width");
+    }
+
+    #[test]
+    fn option_args_follow_their_option() {
+        let args = |water: &str| {
+            Profile::test_load(&format!("{{system: typex, args: [-ac], env: {{WAL_X: '{water}'}}, option_args: {{WAL_X: [+water, '0'], WAL_UNSET: [-no]}}}}")).args
+        };
+        assert_eq!(args("0"), ["-ac"]);
+        assert_eq!(args("1"), ["-ac", "+water", "0"]);
     }
 
     #[test]
