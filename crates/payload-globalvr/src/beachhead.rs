@@ -600,6 +600,9 @@ unsafe extern "system" fn create_process(
     let ok = unsafe { orig(std::ptr::null(), command.as_mut_ptr(), pa, ta, inherit, flags, env, folder.as_ptr().cast(), si, pi) };
     if ok == 0 {
         log!("beachhead: the game did not start (error {})", unsafe { windows_sys::Win32::Foundation::GetLastError() });
+    } else if pi != 0 && crate::sin::pod_game(&exe, "") == Some("sin.exe") {
+        // PROCESS_INFORMATION's hProcess: the loader's, which ends with the game
+        crate::sin::frontend_behind(unsafe { *(pi as *const windows_sys::Win32::Foundation::HANDLE) });
     }
     ok
 }

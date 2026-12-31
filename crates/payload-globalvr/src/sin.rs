@@ -22,7 +22,8 @@
 //!   them, its thread runs for the whole session).
 //!
 //! In the frontend, the Hardlock dongle check (memory words "GV" and "SIN ") passes, and the
-//! game starts with the payload (`beachhead.rs`' `CreateProcessA` through `wal-loader`).
+//! game starts with the payload (`beachhead.rs`' `CreateProcessA` through `wal-loader`), the
+//! frontend's window no longer topmost over it on native Windows ([`frontend_behind`]).
 //!
 //! | bit | game | game menus | frontend |
 //! |---|---|---|---|
@@ -43,8 +44,14 @@ use std::time::Instant;
 
 use wal_payload_common::{log, mapping::ButtonMap};
 use wal_protocol::{Axis, button, output};
+use windows_sys::Win32::Foundation::{CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, HWND};
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadId, INFINITE, WaitForSingleObject};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GWL_EXSTYLE, GetWindowLongW, GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IsWindowVisible,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, WS_EX_TOPMOST,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Native(u32);
@@ -353,6 +360,62 @@ pub(crate) fn pod_game(app: &str, cmd: &str) -> Option<&'static str> {
     let exe = if app.is_empty() { cmd.split_whitespace().next().unwrap_or("") } else { app };
     let exe = exe.trim_matches('"').to_ascii_lowercase();
     ["sin.exe", "hgx.exe"].into_iter().find(|game| exe.ends_with(game))
+}
+
+/// This process's visible top-level windows.
+fn own_windows() -> Vec<HWND> {
+    unsafe extern "system" fn add(hwnd: HWND, list: isize) -> i32 {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        if pid == std::process::id() && unsafe { IsWindowVisible(hwnd) } != 0 {
+            unsafe { (*(list as *mut Vec<HWND>)).push(hwnd) };
+        }
+        1
+    }
+    let mut list: Vec<HWND> = Vec::new();
+    unsafe { EnumWindows(Some(add), &mut list as *mut Vec<HWND> as isize) };
+    list
+}
+
+fn topmost(hwnd: HWND) -> bool {
+    unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0 }
+}
+
+/// Native Windows: the frontend's window no longer topmost while the game (`process`) runs. Its
+/// exclusive full screen DirectDraw makes it topmost: the game's window, in the foreground,
+/// stayed under it (the mission menu shown, the game heard only). Topmost again after the game.
+///
+/// Called by the frontend's thread as it starts the game: it then waits for it without handling
+/// messages, a change from another thread would only be done after the game.
+pub(crate) fn frontend_behind(process: HANDLE) {
+    if wal_payload_common::registry::under_wine() {
+        return;
+    }
+    let mut own = std::ptr::null_mut();
+    let me = unsafe { GetCurrentProcess() };
+    // the frontend closes its handle when it likes
+    if unsafe { DuplicateHandle(me, process, me, &mut own, 0, 0, DUPLICATE_SAME_ACCESS) } == 0 {
+        log!("sin: the game's process not watched: its window may stay under the frontend's");
+        return;
+    }
+    const FLAGS: u32 = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    let mut lowered: Vec<usize> = Vec::new();
+    for hwnd in own_windows().into_iter().filter(|&h| topmost(h)) {
+        // another thread's window: not waited for
+        let own_thread = unsafe { GetWindowThreadProcessId(hwnd, std::ptr::null_mut()) == GetCurrentThreadId() };
+        unsafe { SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, if own_thread { FLAGS } else { FLAGS | SWP_ASYNCWINDOWPOS }) };
+        log!("sin: the frontend's window {hwnd:?} no longer topmost: {}", !topmost(hwnd));
+        lowered.push(hwnd as usize);
+    }
+    let own = own as usize;
+    std::thread::spawn(move || {
+        unsafe { WaitForSingleObject(own as HANDLE, INFINITE) };
+        for hwnd in lowered {
+            unsafe { SetWindowPos(hwnd as HWND, HWND_TOPMOST, 0, 0, 0, 0, FLAGS | SWP_ASYNCWINDOWPOS) };
+        }
+        log!("sin: the game ended: the frontend's window in front again");
+        unsafe { CloseHandle(own as HANDLE) };
+    });
 }
 
 pub(crate) fn init() {
