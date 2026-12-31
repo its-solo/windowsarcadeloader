@@ -854,8 +854,13 @@ fn write_registry() {
     set("mount", &[("AMFS", Value::Str("E:\\")), ("APPDATA", Value::Str("Y:\\"))]);
     // an ALLS game's video library left in a shared prefix (its payload): amLib loads it and the
     // game quits after its amDllVideoSetResolution (KanColle Arcade); a Nu has none
-    let video = wide("SYSTEM\\SEGA\\SystemProperty\\amVideo");
-    if unsafe { RegDeleteKeyExW(HKEY_LOCAL_MACHINE, video.as_ptr(), KEY_WOW64_64KEY, 0) } == 0 {
+    // (native Windows without administrator rights: the key is in the registry redirect, or in an
+    // HKLM the payload cannot change: hidden from the game)
+    const VIDEO: &str = "SYSTEM\\SEGA\\SystemProperty\\amVideo";
+    let video = wide(VIDEO);
+    if wal_payload_common::registry::hide(VIDEO) {
+        log!("devices: another system's amVideo key hidden");
+    } else if unsafe { RegDeleteKeyExW(HKEY_LOCAL_MACHINE, video.as_ptr(), KEY_WOW64_64KEY, 0) } == 0 {
         log!("devices: another system's amVideo key removed");
     }
     log!("devices: system registry written (game {}, platform {}, region {:02X})", cfg.game_id, cfg.platform_id, cfg.region);

@@ -158,10 +158,35 @@ unsafe fn user_classes(sub: *const u16) -> bool {
     path.starts_with(PREFIX) && matches!(path.as_bytes().get(PREFIX.len()), None | Some(b'\\'))
 }
 
+/// The HKLM key the game does not see ([`hide`]).
+static HIDDEN: OnceLock<&'static str> = OnceLock::new();
+
+/// Hides an HKLM key from the game (as if absent), in the redirect and in the real HKLM (which
+/// the payload may have no right to change). `false`: no redirect here (Wine, or turned off).
+pub fn hide(path: &'static str) -> bool {
+    if under_wine() || std::env::var("WAL_REGISTRY_REDIRECT").is_ok_and(|v| v.trim() == "0") {
+        return false;
+    }
+    HIDDEN.set(path).is_ok()
+}
+
+/// `path` is the `hidden` key or below it.
+fn below(path: &str, hidden: &str) -> bool {
+    let (path, hidden) = (path.to_ascii_lowercase(), hidden.to_ascii_lowercase());
+    path.strip_prefix(&hidden).is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+}
+
+unsafe fn hidden(sub: *const u16) -> bool {
+    HIDDEN.get().is_some_and(|h| below(&unsafe { text(sub) }, h))
+}
+
 unsafe extern "system" fn reg_open_key_ex_w(key: HKEY, sub: *const u16, options: u32, sam: u32, out: *mut HKEY) -> u32 {
     let real = open_ex_w();
     if !is_hklm(key) || sub.is_null() {
         return unsafe { real(key, sub, options, sam, out) };
+    }
+    if unsafe { hidden(sub) } {
+        return ERROR_FILE_NOT_FOUND;
     }
     if unsafe { user_classes(sub) } && unsafe { real(HKEY_CURRENT_USER, sub, options, no_view(sam), out) } == 0 {
         return 0;
@@ -322,6 +347,9 @@ unsafe fn get_value(key: HKEY, has_sub: bool, flags: u32, size: *mut u32, classe
 unsafe extern "system" fn reg_get_value_w(key: HKEY, sub: *const u16, value: *const u16, flags: u32, ty: *mut u32, data: *mut c_void, size: *mut u32) -> u32 {
     let real: GetValueW = unsafe { orig(&ORIG_GET_VALUE_W, "RegGetValueW") };
     let has_sub = !sub.is_null() && unsafe { *sub } != 0;
+    if is_hklm(key) && has_sub && unsafe { hidden(sub) } {
+        return ERROR_FILE_NOT_FOUND;
+    }
     let classes = has_sub && unsafe { user_classes(sub) };
     unsafe { get_value(key, has_sub, flags, size, classes, &|root, flags| real(root, sub, value, flags, ty, data, size)) }
 }
@@ -329,7 +357,11 @@ unsafe extern "system" fn reg_get_value_w(key: HKEY, sub: *const u16, value: *co
 unsafe extern "system" fn reg_get_value_a(key: HKEY, sub: *const u8, value: *const u8, flags: u32, ty: *mut u32, data: *mut c_void, size: *mut u32) -> u32 {
     let real: GetValueA = unsafe { orig(&ORIG_GET_VALUE_A, "RegGetValueA") };
     let has_sub = !sub.is_null() && unsafe { *sub } != 0;
-    let classes = has_sub && ansi_to_wide(sub).is_some_and(|w| unsafe { user_classes(w.as_ptr()) });
+    let path = if has_sub { ansi_to_wide(sub) } else { None };
+    if is_hklm(key) && path.as_ref().is_some_and(|w| unsafe { hidden(w.as_ptr()) }) {
+        return ERROR_FILE_NOT_FOUND;
+    }
+    let classes = path.is_some_and(|w| unsafe { user_classes(w.as_ptr()) });
     unsafe { get_value(key, has_sub, flags, size, classes, &|root, flags| real(root, sub, value, flags, ty, data, size)) }
 }
 
@@ -635,6 +667,37 @@ pub fn list_serial_port(port: &str) {
 /// A COM port name (`COM1`..), the ones Windows lists.
 fn serial_listed(port: &str) -> bool {
     port.len() > 3 && port[..3].eq_ignore_ascii_case("COM") && port[3..].bytes().all(|b| b.is_ascii_digit())
+}
+
+#[cfg(test)]
+mod hidden_tests {
+    use super::*;
+
+    #[test]
+    fn hidden_key_and_below() {
+        let hidden = "SYSTEM\\SEGA\\SystemProperty\\amVideo";
+        assert!(below("System\\Sega\\SystemProperty\\amVideo", hidden));
+        assert!(below("System\\Sega\\SystemProperty\\amVideo\\x", hidden));
+        assert!(!below("System\\Sega\\SystemProperty\\amVideo2", hidden));
+        assert!(!below("System\\Sega\\SystemProperty", hidden));
+    }
+
+    #[test]
+    fn hidden_key_not_opened() {
+        let open = |path: &str| {
+            let mut key: HKEY = std::ptr::null_mut();
+            let st = unsafe { reg_open_key_ex_w(HKEY_LOCAL_MACHINE, wide(path).as_ptr(), 0, KEY_READ, &mut key) };
+            if st == 0 {
+                close(key);
+            }
+            st
+        };
+        assert_eq!(open("Software\\Microsoft\\Windows NT"), 0);
+        HIDDEN.set("SOFTWARE\\Microsoft\\Windows NT").unwrap();
+        assert_eq!(open("Software\\Microsoft\\Windows NT"), ERROR_FILE_NOT_FOUND);
+        assert_eq!(open("Software\\Microsoft\\Windows NT\\CurrentVersion"), ERROR_FILE_NOT_FOUND);
+        assert_eq!(open("Software\\Microsoft"), 0);
+    }
 }
 
 #[cfg(test)]

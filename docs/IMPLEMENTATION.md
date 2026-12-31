@@ -716,6 +716,9 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   off): `RegOpenKey*` / `RegCreateKey*` of HKLM look in `HKCU\Software\WindowsArcadeLoader\HKLM`
   first; a real key that cannot be written (no administrator) is copied there (`RegCopyTreeW`)
   and the copy used. No 32/64-bit views there (`Wow6432Node` dropped from `.reg` files).
+  `registry::hide`: an HKLM key the game sees as absent, wherever it is (the Nu payload's
+  `SystemProperty\amVideo`, left by an ALLS game: KanColle Arcade loaded the ALLS payload as its
+  video library and crashed after `amDllVideoSetResolution`, issue #180).
 * `win/process.rs`: kill-on-close jobs (the game's processes, `mount.exe`, the GUI's launcher)
   and the stop event `Local\wal-launcher-stop-<pid>` (the GUI's Stop: SIGTERM's role).
 * `win/focus.rs`: the first 30 s, the largest window of the game's process tree brought to the
