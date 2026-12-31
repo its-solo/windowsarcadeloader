@@ -16,10 +16,31 @@ linuxloader:
       # a wide picture: stretched over a 4:3 screen unless KEEP ASPECT RATIO is on
       KEEP_ASPECT_RATIO: "{WAL_KEEP_ASPECT_RATIO}"
 
+input:
+  # a light gun (or the mouse) of player 1 to 3 fires the cannon nearest its aim, of any station
+  guns_enabled: true
+  stick_as_dpad: false
+  gun:
+    BTN_LEFT: b4
+    BTN_RIGHT: none
+    BTN_MIDDLE: none
+    BTN_2: none
+  gamepad:
+    # X Y R1 the three cannons (the defaults), L2 A R2 too; the aim and the trigger the guns' only
+    a: b2
+    l2: b1
+    r2: b3
+    l1: none
+    leftx: none
+    lefty: none
+  keyboard:
+    p1:
+      KEY_C: none
+
+# each player's station: three fixed cannons, a button each
 controls:
-  b1: Button 1
-  b2: Button 2
-  b3: Button 3
-  b4: Button 4
-  b5: Button 5
-  b6: Button 6
+  b1: Left cannon
+  b2: Middle cannon
+  b3: Right cannon
+  b4: Gun trigger (the cannon nearest the aim)
+  lx: Gun aim (x)
