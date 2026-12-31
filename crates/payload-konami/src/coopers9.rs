@@ -30,6 +30,8 @@
 //!   is skipped unless `WAL_KONAMI_GUN_FLASH=1`.
 //! - The settings and bookkeeping (`expdat`, `extdat`, in the game's folder) go to the drive of
 //!   `WAL_KONAMI_SAVE_DRIVE` (the profile maps it to the dump's save folder).
+//! - Free play (`WAL_KONAMI_FREEPLAY`, else the common `WAL_FREEPLAY`): forced where the game
+//!   applies its coin settings (`free_play`); the saved settings (test menu) are not changed.
 //! - The movies (AVI, MS MPEG-4 v2 and WMV9, DirectShow): MP42 needs a runner whose winedmo
 //!   decodes it (GE patch `0098-winedmo-expose-mp42-video-decoding`).
 //!
@@ -355,6 +357,11 @@ const CALIBRATION_CHECK_BYTES: [u8; 6] = [0xa1, 0x90, 0x81, 0x3e, 0x02, 0xc1];
 const GUN_FLASH: usize = 0x4190b0;
 const GUN_FLASH_BYTES: [u8; 6] = [0x8b, 0x0d, 0x5c, 0x7f, 0x3e, 0x02];
 
+/// Applies the coin settings (at boot, when the test menu's pages close): `mov edx, [settings]`,
+/// whose bit 0 is FREEPLAY ON, then `test dl, 1`.
+const COIN_SETTINGS: usize = 0x41d630;
+const COIN_SETTINGS_BYTES: [u8; 9] = [0x8b, 0x15, 0xb4, 0x81, 0x3e, 0x02, 0xf6, 0xc2, 0x01];
+
 /// The settings and bookkeeping files (`expdat`, `extdat` in the game's folder): the pushes of
 /// their names (save: 0x41dab8, 0x41db10; load: 0x41de3a) and the names.
 const SAVE_FILE_PUSHES: [(usize, usize); 4] = [(0x41dabd, 0x51aaf0), (0x41db15, 0x51aae8), (0x41de41, 0x51aae8), (0x41de48, 0x51aaf0)];
@@ -495,6 +502,27 @@ fn save_files() {
         unsafe { write(push + 1, &(at as u32).to_le_bytes()) };
     }
     log!("coopers9: settings and bookkeeping in {drive}:\\");
+}
+
+/// The free play option over the game's own setting: `mov edx, [settings]; or edx, 1` (on) or
+/// `and edx, ~1` (off), then `jmp back`.
+fn free_play() {
+    let Some(on) = wal_payload_common::free_play("WAL_KONAMI_FREEPLAY") else { return };
+    if unsafe { std::slice::from_raw_parts(COIN_SETTINGS as *const u8, COIN_SETTINGS_BYTES.len()) } != COIN_SETTINGS_BYTES {
+        log!("coopers9: unexpected code at {COIN_SETTINGS:#x}, free play is the test menu's setting");
+        return;
+    }
+    let mut thunk = COIN_SETTINGS_BYTES[..6].to_vec();
+    thunk.extend_from_slice(if on { &[0x83, 0xca, 0x01] } else { &[0x83, 0xe2, 0xfe] });
+    thunk.push(0xe9);
+    let thunk_at = PROTECT_END - 0x300;
+    let back = COIN_SETTINGS + 6;
+    thunk.extend_from_slice(&(back.wrapping_sub(thunk_at + thunk.len() + 4) as u32).to_le_bytes());
+    unsafe {
+        std::ptr::copy_nonoverlapping(thunk.as_ptr(), thunk_at as *mut u8, thunk.len());
+        crate::f24::jump(COIN_SETTINGS, thunk_at);
+    }
+    log!("coopers9: free play {}", if on { "on" } else { "off" });
 }
 
 // The dongle (HASP HL, stdcall).
@@ -763,6 +791,7 @@ pub fn init(resolved: usize, missing: &[String]) {
     win_main_instance();
     unsafe { write(DATA_PATH, b"./data/bin/\0") };
     save_files();
+    free_play();
     if !std::env::var("WAL_KONAMI_GUN_FLASH").is_ok_and(|v| v.trim() == "1") {
         if unsafe { std::slice::from_raw_parts(GUN_FLASH as *const u8, GUN_FLASH_BYTES.len()) } == GUN_FLASH_BYTES {
             // xor eax, eax; ret

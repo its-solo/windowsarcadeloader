@@ -5373,6 +5373,11 @@ module. `coopers9.rs`, before the game's code runs:
   GUN (the settings' calibrated bit, rva 0x1dc00) passes. The light gun flash (the frame cleared
   to one color when a gun measurement starts, rva 0x190b0) is off (`WAL_KONAMI_GUN_FLASH=1`
   keeps it).
+- **Free play.** Bit 0 of the coin settings (rva 0x1fe81b4, saved in `expdat`; the test menu's
+  FREEPLAY ON), copied to the live ones (rva 0x1fe8150) by rva 0x1d630 at boot and when the test
+  menu's pages close: `WAL_KONAMI_FREEPLAY`, else the common `WAL_FREEPLAY`, sets or clears it
+  there, the saved setting stays (issue #172). Test without `SAVE/expdat`: the image's save has
+  free play on.
 - **Movies.** AVI, MP42 (MS MPEG-4 v2) and WMV9, through DirectShow into the game's own
   texture renderer (RGB24). GE-Proton's winedmo decodes MP42 with FFmpeg but its WMV decoder's
   subtype list (and DMO registration) left MP42 out: quartz found no decoder, the movies stayed
