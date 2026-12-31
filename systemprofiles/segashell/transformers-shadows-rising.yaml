@@ -39,7 +39,10 @@ env:
   WAL_SEGASHELL_BOARD: "0x17a5f0"
   # CSAEBoard::IsActive returns true (the lever buttons are only read on an active board);
   # no Shell security challenges (CShellMgr's flag cleared: unanswered, the game quits)
-  WAL_PATCHES: "0x17a380:B801000000C3,0x1e70e4:00"
+  # Ocean::BuildFX: the current directory taken as empty (its files opened as ./fs/..., the same
+  # ones): it wrote its full path in a 128 byte buffer, a loader folder of more than 26
+  # characters ended the game at boot (0xc0000409, issue #88)
+  WAL_PATCHES: "0x17a380:B801000000C3,0x1e70e4:00,0x10b018:9090"
   # (the payload is also loaded by the test menu program)
   WAL_PATCHES_EXE: Transformers2.exe
   # 1920x1080 by default, the cabinet's: at 1280x720 (the option off: its DefaultResolution()
