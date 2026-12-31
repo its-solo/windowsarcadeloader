@@ -4508,6 +4508,24 @@ emulates the same devices).
 - **Bus (`acio.rs`).** `ac_io_begin` succeeds, `ac_io_is_active2` reports the node enumeration
   done (status 6), every device present (the game probes 1, the ICCA card reader, and 5, the
   HBHI board), versions zeros.
+- **Free play (`freeplay.rs`).** The common option (`WAL_KONAMI_FREEPLAY`, else `WAL_FREEPLAY`)
+  for the games whose coin settings only their test menu changes: the live value each game's coin
+  code reads is held at the option's value by a thread (checked every 5 ms, whatever loads the
+  settings later), after a check of the code around it; the settings files are not edited.
+  Coin objects: Action Deka 0x640cbc, The Bishi Bashi 0x4e06b4, Contra 0x5e208c (object +0x44),
+  Hyper Sports 0xad1dd0 (+0x50). Bytes / dwords: Castlevania 0x7032cc, Bishi Bashi Champ Online
+  0x1394674, Otomedius 0x5db728, Thrill Drive 4 0x98f450, Gashaaaan `gcoin.dll`+0xde0c, GTI Club
+  `[0xa8050c]`+0x914ed, Dance Dance Revolution `mdxja_945.dll`+0x42057b8 /
+  `mdxja_hm65.dll`+0x4204208 (its config.dat copy wins over coin.xml). Duel Terminal: the play fee
+  0xe77a90 (0-4 a price, 5 free with a card paid out, 6 free without): 5 on, 0 off. The
+  BM-System's coin options (`bms.rs`) take the option too. Nobiteke: gs-system's
+  `COIN::make_coin_xml` writes it to coin.xml, read by eamuse.dll. Chase Chase Jokers:
+  `CreditManager.IsFreePlay()` replaced and marked NoInlining (`ccj_mono.rs`; inlined in
+  `ConsumeCredit`, the entry froze). The AVS games without a `prop/bootstrap.xml` get coin.xml's
+  `<freeplay>` from wal-avs-boot (Road Fighters 3D, Bishi Bashi Channel). Always free play for
+  now, whatever the option: Gashaaaan Refill, Hello! Pop'n Music, Lethal Enforcers 3, Silent
+  Hill, Wartran Troopers, Winning Eleven 2008 and 2012. Metal
+  Gear Arcade stays in free play (its profile): a coin gives no credit there.
 - **HBHI board (`hbhi.rs`).** `ac_io_hbhi_get_control_status_buffer` fills the 0x40-byte status:
   the 15-byte packet at +4 and what libacio derives from it: +0x14 eight 10-bit analog channels
   (left-aligned; channels 0-3 from packet bytes 0-7, high byte then the next byte's top 2 bits;
@@ -13003,7 +13021,7 @@ system's payload can set it: `wal_payload_common::free_play(<system variable>)` 
 system's own variable when set (`WAL_APM3_FREEPLAY`, `WAL_KONAMI_FREEPLAY`,
 `WAL_SEGASHELL_FREEPLAY`, `WAL_EUROPAR_FREEPLAY`, `WAL_UNIS_FREEPLAY`, `WAL_NAMCOES3_FREEPLAY`: a
 profile's own option wins), else `WAL_FREEPLAY`, else none (the game's setting kept). Used by
-apm3 (`Credit_isFreePlay`), Konami (ARK settings, Bishi Bashi's system), Sega Shell
+apm3 (`Credit_isFreePlay`), Konami (`freeplay.rs`, coin.xml, ARK settings, Bishi Bashi's system; §6.3h), Sega Shell
 (`Credit/Freeplay`), Europa-R (`FreePlay`), UNIS (Qumo's `Free_Play`, After Dark) and the WMMT5
 terminal. The GUI shows it in the Common options of these systems' games
 (`config::FREEPLAY_SYSTEMS`); Batocera's FREE PLAY (`wal_freeplay`) writes it.

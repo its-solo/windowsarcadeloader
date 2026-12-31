@@ -264,6 +264,7 @@ pub extern "C" fn aioIob2Bi2x_SetTapeLedDataLimit(_ctl: P, _channel: u32, _scale
 pub extern "C" fn aioIob2Bi2xTBS_Create(_mgr: P, _dev: u32) -> P {
     log!("ccj: TBS board opened");
     crate::ccj_mono::skip_monitor_check();
+    crate::ccj_mono::free_play();
     object(NODE_CTL)
 }
 

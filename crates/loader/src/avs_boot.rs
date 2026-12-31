@@ -450,13 +450,15 @@ fn bootstrap_soft_id() -> Option<[String; 5]> {
 
 /// `prop/bootstrap.xml`'s default files (`<file dst="/dev/nvram/coin.xml" src="/prop/coin.xml"/>`,
 /// Monster Retsuden Oreca Battle), copied with AVS's file functions (the nvram is AVS's block
-/// file system) when missing, as the cabinet's bootstrap.exe does at each boot. An ARK engine game
-/// without one (`ark`: Otoca D'or, plain nvram files) gets only coin.xml's free play.
-fn bootstrap_default_files(core: HMODULE, names: &AvsNames, ark: bool) {
+/// file system) when missing, as the cabinet's bootstrap.exe does at each boot. A game without one
+/// (Otoca D'or, Dance Dance Revolution 2013, Road Fighters 3D) gets only coin.xml's free play;
+/// not Steel Chronicle (`own_free_play`: its payload sets it).
+fn bootstrap_default_files(core: HMODULE, names: &AvsNames, own_free_play: bool) {
     let xml = match std::fs::read("prop/bootstrap.xml") {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(_) if ark => String::new(),
-        Err(_) => return,
+        Err(_) if own_free_play => return,
+        // no defaults to copy; free play below
+        Err(_) => String::new(),
     };
     let bootstrap = !xml.is_empty();
     let defaults = match xml.find("<default>").and_then(|a| xml[a..].find("</default>").map(|b| &xml[a..a + b])) {
@@ -637,9 +639,9 @@ fn main() {
         unsafe { boot(config_node, heap1.as_mut_ptr().cast(), heap_size, heap2.as_mut_ptr().cast(), heap_size, writer, std::ptr::null_mut()) };
     }
 
-    // (the ARK engine's KEP build, arkkep.dll; Steel Chronicle's arkkgg.dll has its own free play)
-    let ark = std::path::Path::new(&game).file_name().is_some_and(|f| f.to_string_lossy().to_ascii_lowercase().starts_with("arkkep"));
-    bootstrap_default_files(avs_dll, names, ark);
+    // Steel Chronicle's arkkgg.dll: the payload sets its free play
+    let own_free_play = std::path::Path::new(&game).file_name().is_some_and(|f| f.to_string_lossy().to_ascii_lowercase().starts_with("arkkgg"));
+    bootstrap_default_files(avs_dll, names, own_free_play);
 
     // 2. e-Amusement library, the game
     let ea3_dll = load(names.ea3);

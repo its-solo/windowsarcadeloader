@@ -128,6 +128,8 @@ mod fa5;
 #[cfg(target_arch = "x86")]
 mod f24_screen;
 #[cfg(target_arch = "x86")]
+mod freeplay;
+#[cfg(target_arch = "x86")]
 mod gdki;
 #[cfg(target_arch = "x86")]
 mod gti_club;
@@ -290,6 +292,7 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
             wal_payload_common::iat::set_game_module(hypersports::game_module());
             wal_payload_common::start("konami");
             hypersports::init();
+            freeplay::hold(freeplay::HYPER_SPORTS);
             return TRUE;
         }
         // Steel Chronicle Victroopers: the common payload starts when arkkgg.dll loads gamekgg.dll
@@ -329,6 +332,8 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if mdx != 0 {
             ddr::init(module, mdx);
+            freeplay::hold(freeplay::DDR_P3IO);
+            freeplay::hold(freeplay::DDR_P4IO);
             log!("konami: P3IO board, card readers, foot and satellite light boards emulated (Dance Dance Revolution)");
             return TRUE;
         }
@@ -362,6 +367,7 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if f24::detected(module) {
             f24::init();
+            freeplay::hold(freeplay::GASHAAAAN);
             return TRUE;
         }
         if shg::detected(module) {
@@ -370,6 +376,7 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if file_name(module).eq_ignore_ascii_case("libbms.dll") && file_name(std::ptr::null_mut()).eq_ignore_ascii_case("HCV.exe") {
             hcv::init();
+            freeplay::hold(freeplay::CASTLEVANIA);
             return TRUE;
         }
         if file_name(module).eq_ignore_ascii_case("libbms.dll") {
@@ -384,30 +391,36 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if e99::detected(module) {
             e99::init();
+            freeplay::hold(freeplay::CHAMP_ONLINE);
             return TRUE;
         }
         if deka::detected() {
             deka::init(module);
+            freeplay::hold(freeplay::ACTION_DEKA);
             log!("konami: GDKI action controllers, card reader and BM-System emulated (Action Deka)");
             return TRUE;
         }
         if ibb::detected() {
             ibb::init(module);
+            freeplay::hold(freeplay::BISHI_BASHI);
             log!("konami: HBHI board, card reader and BM-System emulated (The Bishi Bashi)");
             return TRUE;
         }
         if file_name(std::ptr::null_mut()).eq_ignore_ascii_case("otomedius.exe") {
             otomedius::init(module);
+            freeplay::hold(freeplay::OTOMEDIUS);
             log!("konami: PJEI board, touch screen and BM-System emulated (Otomedius)");
             return TRUE;
         }
         if contra::detected() {
             contra::init();
+            freeplay::hold(freeplay::CONTRA);
             log!("konami: control panel, keyboard and clock answered (Contra: Evolution)");
             return TRUE;
         }
         if gti_club::detected() {
             gti_club::init(module);
+            freeplay::hold(freeplay::GTI_CLUB);
             // its CONF/NVRAM backup data survives a SquashFS image (whole seconds), else every
             // boot from the image is "ERROR 5-2514-0000 ... BACKUP DATA IS INITIALIZED" (f24.rs:
             // backup data)
@@ -419,11 +432,13 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         }
         if td4::detected() {
             td4::init(module);
+            freeplay::hold(freeplay::THRILL_DRIVE);
             log!("konami: PJEI board, D44H wheel motor board and card reader emulated (Thrill Drive 4)");
             return TRUE;
         }
         if ygo::detected() {
             ygo::init();
+            freeplay::hold(freeplay::DUEL_TERMINAL);
         }
         // Nova Usagi: an AVS game (libacio.dll's default path) with the touch panel; its
         // libtouchpanel.dll has ac_touchpanel_new2 too (Winning Eleven 2008's detection)
@@ -449,6 +464,7 @@ pub extern "system" fn DllMain(module: HINSTANCE, reason: u32, _reserved: *mut c
         // seconds), else the boot stops on "application starting" (f24.rs: backup data)
         if file_name(std::ptr::null_mut()).eq_ignore_ascii_case("byy.exe") {
             f24::backup_times();
+            freeplay::nobiteke();
         }
         log!("konami: ACIO board and card reader emulated (libacio.dll)");
     }

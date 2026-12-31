@@ -28,6 +28,8 @@ env:
   WAL_DINPUT_DISABLE: "1"
   # the e-Amusement services from the loader's own server ("0": offline, guest play only)
   WAL_KONAMI_EASRV: "1"
+  # always free play: a coin gives no credit
+  WAL_KONAMI_FREEPLAY: "1"
   # an external e-Amusement server's services URL instead (empty: the loader's)
   WAL_KONAMI_SERVICES: ""
 

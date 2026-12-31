@@ -259,8 +259,12 @@ pub extern "C" fn bms_credit_update_option(option: *const u8) -> i32 {
     if option.is_null() {
         return FAILED;
     }
-    let o = unsafe { std::slice::from_raw_parts(option, 13) };
-    OPTION.lock().unwrap().copy_from_slice(o);
+    let mut o = [0u8; 13];
+    o.copy_from_slice(unsafe { std::slice::from_raw_parts(option, 13) });
+    if let Some(on) = crate::freeplay::wanted() {
+        o[0] = u8::from(on);
+    }
+    *OPTION.lock().unwrap() = o;
     let mut c = CREDITS.lock().unwrap();
     c.freeplay = o[0] != 0;
     c.coins_per_credit = u32::from(o[9]).max(1);
@@ -275,7 +279,12 @@ static OPTION: Mutex<[u8; 13]> = Mutex::new([0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bms_credit_get_option_blocking(out: *mut [u8; 13]) -> i32 {
-    unsafe { put(out, *OPTION.lock().unwrap()) };
+    let mut o = *OPTION.lock().unwrap();
+    // the free play option, before the game sets its options too
+    if let Some(on) = crate::freeplay::wanted() {
+        o[0] = u8::from(on);
+    }
+    unsafe { put(out, o) };
     DONE
 }
 
