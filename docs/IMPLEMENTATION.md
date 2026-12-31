@@ -2217,13 +2217,15 @@ without a touch device. Omitting them rejects the whole switch/coin/analog updat
 With the corrected reply, credits work. The start screen (`gamescene.dll`) checks
 XIO system switch 1: JVS down (`0x100000` in XIO). JVS button 3 is a handle button.
 The cabinet's normalized axes use analog channels
-1/2 for aim and 3/4, inverted, for movement; all unused channels are centered at
+1/2 for aim (up/down, sideways) and 3/4, inverted, for movement (sideways, forward/back); all unused channels are centered at
 `0x8000`. `WAL_TYPEX_XIO_CALIBRATION=1` supplies a symmetric `1..65535` range for
 each invalid equal min/max pair passed to XIO (this dump loads `0..0`, causing full
 deflection at rest); valid calibration is preserved. The `cyber-diver` layout inverts
 the two active-low handle buttons (JVS buttons 7/8). Gameplay and controls are
-user-confirmed working 100%. Code page 932 hooks are enabled in the Source DLLs, but some
-dynamic Japanese labels remain garbled. Test launches `testmode.exe`, absent from this dump;
+user-confirmed working 100%. Code page 932 hooks are enabled in the Source DLLs; the dynamic
+Japanese text (player names, job descriptions, help) also needs a Japanese process code page
+(`LC_ALL: ja_JP.UTF-8`, Wine; works without that locale on the host), so it remains garbled on
+a native Windows with another ANSI code page. Test launches `testmode.exe`, absent from this dump;
 the failed external-process launch hangs the client.
 
 Half-Life 2: Survivor (Ver2.07J) is the same Taito Source framework (`hl2.exe -game hl2mp
@@ -13731,7 +13733,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `tetote-x-connect` | Tetote X Connect | nesica2 | works (user: 100%), NESiCA cards (loader's title server, progress saved), touch screen (mouse, touchpad multi-touch); no camera (pose phases play without it) | `Vision.exe` (Unity 2018.4, 64-bit), payload at the entry point, portrait 1080x1920 desktop; plugins via `mono_imports`; camera and display rotation code replaced; touches as `WM_TOUCH` |
 | `3d-cosplay-mahjong` | 3D Cosplay Mahjong | typex | in game (mahjong hand) | wal-loader, JVS, 1280x800, `tricks: [d3dx9_33]` |
 | `battle-fantasia` | Battle Fantasia | typex | works (user: 100%) | wal-loader, JVS, 1280x800, game patches, runner hotfix (winedmo) |
-| `cyber-diver` | Cyber Diver | typex | works (user: 100%) | Source client hl2.exe, -io 1, serial hooks in bin/xioman.dll, complete JVS 0x25 reply, cabinet start and active-low switches, fallback axis calibration; offline; some Japanese labels garbled; testmode.exe absent |
+| `cyber-diver` | Cyber Diver | typex | works (user: 100%) | Source client hl2.exe, -io 1, serial hooks in bin/xioman.dll, complete JVS 0x25 reply, cabinet start and active-low switches, fallback axis calibration; offline; some Japanese labels garbled on native Windows only; testmode.exe absent |
 | `half-life-2-survivor` | Half-Life 2: Survivor | typex | user 100% (2026-11-22, desktop): WASD, mouse aim, fire; headless: NESYS card registration, returning card, matches, test menu | Source client hl2.exe -ac, `Xio_Init` before `HL2IO_Init` (`WAL_TYPEX_XIO_INIT`), DXVK video memory cap (the engine's probe ate the APU's RAM), free play, test menu, movement / buttons as the engine's binds and aim as its mouse look from the launcher (`WAL_TYPEX_HL2AC`, the cabinet's sticks and switches unused by the client), fake DirectInput and filtered messages in late DLLs, D: redirect in late DLLs (`WAL_DRIVE_LATE_DLLS`: config.bin), survived.dll and Microsoft d3d9.dll hidden, movie info windows hidden, 1360x768 gamescope; NESYS card play with the GUI's NESiCA card (local players, `hl2nesys.rs`) |
 | `sonic-blast-heroes` | Sonic Blast Heroes | typex | works (user: 100%) | wal-loader, JVS (Confirm = down, Selection = up), game_release.exe (game.exe encrypted), code page 932, the game's keyboard pad and safety sensor forced, punch from a trigger's pressure or a full force button (`WAL_TYPEX_PUNCH`, punch.rs) |
 | `block-king-ball-shooter` | Block King Ball Shooter | typex | works (user: touch, coins, start, test menu; 4-player co-op as DemulShooter) | wal-loader, JVS (`block-king` layout), touch sensor driver answered (`WAL_TYPEX_LSDRV`), shared touch for 4 guns (`WAL_TYPEX_GUNS`), patch of its touch position writes, `WAL_DINPUT_DISABLE` (it also read the PC mouse: a second shot at the cursor for each click) |

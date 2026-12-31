@@ -30,16 +30,21 @@ gamescope:
   args: [-S, fit, -f]
 
 env:
+  # Japanese process code page (Wine): the text converted outside the DLLs below too (player
+  # names, job descriptions, help)
+  LC_ALL: ja_JP.UTF-8
+  LANGUAGE: ja_JP
   WAL_ANSI_CODEPAGE: "932"
   WAL_ANSI_CODEPAGE_DLLS: engine.dll,Client.dll,vgui2.dll,vguimatsurface.dll,vstdlib.dll,tier0.dll
   WAL_FONT_CODEPAGE: "932"
   WAL_TYPEX_JVS_DLLS: bin/xioman.dll
   WAL_TYPEX_XIO_CALIBRATION: "1"
   WAL_TYPEX_JVS_LAYOUT: cyber-diver
-  # XIO uses channels 1/2 for aim and 3/4 (inverted) for movement.
+  # XIO uses channels 1/2 for aim (up / down, sideways), 3/4 (inverted) for movement
+  # (sideways, forward / back).
   # Unused channels must remain centered, rather than at the minimum value.
   WAL_TYPEX_JVS_ANALOG: 8000,8000,8000,8000,8000,8000,8000,8000
-  WAL_TYPEX_JVS_ANALOG_INPUTS: ",rx,ry,-ly,-lx"
+  WAL_TYPEX_JVS_ANALOG_INPUTS: ",ry,rx,-lx,-ly"
 
 input:
   stick_as_dpad: false

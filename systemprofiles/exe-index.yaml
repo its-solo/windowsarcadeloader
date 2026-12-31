@@ -108,6 +108,7 @@
 - {game: csneo, exe: csneo2/linux/hlds_amd, size: 30884, md5: d21bef1f291102fe957068277b501e17}
 - {game: cut-the-rope, exe: ame/CTR MonoGame Windows.exe, size: 316416, md5: 74a3e95ccc1eaab2b34c51e94ee23f3e}
 - {game: cyber-diver, exe: hl2.exe, size: 102400, md5: 2b78fb7f2cc43b4bcd41b670ef935b32}
+- {game: cyber-diver, exe: hl2.exe, size: 98304, md5: f3fa89d3b35555edcea098892fea03a2}
 - {game: d1gp-arcade, exe: game.exe, size: 2109440, md5: 5470246adeaed76db885a3859865e9ef}
 - {game: daemon-bride, exe: game.exe, size: 3190784, md5: 31f33bd969a0d912690b4efd1ec798bb}
 - {game: dance-dance-revolution-2013, exe: modules/mdxja_945.dll, size: 4847760, md5: c5604b35d64d47cc9c69ba281d884ebe}

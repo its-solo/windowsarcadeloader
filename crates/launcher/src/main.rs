@@ -537,13 +537,25 @@ fn with_background(cmd: Command, background: Vec<Command>, wait_ms: u64) -> Comm
     sh
 }
 
+const LIBRARY_PATH: &str = "LD_LIBRARY_PATH";
+
+/// `cmd` in gamescope: its environment, its library path set for `cmd` alone.
 fn gamescope(conf: &config::GamescopeConfig, cmd: Command) -> Command {
     let mut gs = Command::new(&conf.bin);
     if conf.width > 0 && conf.height > 0 {
         gs.arg("-w").arg(conf.width.to_string()).arg("-h").arg(conf.height.to_string());
     }
-    gs.args(&conf.args).arg("--").arg(cmd.get_program()).args(cmd.get_args());
-    for (k, v) in cmd.get_envs() {
+    gs.args(&conf.args).arg("--");
+    // the game's library path is for the game only: gamescope is a system program (its SDL
+    // took the Wine runner's older libxkbcommon and did not load: "Failed loading SDL3 library")
+    if let Some((_, Some(path))) = cmd.get_envs().find(|(k, _)| *k == LIBRARY_PATH) {
+        let mut var = std::ffi::OsString::from(LIBRARY_PATH);
+        var.push("=");
+        var.push(path);
+        gs.arg("env").arg(var);
+    }
+    gs.arg(cmd.get_program()).args(cmd.get_args());
+    for (k, v) in cmd.get_envs().filter(|(k, _)| *k != LIBRARY_PATH) {
         match v {
             Some(v) => gs.env(k, v),
             None => gs.env_remove(k),
@@ -1412,6 +1424,21 @@ mod sized_window_tests {
         assert!(super::sized_window(&env("screen")));
         assert!(!super::sized_window(&env("none")));
         assert!(!super::sized_window(&Default::default()));
+    }
+}
+
+#[cfg(test)]
+mod gamescope_tests {
+    #[test]
+    fn library_path_for_the_game_only() {
+        let mut game = std::process::Command::new("wine");
+        game.arg("game.exe").env("LD_LIBRARY_PATH", "/runner/lib").env("WINEPREFIX", "/prefix");
+        let conf = crate::config::GamescopeConfig { enabled: true, narrow_screen_only: false, bin: "gamescope".into(), width: 0, height: 0, args: Vec::new() };
+        let gs = super::gamescope(&conf, game);
+        let args: Vec<_> = gs.get_args().collect();
+        assert!(args.ends_with(&["--", "env", "LD_LIBRARY_PATH=/runner/lib", "wine", "game.exe"].map(std::ffi::OsStr::new)));
+        let env: Vec<_> = gs.get_envs().collect();
+        assert_eq!(env, [("WINEPREFIX".as_ref(), Some("/prefix".as_ref()))]);
     }
 }
 
