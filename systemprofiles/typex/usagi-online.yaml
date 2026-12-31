@@ -30,6 +30,10 @@ initial_files:
 
 env:
   WAL_TYPEX_SERVERS: "mr/bin/lmrd.exe|bin/lmrd.exe --no_daemon;lb/bin/llb.exe|bin/llb.exe --no_daemon"
+  # The game makes E:/ its current directory at start (the cabinet's game drive) and opens its
+  # files from there: on a PC with a drive E: none was found and it crashed (snd/se/se.ta,
+  # mjc.exe+0x1F5BB9). E: is its own folder.
+  WAL_GAME_DRIVE: E
   # Japanese text
   WAL_ANSI_CODEPAGE: "932"
   WAL_FONT_CODEPAGE: "932"

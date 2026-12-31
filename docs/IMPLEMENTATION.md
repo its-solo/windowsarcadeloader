@@ -2556,6 +2556,10 @@ touch screen baseball card game (offline here: the 12 teams, no cards nor saves;
 Usagi - Yasei no Toupai Online (2005, `mjc.exe`; the cabinet's `game.exe` starts it from a
 `launch.conf` missing in the dump), an online mahjong game on a touch screen (offline here:
 in-store battles and story mode against the computer, no cards; 2 coins):
+* `WinMain` calls `chdir("e:/")` (+0x1E615, the cabinet's game drive) without checking it: without
+  a drive E: it stays in the game's folder, with one every relative path fails and the first file
+  read without a check, `snd/se/se.ta`, crashes the game (null read at +0x1F5BB9, issue #176):
+  `WAL_GAME_DRIVE: E`.
 * Boot: the game reads `etc/mjcconf.txt` (missing: defaults) and `d:/config/gameconf.txt`
   (missing: written with the defaults; its write thread waits forever when `d:/config` does not
   exist, a black screen). The profile installs it once (`initial_files`) with `FACTORYSETTING
