@@ -20,6 +20,15 @@ controls:
   b2: Screen out (reload)
   b3: Action
 
+options:
+  - title: Game
+    options:
+      - key: WAL_FREEPLAY
+        label: Free play
+        kind: bool
+        description: >-
+          Games start without coins. Off: coins, as many as the test menu's coin settings say.
+
 # the dump's gs2.ini with the cabinet's amLib and JVS I/O boards (EnableAMLib, EnableJvs, the
 # guns' GunController) instead of the PC's mouse and keyboard (EnableInputDevices)
 files:
@@ -63,3 +72,8 @@ env:
   WAL_RINGEDGE_CREDIT_RECORD: "1"
   # F2 asks amMaster for the test menu and the game stays (error 3005): ended after 2 s
   WAL_RINGEDGE_END_ON_NEXT: "1"
+  # free play on or off (the common option) whatever the game's CoinSetting.sac says: its coin
+  # settings' fourth byte, set in memory after each load (0x91d7b: the attract, 0x33bce: the test
+  # menu's page), the file and its coin counts left as they are
+  WAL_RINGEDGE_FREEPLAY_PATCHES: "0x30030:A17CCEA90285C07404C6400301C3/CCCCCCCCCCCCCCCCCCCCCCCCCCCC,0x309f1:E83AF6FFFF8BC833C0C3/CCCCCCCCCCCCCCCCCCCC,0x91d7b:E8B0E2F9FF/A17CCEA902,0x33bce:E81ECEFFFF90/8B0D7CCEA902"
+  WAL_RINGEDGE_COINS_PATCHES: "0x30030:A17CCEA90285C07404C6400300C3/CCCCCCCCCCCCCCCCCCCCCCCCCCCC,0x309f1:E83AF6FFFF8BC833C0C3/CCCCCCCCCCCCCCCCCCCC,0x91d7b:E8B0E2F9FF/A17CCEA902,0x33bce:E81ECEFFFF90/8B0D7CCEA902"

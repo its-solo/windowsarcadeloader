@@ -17,8 +17,8 @@
 //!   (`kodrive.rs`), Sega Racing Classic's (`racingclassic.rs`), Sonic & Sega All-Stars Racing's
 //!   (`ssasr.rs`), the others' (amNetwork's address: the cabinet's link address, `pcp.rs`).
 //! * Profile code patches (`WAL_PATCHES`), free play ones (`WAL_RINGEDGE_FREEPLAY_PATCHES`, with
-//!   the common free play option); `WAL_RINGEDGE_CWD`: the game's working directory,
-//!   relative to its own.
+//!   the common free play option on, `WAL_RINGEDGE_COINS_PATCHES` off); `WAL_RINGEDGE_CWD`: the
+//!   game's working directory, relative to its own.
 
 #![allow(non_snake_case)]
 
@@ -90,11 +90,17 @@ pub extern "system" fn DllMain(_module: HINSTANCE, reason: u32, _reserved: *mut 
             patches::apply_list(&list);
         }
         // the common free play option (WAL_RINGEDGE_FREEPLAY, else WAL_FREEPLAY): the game's own
-        // free play check patched (WAL_RINGEDGE_FREEPLAY_PATCHES, the WAL_PATCHES format)
-        if wal_payload_common::free_play("WAL_RINGEDGE_FREEPLAY") == Some(true)
-            && let Ok(list) = std::env::var("WAL_RINGEDGE_FREEPLAY_PATCHES")
+        // free play check patched (WAL_RINGEDGE_FREEPLAY_PATCHES, the WAL_PATCHES format), or its
+        // coins (WAL_RINGEDGE_COINS_PATCHES, option off: a game whose own setting may be free play)
+        let free_play = match wal_payload_common::free_play("WAL_RINGEDGE_FREEPLAY") {
+            Some(true) => Some(("free play", "WAL_RINGEDGE_FREEPLAY_PATCHES")),
+            Some(false) => Some(("coins", "WAL_RINGEDGE_COINS_PATCHES")),
+            None => None,
+        };
+        if let Some((mode, variable)) = free_play
+            && let Ok(list) = std::env::var(variable)
         {
-            log!("ringedge: free play");
+            log!("ringedge: {mode}");
             patches::apply_list(&list);
         }
         amlog::init();
