@@ -4,6 +4,7 @@
 # Override values in userprofiles/konami/nova-usagi.yaml.
 system: konami
 name: Nova Usagi
+wip: true
 
 env:
   # Japanese text in Shift-JIS

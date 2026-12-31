@@ -2,6 +2,7 @@
 # sibling M3BootLoader_Burn.exe reading duo.ini -> main.vmo).
 system: unis
 name: Duo Drive (experimental)
+wip: true
 
 payload_loader: true
 dll_overrides:

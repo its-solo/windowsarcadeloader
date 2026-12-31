@@ -16,7 +16,7 @@ mkdir -p "$DEST"
 cp dist/arcade-loader "$DEST/"
 rm -rf "$DEST/payloads" "$DEST/systemprofiles"
 cp -r dist/payloads "$DEST/payloads"
-cp -r systemprofiles "$DEST/systemprofiles"
+tools/copy-systemprofiles.sh "$DEST/systemprofiles"
 [ -f "$DEST/launcher.yaml" ] || cp tools/batocera/launcher-openarcadeloader.yaml "$DEST/launcher.yaml"
 cp tools/batocera/arcade-loader-gui tools/batocera/icon.png "$DEST/"
 # prefixes ready to unpack: the shared one (tools/prefix-archive.sh) and games' own (dotnet11:

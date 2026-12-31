@@ -101,6 +101,10 @@ pub struct Profile {
     #[serde(default)]
     pub platform: Option<String>,
     pub name: Option<String>,
+    /// Work in progress, the game does not run: not in the GUI ([`listed_game_ids`]), not in the
+    /// packages (`tools/copy-systemprofiles.sh`); the command line still launches it.
+    #[allow(dead_code)]
+    pub wip: bool,
     pub args: Vec<String>,
     /// More game arguments, after `args`, those of each yes / no option that is on (`"1"`):
     /// `{WAL_SIMPLE_WATER: [+r_waterforceexpensive, "0"]}`.
@@ -1088,6 +1092,20 @@ pub fn game_ids(root: &Path) -> Result<Vec<String>> {
     Ok(ids)
 }
 
+/// The games the GUI shows: [`game_ids`] without the work in progress ones (`wip: true`).
+pub fn listed_game_ids(root: &Path) -> Result<Vec<String>> {
+    let mut ids = game_ids(root)?;
+    ids.retain(|id| !is_wip(root, id));
+    Ok(ids)
+}
+
+/// Whether the system profile of `<system>/<game>` has the line `wip: true` (read as text, as
+/// `tools/copy-systemprofiles.sh` does: no YAML of every game parsed for it).
+fn is_wip(root: &Path, id: &str) -> bool {
+    std::fs::read_to_string(root.join(SYSTEM_PROFILES).join(format!("{id}.yaml")))
+        .is_ok_and(|text| text.lines().any(|l| l.trim_end() == "wip: true"))
+}
+
 /// A game argument (or a `files` source) with the profile's environment (its options) in it:
 /// `{NAME}` the value of `NAME`, `{NAME.width}` and `{NAME.height}` the two sides of a
 /// `WIDTHxHEIGHT` value (a resolution option: Unity's `-screen-width {WAL_RESOLUTION.width}`).
@@ -1280,6 +1298,26 @@ mod tests {
             }
         }
         assert!(missing.is_empty(), "games without action buttons in `controls`: {missing:#?}");
+    }
+
+    /// A `wip: true` profile loads, but is not in the GUI's list.
+    #[test]
+    fn wip_games_are_not_listed() {
+        let root = tmp("wip");
+        let dir = root.join(SYSTEM_PROFILES).join("test");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("done.yaml"), "system: test\n").unwrap();
+        std::fs::write(dir.join("later.yaml"), "system: test\nwip: true\n").unwrap();
+        assert_eq!(game_ids(&root).unwrap(), ["test/done", "test/later"]);
+        assert_eq!(listed_game_ids(&root).unwrap(), ["test/done"]);
+        assert!(Layers::load("later", &root).unwrap().profile(&root).unwrap().wip);
+        std::fs::remove_dir_all(&root).unwrap();
+        // the shipped profiles: the text check agrees with the YAML
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for id in game_ids(&root).unwrap() {
+            let v = read_yaml(&root.join(SYSTEM_PROFILES).join(format!("{id}.yaml"))).unwrap();
+            assert_eq!(v.get("wip").and_then(Value::as_bool).unwrap_or(false), is_wip(&root, &id), "{id}");
+        }
     }
 
     /// Every game is listed under a named arcade system in the GUI's filter: a Linux loader

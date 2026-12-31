@@ -314,7 +314,7 @@ impl App {
         let mut status = String::new();
         let mut games = Vec::new();
         let mut profiles = Vec::new();
-        match config::game_ids(&root) {
+        match config::listed_game_ids(&root) {
             Ok(ids) => {
                 for id in ids {
                     let profile = Layers::load(&id, &root).and_then(|l| l.profile(&root));
@@ -3013,6 +3013,13 @@ fn scan_dir(root: &Path, dir: &Path) -> ScanResult {
             return r;
         }
     };
+    // the games of the list only (not the work in progress ones, `wip: true`)
+    let listed: Vec<String> = config::listed_game_ids(root)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|id| Some(id.split_once('/')?.1.to_ascii_lowercase()))
+        .collect();
+    let index: Vec<exe_index::Entry> = index.into_iter().filter(|e| listed.contains(&e.game.to_ascii_lowercase())).collect();
     // the subfolders holding no dump (one game each), else the folder itself (a game's folder)
     let mut folders: Vec<PathBuf> = match std::fs::read_dir(dir) {
         Ok(entries) => entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect(),

@@ -13,6 +13,10 @@
 # Emulated arcade system (nesica, ...). Required.
 system: null
 name: null
+# true (that exact line in the game's system profile): work in progress, the game does not run
+# yet. Its profile stays in git, but not in the packages (tools/copy-systemprofiles.sh) nor in
+# the GUI's list; the command line still launches it.
+wip: false
 # The game executable comes from the dump: <dump>/<gameid>.windowsloader holds its path
 # relative to the dump root (the whole dump root is mirrored into the run directory).
 args: []

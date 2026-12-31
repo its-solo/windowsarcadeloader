@@ -213,6 +213,11 @@ def latest_results() -> dict[str, tuple[str, dict]]:
     return latest
 
 
+def listed_games() -> list[dict]:
+    """The README's games: the work in progress ones (`wip: true`) are in the doc's table only."""
+    return [g for g in doc_games() if not re.search(r"^wip: true\s*$", profile(g["id"], g["system"]), re.M)]
+
+
 def profile(gid: str, system: str) -> str:
     """The game's system profile, its text ("" without one)."""
     path = next(PROFILES.glob(f"*/{gid}.yaml"), None)
@@ -261,7 +266,7 @@ def table() -> str:
     linux = linux_retest()
     lines = ["| Game id | Game | System | Status | Windows | Linux regression test | Network play | Outputs | Regression test | Run |",
              "|---|---|---|---|---|---|---|---|---|---|"]
-    for g in doc_games():
+    for g in listed_games():
         date, res = latest.get(g["id"], (None, None))
         test = result_cell(res) if res else "not in the test"
         run = f"{date[:4]}-{date[4:6]}-{date[6:]}" if date else ""
@@ -278,7 +283,7 @@ def main():
     start, end = text.index(BEGIN) + len(BEGIN), text.index(END)
     text = text[:start] + "\n" + table() + "\n" + text[end:]
     # the games' count in the section's title
-    count = len(doc_games())
+    count = len(listed_games())
     text = re.sub(r"^## Games( \(\d+\))?$", f"## Games ({count})", text, count=1, flags=re.M)
     README.write_text(text)
     print(f"{README}: {count} games")

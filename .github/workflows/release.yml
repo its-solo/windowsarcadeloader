@@ -224,7 +224,7 @@ jobs:
           mkdir -p "$dir/linuxloader"
           cp dist/arcade-loader dist/squashfs-mount tools/batocera/arcade-loader-gui tools/batocera/icon.png "$dir/"
           cp -r dist/payloads "$dir/payloads"
-          cp -r systemprofiles "$dir/systemprofiles"
+          tools/copy-systemprofiles.sh "$dir/systemprofiles"
           cp tools/batocera/launcher-openarcadeloader.yaml "$dir/launcher.yaml"
           tar -xzf linuxloader-release/linuxloader-linux.tar.gz -C "$dir/linuxloader"
           echo "$LINUXLOADER_VERSION" > "$dir/linuxloader/VERSION"
@@ -236,7 +236,7 @@ jobs:
           mkdir -p "$win/linuxloader"
           cp dist/arcade-loader.exe "$RUNNER_TEMP/squashoverlay/mount.exe" tools/windows/launcher.yaml tools/windows/README.txt "$win/"
           cp -r dist/payloads "$win/payloads"
-          cp -r systemprofiles "$win/systemprofiles"
+          tools/copy-systemprofiles.sh "$win/systemprofiles"
           # with the Unity games' launchers (mcoc/, nerf/, sb3/): linuxloader.exe runs these on the
           # game's folder
           unzip -q linuxloader-release/linuxloader-win32.zip -d "$win/linuxloader"

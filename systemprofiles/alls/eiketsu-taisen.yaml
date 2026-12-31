@@ -1,6 +1,7 @@
 # Eiketsu Taisen (Sega, ALLS, 2022; game id SDGY, version 1.01.00): WIP
 system: alls
 name: Eiketsu Taisen
+wip: true
 payload_loader: true
 args: [-logfile, "Y:\\SDGY\\next\\DebugLog.log", -screen-fullscreen, "0", -screen-width, "1920", -screen-height, "1080", -screen-quality, Ultra, -silent-crashes]
 background:
