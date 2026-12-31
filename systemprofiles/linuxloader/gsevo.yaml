@@ -22,6 +22,15 @@ input:
   # each player's gun (or mouse) aims, its trigger shoots
   guns_enabled: true
   stick_as_dpad: false
+  # the cabinet gun's two other buttons: action (b3), change (b4: the weapon's fire mode);
+  # on a mouse its side buttons (back / forward)
+  gun:
+    BTN_3: b4
+    BTN_SIDE: b3
+    BTN_EXTRA: b4
+  keyboard:
+    p2:
+      KEY_W: b4
 
 # the virtual sticks' inputs -> the Linux loader's actions (its controls.ini names)
 native_map:
@@ -30,6 +39,7 @@ native_map:
   b1: Trigger
   b2: Reload
   b3: GunButton
+  b4: ActionButton
   up: none
   down: none
   left: none
@@ -40,7 +50,8 @@ controls:
   ly: Gun aim (y)
   b1: Trigger
   b2: Reload
-  b3: Gun button
+  b3: Action button
+  b4: Change button (shot selector)
   up: none
   down: none
   left: none
