@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
 
 use crate::{iat, log};
 
@@ -146,6 +147,78 @@ fn install_device(device: Device, modules: &[usize]) {
     DEVICES.lock().unwrap().push(device);
     HOOKED.store(true, Ordering::Relaxed);
     hook_modules(modules);
+    if device.port.eq_ignore_ascii_case("COM*") {
+        list_dos_device();
+    }
+}
+
+/// The port of a `COM*` device in the MS-DOS device list.
+const DOS_PORT: &str = "COM1";
+type QueryDosDeviceA = unsafe extern "system" fn(*const u8, *mut u8, u32) -> u32;
+static QUERY_DOS_DEVICE: AtomicUsize = AtomicUsize::new(0);
+
+/// `WAL_SERIAL_DOS_DEVICES=<rva>`: the executable's import slot of `QueryDosDeviceA`, for a
+/// game that opens the COM ports of the MS-DOS device list (Teratoma's gun board, `COM*`). A PC
+/// without a serial port lists none, the game then never opens its board (no trigger, start nor
+/// test menu buttons): COM1 always listed, the PC's own ports not. The slot, not the function:
+/// the executable is packed (the slot holds the packer's stub), and Wine's function has no hot
+/// patch prologue.
+fn list_dos_device() {
+    let Some(rva) = std::env::var("WAL_SERIAL_DOS_DEVICES").ok().and_then(|v| usize::from_str_radix(v.trim().trim_start_matches("0x"), 16).ok()) else { return };
+    let slot = (unsafe { GetModuleHandleW(std::ptr::null()) } as usize + rva) as *mut usize;
+    unsafe {
+        let mut old = 0;
+        if VirtualProtect(slot.cast(), size_of::<usize>(), PAGE_EXECUTE_READWRITE, &mut old) == 0 {
+            log!("serial: no import slot at +{rva:#x} (WAL_SERIAL_DOS_DEVICES)");
+            return;
+        }
+        QUERY_DOS_DEVICE.store(slot.read(), Ordering::Relaxed);
+        slot.write(query_dos_device_a as *const () as usize);
+        VirtualProtect(slot.cast(), size_of::<usize>(), old, &mut old);
+    }
+    log!("serial: {DOS_PORT} the only COM port of the MS-DOS device list");
+}
+
+/// A COM port's name (`COM1`..).
+fn is_com_port(name: &[u8]) -> bool {
+    name.len() > 3 && name[..3].eq_ignore_ascii_case(b"COM") && name[3..].iter().all(u8::is_ascii_digit)
+}
+
+/// The device list `real` (names ended by a 0, then one more 0) with [`DOS_PORT`] as its only
+/// COM port, first.
+fn dos_device_list(real: &[u8]) -> Vec<u8> {
+    let names = real.split(|&c| c == 0).filter(|n| !n.is_empty() && !is_com_port(n));
+    let mut out: Vec<u8> = std::iter::once(DOS_PORT.as_bytes()).chain(names).flat_map(|n| n.iter().copied().chain([0])).collect();
+    out.push(0);
+    out
+}
+
+unsafe extern "system" fn query_dos_device_a(name: *const u8, target: *mut u8, max: u32) -> u32 {
+    use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, SetLastError};
+    let real: QueryDosDeviceA = unsafe { std::mem::transmute(QUERY_DOS_DEVICE.load(Ordering::Relaxed)) };
+    if !name.is_null() || target.is_null() {
+        return unsafe { real(name, target, max) };
+    }
+    let mut list = vec![0u8; 0x20000];
+    let n = unsafe { real(name, list.as_mut_ptr(), list.len() as u32) } as usize;
+    let list = dos_device_list(&list[..n.min(list.len())]);
+    if list.len() > max as usize {
+        unsafe { SetLastError(ERROR_INSUFFICIENT_BUFFER) };
+        return 0;
+    }
+    unsafe { std::ptr::copy_nonoverlapping(list.as_ptr(), target, list.len()) };
+    list.len() as u32
+}
+
+#[cfg(test)]
+mod dos_device_tests {
+    #[test]
+    fn one_com_port_first() {
+        assert_eq!(super::dos_device_list(b"C:\0COM3\0COMPOSITE\0com12\0NUL\0\0"), b"COM1\0C:\0COMPOSITE\0NUL\0\0");
+        // a PC without a serial port, an unread list
+        assert_eq!(super::dos_device_list(b"NUL\0\0"), b"COM1\0NUL\0\0");
+        assert_eq!(super::dos_device_list(b""), b"COM1\0\0");
+    }
 }
 
 /// The serial functions and their replacements.
@@ -370,7 +443,7 @@ fn port_handle(name: &str) -> Option<P> {
     let ports: Vec<String> = DEVICES.lock().unwrap().iter().map(|d| d.port.clone()).collect();
     let name = port_name(name);
     // `COM*`: any COM port the game opens (a game trying the ports Windows lists, in their order)
-    let any_com = |p: &str| p.eq_ignore_ascii_case("COM*") && name.len() > 3 && name[..3].eq_ignore_ascii_case("COM") && name[3..].bytes().all(|b| b.is_ascii_digit());
+    let any_com = |p: &str| p.eq_ignore_ascii_case("COM*") && is_com_port(name.as_bytes());
     if let Some(i) = ports.iter().position(|p| name.eq_ignore_ascii_case(p) || any_com(p)) {
         log!("serial: {} opened", ports[i]);
         return Some((FAKE + 4 * i) as P);

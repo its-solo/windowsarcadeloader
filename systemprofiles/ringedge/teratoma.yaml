@@ -54,6 +54,9 @@ env:
   # reader thread reads only after receiving: its overlapped reads wait for the board's reply
   WAL_TYPEX_JVS_PORT: "mxjvs,COM*"
   WAL_SERIAL_PENDING_READS: "1"
+  # that list (QueryDosDeviceA, its import slot in TT.exe): COM1 always in it. A PC without a
+  # serial port (native Windows) has none, no button then reached the game (issue #167)
+  WAL_SERIAL_DOS_DEVICES: "0x1fc140"
   WAL_TYPEX_JVS_OUTPUTS: "20"
   WAL_TYPEX_JVS_ANALOG_INPUTS: "-lx,ly,p2:-lx,p2:ly"
   WAL_RINGEDGE_CREDIT_RECORD: "1"
