@@ -782,7 +782,8 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   (not with `WAL_DESKTOP_SIZE`); a profile's values win (`WAL_WINDOW_SIZE: none`). The desktop
   keeps its mode: fullscreen d3d8/d3d9 devices and DXGI swap chains are made windowed at the
   game's own size, their window a borderless popup over the picture's rectangle of the screen
-  (`cover_aspect`), black strip windows around it (`bezel::black_strips`), Direct3D stretching
+  (`cover_aspect`), black strip windows around it (`bezel::black_strips`, with the Sinden frame
+  too: the desktop and the mouse pointer showed beside a 4:3 window), Direct3D stretching
   the whole back buffer to the whole window. Aspect kept (`borderless_aspect`: the back
   buffer's, unless `WAL_KEEP_ASPECT_RATIO=0` and not 4:3; the profile's `WAL_D3D9_ASPECT` wins:
   the whole screen, its letterbox in the present). Not a present to a part of a screen-sized
