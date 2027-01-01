@@ -34,8 +34,6 @@ env:
   WAL_UNIS_AFTERDARK_STAGE4: "1"
   # the sound level: its sounds and music are mastered at full scale (common Volume option)
   WAL_VOLUME: "60"
-  # "1": the textures' mipmaps without DXVK's compute shader (issue #152)
-  WAL_D3D9_POINT_MIPS: "0"
 
 options:
   - title: Game
@@ -51,12 +49,6 @@ options:
         description: >-
           The fourth stage (Arena of Terror) selectable from the start. Off: after the
           first three are cleared.
-      - key: WAL_D3D9_POINT_MIPS
-        label: Simple texture mipmaps (RTX 50 freeze)
-        kind: bool
-        description: >-
-          Try it if the game freezes on a GeForce RTX 50 card (Dark Mine: the mine cart, the
-          big rock). Distant textures shimmer a little.
 
 input:
   # each player's gun (or mouse) aims, its trigger shoots

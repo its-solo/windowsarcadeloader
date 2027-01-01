@@ -24,6 +24,31 @@ const RELEASES: &[Release] = &[Release {
     sha256: "7a5212a5ef8329daebd726afa45db6281f8e9d7d7b1f9da17db3020f8c22bff1",
 }];
 
+/// Fixed DLLs over a runner's own, until its next release has the fix: a zip of the `lib/wine`
+/// folders' files (`i386-windows/winedmo.dll`), a release's asset.
+struct Fix {
+    runner: &'static str,
+    url: &'static str,
+    sha256: &'static str,
+    /// The DLLs replaced, each with the SHA-256 of the runner's own: any other file there (fixed
+    /// already, the user's build) is kept.
+    dlls: &'static [(&'static str, &'static str)],
+}
+
+/// winedmo: GE-Proton's patch 0165 (a DirectShow sound stopped just as it ends hung the game:
+/// After Dark, issue #152).
+const FIXES: &[Fix] = &[Fix {
+    runner: "GE-Proton11-20-x86_64",
+    url: "https://github.com/openarcadeloader/openarcadeloader/releases/download/v0.57/ge-proton11-20-winedmo-fix.zip",
+    sha256: "ae61ab0eab5b3e59451b5b826d876b3932cf750ed81a7e5b08ef478dc1a40a9a",
+    dlls: &[
+        ("i386-windows/winedmo.dll", "0c763fa9fc47d62767ca80f0ad9e85bb2a4ea808e598976b2aae8531f0fcd83e"),
+        ("x86_64-windows/winedmo.dll", "dbc49ca4ec35977b9000cb70898e04333b31c050d64232e2be81cca3426ebb3e"),
+    ],
+}];
+/// In the runner: the fixes it has, or needs not (their archives' SHA-256, a line each).
+const FIXES_DONE: &str = ".wal-fixes";
+
 /// gxvk (Glide on Vulkan, Xtom 3D), which GE-Proton does not ship: its release's `x32/*.dll`,
 /// installed in the runner's [`GXVK_DIR`] when a game needs it.
 const GXVK_URL: &str = "https://github.com/CkNoSFeRaTU/gxvk/releases/download/v0.1/gxvk-v0.1.zip";
@@ -39,12 +64,21 @@ pub fn tree(dir: &Path) -> Option<PathBuf> {
 pub fn ensure(config: &Profile, dry_run: bool, report: &dyn Fn(Progress)) -> Result<PathBuf> {
     let dir = config.path(&config.runners_dir).join(&config.runner);
     if let Some(tree) = tree(&dir) {
+        if config.runner_install && !dry_run {
+            // (no network: the game starts without it, tried again at the next start)
+            if let Err(e) = apply_fixes(&config.runner, &tree, report) {
+                eprintln!("wine: the runner's fixes not installed: {e:#}");
+            }
+        }
         return Ok(tree);
     }
     let release = RELEASES.iter().find(|r| r.name == config.runner);
     match release {
         Some(release) if config.runner_install && !dry_run && cfg!(target_arch = "x86_64") => {
             install(release, &dir, report).with_context(|| format!("installing the wine runner {}", release.name))?;
+            if let Err(e) = apply_fixes(&config.runner, &dir, report) {
+                eprintln!("wine: the runner's fixes not installed: {e:#}");
+            }
             Ok(dir)
         }
         _ => bail!("wine runner not found: {}", dir.display()),
@@ -61,13 +95,66 @@ pub fn component_file(config: &Profile, runner: &Path, rel: &Path, dry_run: bool
     Ok(file)
 }
 
-/// The profile's runner and its components, installed when missing (the full Linux package).
+/// The profile's runner, its fixes and its components, installed when missing (the full Linux
+/// package: an error when one cannot be).
 pub fn install_all(config: &Profile) -> Result<PathBuf> {
     let runner = ensure(config, false, &|_| ())?;
+    apply_fixes(&config.runner, &runner, &|_| ()).context("installing the runner's fixes")?;
     if !runner.join(GXVK_DIR).is_dir() {
         install_gxvk(&runner).context("installing gxvk")?;
     }
     Ok(runner)
+}
+
+/// The runner's [`FIXES`] installed, each once.
+fn apply_fixes(name: &str, runner: &Path, report: &dyn Fn(Progress)) -> Result<()> {
+    let marker = runner.join(FIXES_DONE);
+    let done = || fs::read_to_string(&marker).unwrap_or_default();
+    let missing = |fix: &&Fix| fix.runner == name && !done().lines().any(|l| l == fix.sha256);
+    if !FIXES.iter().any(|f| missing(&f)) {
+        return Ok(());
+    }
+    // one at a time (the frontend's, a game's start)
+    let lock = fs::File::create(runner.join(".wal-fixes.lock"))?;
+    lock.lock().context("waiting for another install")?;
+    for fix in FIXES.iter().filter(missing) {
+        let dlls = own_dlls(runner, fix.dlls)?;
+        if !dlls.is_empty() {
+            eprintln!("wine: installing the runner's fixed DLLs ({})", dlls.join(", "));
+            let archive = download(fix.url, fix.sha256, runner, "Downloading the runner's fixes", report)?;
+            unzip_files(&archive, &dlls, &runner.join("lib/wine"))?;
+            let _ = fs::remove_file(archive);
+        }
+        fs::write(&marker, format!("{}{}\n", done(), fix.sha256))?;
+    }
+    Ok(())
+}
+
+/// The DLLs of `dlls` (path in `lib/wine`, SHA-256) that are still the runner's own.
+fn own_dlls(runner: &Path, dlls: &[(&'static str, &str)]) -> Result<Vec<&'static str>> {
+    let mut own = Vec::new();
+    for &(rel, sha256) in dlls {
+        let file = runner.join("lib/wine").join(rel);
+        if file.is_file() && sha256_file(&file)? == sha256 {
+            own.push(rel);
+        }
+    }
+    Ok(own)
+}
+
+/// The zip's files `names`, in `dir`: all written aside, then renamed (a file the runner shares
+/// by a hard link is replaced, not written).
+fn unzip_files(archive: &Path, names: &[&str], dir: &Path) -> Result<()> {
+    let mut zip = zip::ZipArchive::new(fs::File::open(archive)?).with_context(|| format!("reading {}", archive.display()))?;
+    let part = |name: &str| dir.join(format!("{name}.part"));
+    for name in names {
+        let mut entry = zip.by_name(name).with_context(|| format!("{name} in {}", archive.display()))?;
+        std::io::copy(&mut entry, &mut fs::File::create(part(name))?)?;
+    }
+    for name in names {
+        fs::rename(part(name), dir.join(name))?;
+    }
+    Ok(())
 }
 
 fn install_gxvk(runner: &Path) -> Result<()> {
@@ -229,6 +316,35 @@ mod tests {
         unzip_dlls(&dir.join("a.zip"), "x32", &dir.join("out")).unwrap();
         let names: Vec<_> = fs::read_dir(dir.join("out")).unwrap().flatten().map(|e| e.file_name()).collect();
         assert_eq!(names, ["glide2x.dll"]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fixed_dlls_over_the_runners_own() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("wal-runner-fix-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let wine = dir.join("lib/wine");
+        for arch in ["i386-windows", "x86_64-windows"] {
+            fs::create_dir_all(wine.join(arch)).unwrap();
+        }
+        fs::write(wine.join("i386-windows/a.dll"), "own").unwrap();
+        fs::write(wine.join("x86_64-windows/a.dll"), "the user's").unwrap();
+        let sum = sha256_file(&wine.join("i386-windows/a.dll")).unwrap();
+        let dlls = [("i386-windows/a.dll", sum.as_str()), ("x86_64-windows/a.dll", sum.as_str()), ("i386-windows/none.dll", sum.as_str())];
+        let own = own_dlls(&dir, &dlls).unwrap();
+        assert_eq!(own, ["i386-windows/a.dll"]);
+
+        let mut zip = zip::ZipWriter::new(fs::File::create(dir.join("a.zip")).unwrap());
+        for name in ["i386-windows/a.dll", "x86_64-windows/a.dll"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"fixed").unwrap();
+        }
+        zip.finish().unwrap();
+        unzip_files(&dir.join("a.zip"), &own, &wine).unwrap();
+        assert_eq!(fs::read_to_string(wine.join("i386-windows/a.dll")).unwrap(), "fixed");
+        assert_eq!(fs::read_to_string(wine.join("x86_64-windows/a.dll")).unwrap(), "the user's");
+        assert!(own_dlls(&dir, &dlls).unwrap().is_empty());
         fs::remove_dir_all(&dir).unwrap();
     }
 

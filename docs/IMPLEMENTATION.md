@@ -511,7 +511,15 @@ game that cannot share the prefix sets its own `prefix` (and `prefix_tricks`).
 Runner hotfixes: `tools/runner-hotfixes.py [runner...]` patches known bugs of runner builds in
 place (exact byte match, `<file>.orig` backup, idempotent), until the fix ships in a release.
 
-GE-Proton11-20 (default runner since 2026-12-26) is the plain GitHub release, nothing rebuilt: it
+Runner fixes (`FIXES`, `wine/runner.rs`): rebuilt DLLs over a runner's own, until its next release
+has the fix: a zip attached to one of our releases (checked), installed once by the launcher
+(`<runner>/.wal-fixes`; `runner_install` only, so not on Batocera, whose runner gets the files
+by hand) over the files that are still GE-Proton's. The full Linux package is built with them.
+Deleting the asset breaks the package's build. GE-Proton11-20: `winedmo.dll`, both
+architectures, its own source tree plus GE patch 0165 (After Dark's freeze, issue #152). A new
+default runner without the fix needs its own entry.
+
+GE-Proton11-20 (default runner since 2026-12-26) is the GitHub release plus that fix: it
 has the Global VR white window fix (GE pull request 1139). It has no gxvk (Xtom 3D, below): the launcher
 downloads gxvk's v0.1 release into the runner when a profile's `{runner}` file needs it
 (`component_file`); the local and rgs runners have the later build below.
@@ -10816,12 +10824,15 @@ profile, another `main.vmo`): a Virtools 3.5 player linked into
   ours in front of DirectSound's, its secondary buffers made with a volume control and set to
   the minimum. The profiles' volume (the common option, §6.7) is 60%: the sounds and music are
   mastered at full scale.
-- **GeForce RTX 50 freeze (issue #152, cause unproven).** Picture frozen, sound looping, in Dark
-  Mine (the mine cart, the big rock) with DXVK on an RTX 5070, not with WineD3D, not on AMD. The
-  game's textures ask for automatic mipmaps (`D3DUSAGE_AUTOGENMIPMAP`), which DXVK 3.2.1 makes
-  on NVIDIA with a compute shader it had disabled for hanging these cards (its commits
-  654a2410e, 19ed75f1c; no setting). `WAL_D3D9_POINT_MIPS=1` (a profile option, default off)
-  sets the textures' mipmap filter to point: DXVK then uses plain copies.
+- **Random freeze, sound looping (issue #152).** A lost wakeup in the runner's MP3 parser
+  (GE-Proton 11-20, `winedmo_quartz_parser.c`), not the graphics card: the game plays its voices
+  through `amstream` and stops each one at its end; the parser's stream thread, after
+  `EndOfStream`, slept on `eos_cv` without checking the stop, and the game's main thread waited
+  for it for ever. Any card; the timing decides (reported on an RTX 5070 with DXVK, no Xid;
+  the textures' mipmaps were suspected first, wrongly). With 50 ms added before that sleep the
+  game freezes at boot, and plays with the fix: GE patch 0165, installed by the launcher (§ Runner
+  fixes).
+  `WAL_HANG_REPORT=1` logs the stuck threads 5 s after the last frame.
 - **Play.** Coins, start; the game draws its own gun cursors (the crosshair option off). The
   game has no free play (its coin setting 0 does not give one): `WAL_UNIS_FREEPLAY` (default
   on, a profile option) makes a start press a coin, then the start.
