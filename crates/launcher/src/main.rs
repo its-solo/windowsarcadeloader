@@ -447,7 +447,7 @@ fn screen_size() -> Option<(u32, u32)> {
 #[cfg(unix)]
 fn screen_size() -> Option<(u32, u32)> {
     if let Some(m) = screens::x_monitors().filter(|m| m.len() > 1) {
-        let main = m.iter().find(|m| m.primary).unwrap_or(&m[0]);
+        let main = screens::main_monitor(&m);
         return Some((main.width, main.height));
     }
     let xrandr = || {

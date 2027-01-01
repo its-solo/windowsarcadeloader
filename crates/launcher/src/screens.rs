@@ -26,6 +26,14 @@ pub struct Monitor {
     pub height: u32,
 }
 
+/// The monitor the games open on, of a list not empty: the primary one, without one marked the
+/// one at 0,0 (as Wine), else the first.
+#[cfg(unix)]
+pub fn main_monitor(monitors: &[Monitor]) -> &Monitor {
+    let at_origin = || monitors.iter().find(|m| (m.x, m.y) == (0, 0));
+    monitors.iter().find(|m| m.primary).or_else(at_origin).unwrap_or(&monitors[0])
+}
+
 /// The X screen's monitors (RandR 1.5), None without them.
 #[cfg(unix)]
 pub fn x_monitors() -> Option<Vec<Monitor>> {
@@ -151,5 +159,15 @@ mod tests {
             "screen 1 (primary): 3840x2160 60 Hz at 0,0, scaling 250% (240 DPI)"
         );
         assert_eq!(line(2, false, (1920, 1080, 0), (-1920, 0), None), "screen 2: 1920x1080 at -1920,0, scaling unknown");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn main_monitor_choice() {
+        let monitor = |name: &str, primary, x| super::Monitor { name: name.into(), primary, x, y: 0, width: 1920, height: 1080 };
+        let main = |list: &[super::Monitor]| super::main_monitor(list).name.clone();
+        assert_eq!(main(&[monitor("a", false, 0), monitor("b", true, 1920)]), "b");
+        assert_eq!(main(&[monitor("a", false, 1920), monitor("b", false, 0)]), "b");
+        assert_eq!(main(&[monitor("a", false, 100), monitor("b", false, 2020)]), "a");
     }
 }
