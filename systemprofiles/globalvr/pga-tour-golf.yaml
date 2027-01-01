@@ -8,6 +8,8 @@
 # (Championship Edition II and III's .NET classes).
 system: globalvr
 four_three: true
+# its frontend cannot be stretched on native Windows
+four_three_windows: false
 name: PGA TOUR Golf
 
 # the shell's start page

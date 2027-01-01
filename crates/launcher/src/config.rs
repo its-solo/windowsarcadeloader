@@ -156,6 +156,9 @@ pub struct Profile {
     /// A 4:3 game whose picture the loader can stretch: [`KEEP_ASPECT_ENV`] applies to it, its
     /// default the GUI's "Stretch 4:3 games" setting ([`stretch_43_setting`]).
     pub four_three: bool,
+    /// [`Self::four_three`] on native Windows too; `false`: on Linux only, where gamescope
+    /// stretches the whole picture (the Global VR frontends' web pages).
+    pub four_three_windows: bool,
     pub reshade_files: Vec<String>,
     pub exe_fixed_base: bool,
     pub large_address_aware: bool,
@@ -1051,8 +1054,12 @@ pub fn stretch_43_setting(root: &Path) -> bool {
 }
 
 /// The default of a 4:3 game's [`KEEP_ASPECT_ENV`] in `base`: off with the "Stretch 4:3 games"
-/// setting, else its profile's, else on. The game's own user profile goes over it.
-fn four_three_default(base: &mut Value, stretch: bool) {
+/// setting, else its profile's, else on. The game's own user profile goes over it. On native
+/// Windows a game with `four_three_windows: false` loses its mark.
+fn four_three_default(base: &mut Value, stretch: bool, windows: bool) {
+    if windows && base.get("four_three_windows").and_then(Value::as_bool) == Some(false) {
+        merge(base, serde_yaml_ng::to_value(BTreeMap::from([("four_three", false)])).expect("a mapping"));
+    }
     if base.get("four_three").and_then(Value::as_bool) != Some(true) {
         return;
     }
@@ -1157,7 +1164,7 @@ impl Layers {
             merge(&mut base, read_yaml(&template)?);
             sources.push(template);
         }
-        four_three_default(&mut base, stretch_43_setting(root));
+        four_three_default(&mut base, stretch_43_setting(root), cfg!(windows));
         let user = if user_path.exists() { read_yaml(&user_path)? } else { Value::Mapping(Mapping::new()) };
         // `<system>/<game>` on every platform (Windows paths join with `\`)
         let id = rel.with_extension("").components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
@@ -1707,6 +1714,22 @@ options:
         write("userprofiles/typex/old.yaml", "env: {WAL_KEEP_ASPECT_RATIO: '0'}\n");
         stretched(&load("old"));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn stretch_43_linux_only_game() {
+        let base = |yaml: &str, windows: bool| {
+            let mut v: Value = serde_yaml_ng::from_str(DEFAULTS).expect("valid defaults.yaml");
+            merge(&mut v, serde_yaml_ng::from_str(yaml).unwrap());
+            four_three_default(&mut v, true, windows);
+            Profile::from_value(v, Path::new("/x"), "test/game", vec![]).unwrap()
+        };
+        let linux_only = "system: globalvr\nfour_three: true\nfour_three_windows: false\n";
+        assert!(common_keys(&base(linux_only, false)).contains(&KEEP_ASPECT_ENV));
+        assert_eq!(base(linux_only, false).env.get(STRETCH_43_ENV).map(String::as_str), Some("1"));
+        assert!(!common_keys(&base(linux_only, true)).contains(&KEEP_ASPECT_ENV));
+        assert_eq!(base(linux_only, true).env.get(STRETCH_43_ENV), None);
+        assert_eq!(base("system: globalvr\nfour_three: true\n", true).env.get(STRETCH_43_ENV).map(String::as_str), Some("1"));
     }
 
     #[test]

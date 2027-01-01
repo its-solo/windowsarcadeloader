@@ -104,6 +104,8 @@ splitscreen: false
 # A 4:3 game whose picture the loader can stretch to the screen: the common option Keep aspect
 # ratio (WAL_KEEP_ASPECT_RATIO), on by default, off with the GUI's "Stretch 4:3 games" setting.
 four_three: false
+# The same on native Windows; false: stretched on Linux only (gamescope).
+four_three_windows: true
 # A game drawing the split screen itself, in one instance: the settings merged over its profile
 # when WAL_SPLITSCREEN is on (Gundam: Spirits of Zeon's 2 player mode).
 splitscreen_own: {}

@@ -104,7 +104,8 @@ fn geometry_impl(w: u32, h: u32, desktop: bool) -> Option<([i32; 4], i32, i32, u
         .filter(|&(w, h)| w > 0 && h > 0)
         .unwrap_or((w, h));
     let [mut x, mut y, mut pw, mut ph] = border.picture(sw, sh);
-    let source_aspect = crate::desktop::size().or_else(|| {
+    // (a desktop stretched over the screen, `WAL_DESKTOP_STRETCH`, has no shape of its own)
+    let source_aspect = crate::desktop::shape().or_else(|| {
         let window = std::env::var("WAL_WINDOW_SIZE").unwrap_or_default();
         let aspect = match window.trim() {
             "aspect" => crate::screenshot::aspect_setting(),
@@ -188,7 +189,7 @@ pub fn backdrop() -> Option<&'static crate::images_d3d11::Image> {
                 return None;
             }
             let (sw, sh) = (sw as u32, sh as u32);
-            let aspect = crate::desktop::size()
+            let aspect = crate::desktop::shape()
                 .map(|(w, h)| (w as u32, h as u32))
                 .or(crate::screenshot::d3d9_aspect())
                 .unwrap_or((sw, sh));

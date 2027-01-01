@@ -7,6 +7,8 @@
 # starts the game, C:\pga_tour_golf\bin\pga_tour_golf.exe, for each play.
 system: globalvr
 four_three: true
+# its frontend cannot be stretched on native Windows
+four_three_windows: false
 name: PGA TOUR Golf Championship Edition III
 
 # the shell's start page

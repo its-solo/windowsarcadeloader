@@ -2306,7 +2306,7 @@ pub fn picture_rect() -> [f32; 4] {
     let (sw, sh) = crate::desktop::screen_size();
     let (sw, sh) = (sw as f32, sh as f32);
     // a desktop stretched over the screen (`WAL_DESKTOP_STRETCH`) is the whole screen
-    let desktop = crate::desktop::size().filter(|_| !crate::desktop::stretched());
+    let desktop = crate::desktop::shape();
     // the aspect presented (the profile's), or the borderless window's picture
     let aspect = (*ASPECT.lock().unwrap()).or(*BORDERLESS_ASPECT.lock().unwrap()).or(d3d9_aspect()).or(desktop.map(|(w, h)| (w as u32, h as u32)));
     let Some((aw, ah)) = aspect.map(|(w, h)| (w as f32, h as f32)).filter(|&(w, h)| w > 0.0 && h > 0.0 && sw > 0.0 && sh > 0.0) else {
@@ -2441,7 +2441,7 @@ unsafe fn letterbox(dev: P, src: P, window: P, picture: Option<(u32, u32)>) -> O
         return None;
     }
 
-    let desktop_aspect=crate::desktop::size().filter(|_| crate::border::config().is_some()).map(|(w,h)|(w as u32,h as u32));
+    let desktop_aspect=crate::desktop::shape().filter(|_| crate::border::config().is_some()).map(|(w,h)|(w as u32,h as u32));
     // the borderless picture's, its window over the whole screen ([`framed_whole_screen`])
     let borderless_aspect = (*BORDERLESS_ASPECT.lock().unwrap()).filter(|_| FRAMED_SCREEN.load(Ordering::Relaxed));
     let known = aspect.or(picture).or(desktop_aspect).or(borderless_aspect);

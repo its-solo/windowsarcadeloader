@@ -10,6 +10,8 @@
 # place (payload gvrinput.rs, the same state as Need for Speed GT).
 system: globalvr
 four_three: true
+# its frontend cannot be stretched on native Windows
+four_three_windows: false
 name: Need for Speed Underground
 
 # Its prefix: .NET 1.1 (CLR 1.1, the mixed-mode PLUSDE.dll fails on Mono and CLR 2), shared with

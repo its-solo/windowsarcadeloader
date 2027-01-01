@@ -13161,6 +13161,13 @@ into a `picture` one and, where the profile sizes nothing, sets `WAL_D3D_BORDERL
 (Wine's own fullscreen scaling keeps the aspect). A frontend's option off does nothing to a 4:3 game
 without the mark. Issue #194.
 
+`four_three_windows: false`: marked on Linux only, where gamescope stretches the whole picture. The
+Global VR frontends of Beach Head, PGA TOUR Golf and Need for Speed Underground are pages and panels
+scaled alike on both axes on native Windows (`beachhead.rs` `shell_zoom`, `frontend_fit.rs`): over
+the whole screen they stood at its left edge. A desktop of the game's own stretched over the screen
+(`WAL_DESKTOP_STRETCH`) has no shape (`desktop::shape`): with a Sinden frame too, the picture then
+fills the frame (Silent Hill, Harikiri stayed 4:3 in it).
+
 ### 6.7 Common volume option (`WAL_VOLUME`)
 
 `WAL_VOLUME` (0 to 100 percent; `defaults.yaml`: `100`) is the game's sound level, for every

@@ -112,6 +112,11 @@ pub fn stretched() -> bool {
     })
 }
 
+/// The shape the game's desktop keeps on the screen: its size, `None` once [`stretched`].
+pub fn shape() -> Option<(i32, i32)> {
+    size().filter(|_| !stretched())
+}
+
 /// The game's desktop on the real screen: horizontal and vertical scales (the same unless
 /// stretched), left and top offsets.
 fn fit() -> (f64, f64, f64, f64) {

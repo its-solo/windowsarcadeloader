@@ -7,6 +7,8 @@
 # (payload beachhead_io.rs).
 system: globalvr
 four_three: true
+# its frontend cannot be stretched on native Windows
+four_three_windows: false
 name: Beach Head 2000
 
 # The start page, then the cabinet's 640x480 screen mode (the frontend's default is 800x600, its
