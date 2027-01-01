@@ -189,6 +189,8 @@ unsafe extern "system" fn swap_buffers(hdc: *mut c_void) -> i32 {
 }
 
 pub fn init() {
+    // the picture is laid out here: the launcher's own OpenGL scaling (native Windows) leaves it
+    wal_payload_common::glscale::scale_off();
     CROSSHAIRS.store(wal_payload_common::crosshair::init_gl(), Ordering::Relaxed);
     STRETCH.store(std::env::var("WAL_KEEP_ASPECT_RATIO").is_ok_and(|v| v == "0"), Ordering::Relaxed);
     let util = unsafe { GetModuleHandleA(c"util.dll".as_ptr().cast()) };

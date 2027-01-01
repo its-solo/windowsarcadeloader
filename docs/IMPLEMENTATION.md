@@ -4832,6 +4832,8 @@ exports under their MSVC names in `libacio.def`).
   the borderless screen-sized window (`WAL_WINDOW_POPUP`, `WAL_WINDOW_SIZE: screen`),
   stretched to it (the profile's default) or aspect kept (`WAL_KEEP_ASPECT_RATIO=1`, Batocera's
   KEEP ASPECT RATIO); the pointers are mapped onto that area. The test menu draws in the left 640x480.
+  Native Windows' own OpenGL scaling (`WAL_GL_SCALE=auto`) is off for it (`glscale::scale_off`):
+  the picture would be scaled twice.
 - **Crosshairs.** `WAL_CROSSHAIR` as Gashaaaan Refill!'s, drawn after the scaling with
   the fixed-function pipeline (`crosshair::draw_gl`: the game's attributes, matrices, texture
   units and program saved around them).
@@ -5240,6 +5242,9 @@ Wartran Troopers (2005, game code D00, Direct3D 8, two 640x480 monitors, four gu
 `panicdialog.dll` (the fatal error box), which the payload replaces (`payload_install`; the
 message goes to the payload log). `wartran.rs`, `two_screens.rs`.
 
+- **Sound volume.** `sound.dll` sets its volume at start through the winmm mixer's speakers line:
+  on native Windows with an HDMI or S/PDIF output, its box "failed mixerGetLineInfo." and no game.
+  Its first output line is taken instead (payload-common `mixer.rs`, as Plants vs. Zombies).
 - **I/O chain on COM2** (115200 8N1): the "pcio" hub and the boards behind it. Packets start
   with `AA`, their checksum is the sum of the bytes after the first. The boot syncs (`AA AA AA
   55`, `AA AA 00 00` echoed), counts the boards (`AA AA 00 01 01 ..` -> `AA AA 00 01 01 n sum`,
@@ -5604,6 +5609,10 @@ spice2x's emulation is the reference):
   stock, and its serial port: an ACIO bus with the two card readers (ICCA, nodes 1-2) and
   the HD panel's lights (HDXS, node 3). COM1 the pads' lights (FOOT, `11` answers), COM2 the
   satellites (SATE, 7 `DDRS` ACIO nodes), COM3 the USB memory port ("not connected").
+- **Coins.** Command `31` answers sequence, command, status, then each slot's 16-bit big endian
+  count since the start: one more per press of the coin button. The known 945's credit update
+  (call to rva 0x130df0 at rva 0x12b839) is overwritten with NOPs: the coins were read, never
+  turned into credits. With free play off the payload puts the call back in memory.
 - **P4IO** (hm65): `AA <cmd> <seq> <len>` commands, 64-byte answers, 16-byte inputs, the pads'
   arrows from libacio's MDXF boards (`ac_io_mdxf_*`, a 16-entry ring per pad, the game's
   `arkGetTickTime64`). spice2x's P4IO plugs are later DDRs': hm65's SECURITY fails; 945 is run.
@@ -7885,7 +7894,7 @@ instead the Shell ran unpatched, and its cleanup deleted the dump's `pvz` folder
 - **Sound volume.** The Shell takes the first winmm mixer's speakers line and its volume control
   at start, and ends (a C++ exception, before its window) when a mixer call fails. On native
   Windows an HDMI or S/PDIF output has no speakers line: its first line is taken, any other
-  mixer failure ignored (`pvz.rs`, `mixer`).
+  mixer failure ignored (payload-common `mixer.rs`).
 - **The gun: the mouse.** The community `Game.ini`'s `UseMouseController=1` makes the game aim
   at `Input.mousePosition`, every shot `Fire1`. The payload posts the cursor (in the game's
   1080x1920 pixels, Unity's `GetCursorPos` answered) and the left button (a message and a raw

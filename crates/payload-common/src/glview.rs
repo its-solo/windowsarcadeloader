@@ -500,36 +500,12 @@ unsafe fn border_frame(dc: P, restore: bool) -> bool {
                     if let Some((outer, _, _, _)) =
                         crate::border::outer_geometry(w as u32, h as u32)
                     {
-                        (f.bind_framebuffer)(0x8CA8, bezel);
-                        (f.bind_framebuffer)(0x8CA9, 0);
-                        (f.blit_framebuffer)(
-                            0,
-                            bh,
-                            bw,
-                            0,
-                            outer[0],
-                            h - outer[3],
-                            outer[2],
-                            h - outer[1],
-                            0x4000,
-                            0x2601,
-                        );
+                        let to = [outer[0], h - outer[3], outer[2], h - outer[1]];
+                        crate::glscale::blit_to_window(bezel, [0, bh, bw, 0], to, w, h);
                     }
                 }
-                (f.bind_framebuffer)(0x8CA9, 0);
-                (f.bind_framebuffer)(0x8CA8, entry.0);
-                (f.blit_framebuffer)(
-                    0,
-                    0,
-                    w,
-                    h,
-                    picture[0],
-                    h - picture[3],
-                    picture[2],
-                    h - picture[1],
-                    0x4000,
-                    0x2601,
-                );
+                let to = [picture[0], h - picture[3], picture[2], h - picture[1]];
+                crate::glscale::blit_to_window(entry.0, [0, 0, w, h], to, w, h);
             }
             true
         });

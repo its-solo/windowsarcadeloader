@@ -24,7 +24,7 @@ use wal_protocol::Axis;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, SetLastError};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_INPUT, WM_KEYUP};
+use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible, PostMessageW, WM_INPUT, WM_KEYUP};
 
 type P = *mut c_void;
 
@@ -136,7 +136,9 @@ pub(crate) fn game_window() -> HWND {
             return 1;
         }
         let mut title = [0u16; 128];
-        let n = unsafe { GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32) } as usize;
+        // (GetWindowTextW sends the window a message: its procedure asks for the pointer, which looks
+        // for the window again, without end)
+        let n = unsafe { InternalGetWindowText(hwnd, title.as_mut_ptr(), title.len() as i32) } as usize;
         if String::from_utf16_lossy(&title[..n]).contains("ChaseProject") {
             unsafe { *(found as *mut HWND) = hwnd };
             return 0;

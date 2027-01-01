@@ -133,11 +133,29 @@ fn inputs() -> Inputs {
     i
 }
 
+/// The coins counted since the start, one per press of the coin button.
+static COINS: Mutex<(bool, u16)> = Mutex::new((false, 0));
+
+fn count_coin(state: &mut (bool, u16), pressed: bool) -> u16 {
+    if pressed && !state.0 {
+        state.1 = state.1.wrapping_add(1);
+        log!("ddr: coin {}", state.1);
+    }
+    state.0 = pressed;
+    state.1
+}
+
+fn coin_stock() -> u16 {
+    let pressed = inputs().coin;
+    count_coin(&mut COINS.lock().unwrap(), pressed)
+}
+
 /// The P3IO's input word (1: pressed; inverted on the wire): test 28, service 30, coin 29;
 /// player 1 start 8, pad up/down/left/right 9-12, menu left/right 14, 15, up/down 24, 25;
 /// player 2 start, pad and menu left/right 8 bits up, menu up/down 26, 27.
 fn p3io_word() -> u32 {
     let i = inputs();
+    count_coin(&mut COINS.lock().unwrap(), i.coin);
     let mut w = (i.test as u32) << 28 | (i.service as u32) << 30 | (i.coin as u32) << 29;
     for p in 0..2u32 {
         let (o, x) = (p * 8, p as usize);
@@ -532,7 +550,12 @@ fn p3io(packet: &[u8]) -> Vec<u8> {
         // the cabinet type: 1 HD, 0 SD
         0x27 => vec![0, (!sd_mode()) as u8],
         0x29 => vec![0, 0, 0],
-        0x31 => vec![0; 7],
+        // the coin stock: sequence, command, status, then each slot's coins since the start (big
+        // endian)
+        0x31 => {
+            let coins = coin_stock().to_be_bytes();
+            vec![0, 0, 0, coins[0], coins[1], 0, 0]
+        }
         // the serial port's open (0) / close (FF)
         0x38 => vec![0, 0, if matches!(parsed.get(3), Some(0x00 | 0xff)) { 0 } else { 0xff }],
         // the serial port's write: the ACIO bus
@@ -1055,6 +1078,7 @@ pub fn init(module: crate::HINSTANCE, game: usize) {
     // the dongles (kbt.dll's `bt_get_ikey_status`): both present, else SECURITY ERROR 5-1505
     crate::kbt::init(module);
     register_codecs(game);
+    restore_credits(game);
     serial::install_in(P3IO_PORT, p3io, &[game]);
     serial::install_in(P4IO_PORT, p4io, &[game]);
     serial::install_in("COM1", foot, &[game]);
@@ -1085,5 +1109,55 @@ pub fn init(module: crate::HINSTANCE, game: usize) {
     }
     for name in ["GetAsyncKeyState", "GetKeyState"] {
         unsafe { iat::hook_module(game, "user32.dll", name, no_key as *const () as usize) };
+    }
+}
+
+/// The frame's credit update: the call to `CREDITS(slot 1's jam, slot 2's, the service button)`,
+/// overwritten with NOPs in the known dump of `mdxja_945.dll`: a coin never gave a credit.
+const CREDITS_CALL: usize = 0x12b839;
+const CREDITS: usize = 0x130df0;
+
+/// `push ecx; push edx; push eax; call CREDITS; add esp, 12`.
+fn credits_call() -> [u8; 11] {
+    let rel = (CREDITS.wrapping_sub(CREDITS_CALL + 8) as u32).to_le_bytes();
+    [0x51, 0x52, 0x50, 0xe8, rel[0], rel[1], rel[2], rel[3], 0x83, 0xc4, 0x0c]
+}
+
+/// With free play off, the credit update's call back when it was taken out.
+fn restore_credits(game: usize) {
+    use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
+    if wal_payload_common::free_play("WAL_KONAMI_FREEPLAY") != Some(false) {
+        return;
+    }
+    // (both builds are far larger) the code before it (`or cl, al; mov eax, [esp+14h]; movzx ecx, cl`), then the NOPs
+    const BEFORE: [u8; 9] = [0x0a, 0xc8, 0x8b, 0x44, 0x24, 0x14, 0x0f, 0xb6, 0xc9];
+    let at = game + CREDITS_CALL;
+    unsafe {
+        if *((at - 9) as *const [u8; 9]) != BEFORE || *(at as *const [u8; 11]) != [0x90; 11] {
+            return;
+        }
+        let mut old = 0;
+        if VirtualProtect(at as *mut _, 11, PAGE_EXECUTE_READWRITE, &mut old) != 0 {
+            *(at as *mut [u8; 11]) = credits_call();
+            VirtualProtect(at as *mut _, 11, old, &mut old);
+            log!("ddr: credit update restored (taken out of the dump)");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_coin_per_press() {
+        let mut state = (false, 0);
+        let counts = [false, true, true, false, false, true, false].map(|pressed| super::count_coin(&mut state, pressed));
+        assert_eq!(counts, [0, 1, 1, 1, 1, 2, 2]);
+    }
+
+    #[test]
+    fn the_credit_update_is_called() {
+        let code = super::credits_call();
+        let rel = u32::from_le_bytes([code[4], code[5], code[6], code[7]]);
+        assert_eq!((super::CREDITS_CALL as u32 + 8).wrapping_add(rel), super::CREDITS as u32);
     }
 }

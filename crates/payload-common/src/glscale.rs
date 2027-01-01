@@ -293,6 +293,63 @@ mod fbo_tests {
 /// [`FBO`].
 static SCALED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// With a multisampled window (Nobiteke), a framebuffer of its size, its context and size as
+/// [`FBO`]'s.
+static WIDE_FBO: AtomicU32 = AtomicU32::new(0);
+static WIDE_SIZE: AtomicU32 = AtomicU32::new(0);
+static WIDE_CONTEXT: AtomicUsize = AtomicUsize::new(0);
+
+/// The `from` rectangle of `fbo` scaled into the `to` rectangle of the window's back buffer
+/// (`ww`x`wh`; left, bottom, right, top; the scissor test off). OpenGL refuses a blit changing
+/// the size to a multisampled framebuffer (Nobiteke black with the Sinden border): scaled in a
+/// framebuffer of the window's size first, then copied at its size. The framebuffers are bound by
+/// the caller again.
+pub(crate) unsafe fn blit_to_window(fbo: u32, from: [i32; 4], to: [i32; 4], ww: i32, wh: i32) {
+    let Some(gl) = gl() else { return };
+    let mut multisampled = 0;
+    unsafe {
+        (gl.bind_framebuffer)(DRAW_FRAMEBUFFER, 0);
+        (gl.get_integerv)(0x80A8, &mut multisampled); // GL_SAMPLE_BUFFERS (the window's)
+        if multisampled != 0 {
+            (gl.bind_framebuffer)(DRAW_FRAMEBUFFER, wide_fbo(gl, ww, wh));
+        }
+        (gl.bind_framebuffer)(READ_FRAMEBUFFER, fbo);
+        (gl.blit_framebuffer)(from[0], from[1], from[2], from[3], to[0], to[1], to[2], to[3], COLOR_BUFFER_BIT, LINEAR);
+        if multisampled != 0 {
+            (gl.bind_framebuffer)(READ_FRAMEBUFFER, WIDE_FBO.load(Ordering::Relaxed));
+            (gl.bind_framebuffer)(DRAW_FRAMEBUFFER, 0);
+            (gl.blit_framebuffer)(to[0], to[1], to[2], to[3], to[0], to[1], to[2], to[3], COLOR_BUFFER_BIT, NEAREST);
+        }
+    }
+}
+
+/// [`WIDE_FBO`] at the window's size, made (again) when needed.
+unsafe fn wide_fbo(gl: &Gl, ww: i32, wh: i32) -> u32 {
+    let size = (ww as u32) << 16 | wh as u32;
+    let context = current_context();
+    let mut fbo = WIDE_FBO.load(Ordering::Relaxed);
+    if !fbo_reusable(fbo, WIDE_CONTEXT.load(Ordering::Relaxed), WIDE_SIZE.load(Ordering::Relaxed), context, size) {
+        let (mut rb, mut bound) = (0, 0);
+        unsafe {
+            if fbo == 0 || WIDE_CONTEXT.load(Ordering::Relaxed) != context {
+                (gl.gen_framebuffers)(1, &mut fbo);
+            }
+            (gl.get_integerv)(0x8CA7, &mut bound); // GL_RENDERBUFFER_BINDING
+            (gl.gen_renderbuffers)(1, &mut rb);
+            (gl.bind_renderbuffer)(RENDERBUFFER, rb);
+            (gl.renderbuffer_storage)(RENDERBUFFER, 0x8058, ww, wh); // GL_RGBA8
+            (gl.bind_framebuffer)(DRAW_FRAMEBUFFER, fbo);
+            (gl.framebuffer_renderbuffer)(DRAW_FRAMEBUFFER, COLOR_ATTACHMENT0, RENDERBUFFER, rb);
+            (gl.bind_renderbuffer)(RENDERBUFFER, bound as u32);
+        }
+        WIDE_FBO.store(fbo, Ordering::Relaxed);
+        WIDE_CONTEXT.store(context, Ordering::Relaxed);
+        WIDE_SIZE.store(size, Ordering::Relaxed);
+        log!("glscale: multisampled window: scaled in a framebuffer of its size");
+    }
+    fbo
+}
+
 /// The `w`x`h` lower left corner of the bound window's back buffer drawn over all of it
 /// (`ww`x`wh`), centered, aspect kept (black bars) unless `stretch`; the game's GL state kept.
 unsafe fn blit_scaled(gl: &Gl, w: i32, h: i32, ww: i32, wh: i32, stretch: bool) {
@@ -353,8 +410,7 @@ unsafe fn blit_scaled(gl: &Gl, w: i32, h: i32, ww: i32, wh: i32, stretch: bool) 
             (ww, ww * h / w)
         };
         let (x, y) = ((ww - sw) / 2, (wh - sh) / 2);
-        (gl.bind_framebuffer)(READ_FRAMEBUFFER, fbo);
-        (gl.blit_framebuffer)(0, 0, w, h, x, y, x + sw, y + sh, COLOR_BUFFER_BIT, LINEAR);
+        blit_to_window(fbo, [0, 0, w, h], [x, y, x + sw, y + sh], ww, wh);
         crate::bezel_over_gl::picture([x, wh - y - sh, x + sw, wh - y]);
 
         // the window's buffers as the game left them, then its framebuffers

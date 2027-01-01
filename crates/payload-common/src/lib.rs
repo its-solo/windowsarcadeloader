@@ -153,6 +153,9 @@ pub mod elo;
 pub mod nvgl;
 #[cfg(windows)]
 pub mod late_hooks;
+// a sound output without a speakers line (HDMI): a game's winmm mixer calls still answered
+#[cfg(windows)]
+pub mod mixer;
 // the game's message boxes logged
 #[cfg(windows)]
 pub mod msgbox;

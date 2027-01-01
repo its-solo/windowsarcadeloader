@@ -261,6 +261,11 @@ pub fn init() {
     let _ = PLUG_ID.set(id);
     serial::install("COM2", hub);
     unsafe { iat::hook("kernel32.dll", "GetLogicalDriveStringsA", get_logical_drive_strings as *const () as usize) };
+    // sound.dll's volume setup at start: an HDMI output has no speakers line, its error box
+    let sound = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleA(c"sound.dll".as_ptr().cast()) } as usize;
+    if sound != 0 {
+        wal_payload_common::mixer::init(Some(sound));
+    }
     seed_settings();
     hook_gun_read();
     no_bezel_slide();
