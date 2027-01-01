@@ -205,6 +205,9 @@ env:
   # The game's sound level in percent (its process's audio session volume, every audio API):
   # the common option, the GUI's Common options.
   WAL_VOLUME: "100"
+  # The force feedback's strength in percent, on a wheel or as a gamepad's rumble ("0": off),
+  # over the effects' gains (input.ffb): the GUI's Common options of the games with a wheel.
+  WAL_FFB_STRENGTH: "100"
   # Pixel shaders over the picture where the payload scales it to the screen (Direct3D 8, 9, 11;
   # Wine and Windows). WAL_SCALING: "fsr" (AMD FSR 1 upscaling + sharpening, WAL_FSR_SHARPNESS
   # 0..100: 3D games), "sharp" (crisp square pixels: 2D pixel art). Then WAL_SHADER: "crt",

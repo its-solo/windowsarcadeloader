@@ -18,6 +18,9 @@ pub const CROSSHAIR_ENV: &str = "WAL_CROSSHAIR";
 /// The game's sound level in percent (every game: the payload's audio session volume); the
 /// GUI's Common options change it.
 pub const VOLUME_ENV: &str = "WAL_VOLUME";
+/// The common force feedback strength in percent (0: off) of the games with a wheel
+/// ([`Profile::has_ffb`]): over every effect's own gain (`input.ffb`).
+pub const FFB_ENV: &str = "WAL_FFB_STRENGTH";
 /// The common vsync option (payload-common's `vsync.rs`, the Linux loader's `VSYNC`), native
 /// Windows only.
 pub const VSYNC_ENV: &str = "WAL_VSYNC";
@@ -695,8 +698,31 @@ impl Profile {
             *src = PathBuf::from(expand_env(&src.to_string_lossy(), &profile.env));
         }
         profile.add_common_options();
+        profile.apply_ffb_strength();
         keyboard_follows_gamepad(&mut profile.input);
         Ok(profile)
+    }
+
+    /// The game sends force feedback, as far as its profile tells: its `lx` control named as a
+    /// steering one (the other games' is a gun's aim, a stick, a touch position), or a force
+    /// feedback setting of its own.
+    fn has_ffb(&self) -> bool {
+        let steering = |name: &String| {
+            let name = name.to_ascii_lowercase();
+            ["wheel", "steer", "handle", "flight stick"].iter().any(|w| name.contains(w))
+        };
+        self.uses("lx") && self.controls.get("lx").is_some_and(steering)
+            || self.env.iter().any(|(k, v)| k != FFB_ENV && k.contains("_FFB") && v != "0")
+    }
+
+    /// [`FFB_ENV`] over the effects' gains, not the overall one: a wheel's driver keeps that one
+    /// (`FF_GAIN`) after the game, a 0 would leave the wheel without force in other programs.
+    fn apply_ffb_strength(&mut self) {
+        let Some(strength) = self.env.get(FFB_ENV).and_then(|v| v.trim().parse::<u32>().ok()) else { return };
+        let ffb = &mut self.input.ffb;
+        for gain in [&mut ffb.gain_constant, &mut ffb.gain_spring, &mut ffb.gain_damper, &mut ffb.gain_vibration] {
+            *gain = (*gain).min(200) * strength.min(100) / 100;
+        }
     }
 
     /// The common options of the games able to use them, for the GUI's Options tab (unless the
@@ -817,6 +843,18 @@ impl Profile {
                 min: Some(0),
                 max: Some(100),
                 ..option(VOLUME_ENV, "Volume", "The game's sound level in percent (all its sounds, music and videos).")
+            });
+        }
+        if self.has_ffb() && !declared(FFB_ENV) {
+            common.push(GameOption {
+                kind: OptionKind::Number,
+                min: Some(0),
+                max: Some(100),
+                ..option(
+                    FFB_ENV,
+                    "Force feedback strength",
+                    "How hard the game's forces play on the wheel (on a gamepad: its rumble), in percent. 0: off.",
+                )
             });
         }
         // (Wine: DXVK and the driver do it)
@@ -1531,6 +1569,31 @@ options:
         assert_eq!(p.options[1].options[0].label.as_deref(), Some("Pointer"));
         // a game without crosshairs: the volume alone
         assert_eq!(common_keys(&load("system: test\n")), [VOLUME_ENV, SCALING_ENV, "WAL_FSR_SHARPNESS", SHADER_ENV, "WAL_CRT_LINES", "WAL_SHADER_FILE", OUTPUTS, OUTPUTS_PORT, "WAL_OUTPUTS_RECOIL_ON", "WAL_OUTPUTS_RECOIL_OFF", "WAL_OUTPUTS_DAMAGED"]);
+    }
+
+    #[test]
+    fn common_ffb_strength_option() {
+        let load = |yaml: &str| {
+            let mut v: Value = serde_yaml_ng::from_str(DEFAULTS).expect("valid defaults.yaml");
+            merge(&mut v, serde_yaml_ng::from_str(yaml).unwrap());
+            Profile::from_value(v, Path::new("/x"), "test/game", vec![]).unwrap()
+        };
+        let gains = |p: &Profile| {
+            let f = p.input.ffb;
+            [f.gain, f.gain_constant, f.gain_spring, f.gain_damper, f.gain_vibration]
+        };
+        // a game with a wheel: shown, full strength by default
+        let p = load("system: typex\ncontrols: {lx: Wheel}\n");
+        assert!(common_keys(&p).contains(&FFB_ENV));
+        assert_eq!(gains(&p), [100; 5]);
+        // reduced: over each effect's own gain; the overall one (kept by the wheel) untouched
+        let p = load("system: typex\nenv: {WAL_FFB_STRENGTH: \"40\"}\ninput: {ffb: {gain_spring: 50}}\n");
+        assert_eq!(gains(&p), [100, 40, 20, 40, 40]);
+        let p = load("system: typex\nenv: {WAL_FFB_STRENGTH: \"0\"}\n");
+        assert_eq!(gains(&p), [100, 0, 0, 0, 0]);
+        // no wheel, no force feedback: not shown
+        assert!(!common_keys(&load("system: typex\ncontrols: {lx: Gun aim (x)}\n")).contains(&FFB_ENV));
+        assert!(!common_keys(&load("system: typex\ncontrols: {lx: none, b1: Punch}\n")).contains(&FFB_ENV));
     }
 
     #[test]
