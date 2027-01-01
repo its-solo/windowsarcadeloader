@@ -2333,6 +2333,13 @@ another `config.cfg` applies. Fix sound crackle (option, `WAL_HL2S_SOUND_BUFFER`
 arguments come from the profile's `option_args`, usable by any game: `{NAME: [arguments]}`, added
 after `args` when the yes / no option `NAME` is `1`; off, the command line is unchanged.
 
+3D Cosplay Mahjong (issue #203): it gives all its DirectSound buffers the left + right channel
+mask, and native Windows refuses it for a mono sound (`E_INVALIDARG`; Wine takes it): the game
+crashed on the missing buffer (game.exe+0x575c) when one of its 6 mono sounds (of 418) played.
+payload-common's `dsound_speakers.rs` makes the mask fit the channels, for every game on native
+Windows. Free play: `WAL_FREEPLAY`, through the registry's `CoinCredit` (0: free, 1: a coin a
+credit), an option of its profile.
+
 Type X / X2 games (and NESiCA games built on Type X I/O like 3D Cosplay Mahjong) talk to a
 JVS I/O board on `COM2` and import no driver DLL, so the payload is injected by
 **`wal-loader.exe`** (`wal-loader <payload> <game.exe> [args]`): the game is created

@@ -19,6 +19,16 @@ env:
   # Type X 1280x768 fullscreen is not a mode Wine emulates: 1280x800, scaled to the screen.
   WAL_D3D9_FULLSCREEN_SIZE: 1280x800
 
+options:
+  - title: Game
+    options:
+      - key: WAL_FREEPLAY
+        label: Free play
+        kind: bool
+        description: >-
+          Games start without coins. Off: insert coins (1 a credit). Batocera: FREE PLAY in the
+          game's advanced settings.
+
 # Control names (the GUI's mapping rows).
 controls:
   b1: Select / decide
