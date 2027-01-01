@@ -8262,9 +8262,12 @@ engine plugin the game's scripts call (cdecl, by name):
   `GS_XSocket_CS.dll`'s `x_connect_to_sever` returns at once (one cabinet, no server).
 - **Free play.** `config.ini` `[Config]` `gamemode` (1 free: FREE MODE on the screens) set from
   `WAL_FREEPLAY` at start, the file's other bytes kept (GBK comments, CRLF).
+- **Videos.** The three boot logos (WMV), played by the engine as Senninha GP's: a renderer with
+  more than one input pin (a VMR-9) left them in Windows' own "ActiveMovie Window" (issue #213),
+  `WAL_DSHOW_VIDEO_RENDERER=1`. Reproduced on Windows 11 with a VMR-9 forced, fixed there.
 - Verified headless (2026-11-10): attract, coins (CREDIT counter), free mode, start, mode /
   team / mission select with the handlebar, a race (throttle to 260 km/h, steering, the item
-  prompt). The boot's WMV logos show black; the test menu not reached yet. User 100%
+  prompt). The boot's WMV logos play; the test menu not reached yet. User 100%
   (2026-11-10). Pads: the triggers are the throttle lever (r2 forward, l2 back); keyboard:
   Left / Right handlebar, Up / Down throttle (ramped 0.3 s).
 

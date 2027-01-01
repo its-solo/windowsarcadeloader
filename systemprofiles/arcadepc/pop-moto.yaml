@@ -23,6 +23,9 @@ env:
   # before its device, "Can't open video device"); its full screen device made borderless over
   # the screen
   WAL_WINDOW_SIZE: none
+  # Windows: the boot logos drawn in the game's picture: the engine replaces the renderer Windows
+  # chose only when it has one input pin (a VMR-9 has four: the video in its own window, #213)
+  WAL_DSHOW_VIDEO_RENDERER: "1"
 
 input:
   stick_as_dpad: false
