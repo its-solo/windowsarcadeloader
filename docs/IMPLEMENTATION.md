@@ -8530,7 +8530,13 @@ community coin-op mod (a patched `Assembly-CSharp.dll`, `CoinOp.dll`, its launch
   (X reload, Y weapon, A jump, B interact, RT shoot, LT aim) and the stick clicks it uses on the
   free shoulders (R1 knife = R3, L1 run = L3). The game moves with the left stick only: the d-pad
   is also the left stick at full tilt. START is never sent (native `start` is the payload's): no
-  pause menu; the game over screen also takes A / B.
+  pause menu.
+- **Game over** (issue #205). The screen asks for START, which never reaches the game:
+  `Gameover_Script.Update` is replaced as well, either player's start, A or B (after the
+  screen's own 0.3 s) calls its `EndGame` (the title scene). START is not sent on the pad there:
+  that screen is also the game's paused state, where START resumes.
+  Verified headless (2027-01-01): two rounds in a row (title, game, game over, START, title,
+  next game), 1 player and split screen (left by player 2's start).
 - **Mouse.** The launcher's mouse is player 1's "gun", its position a wrapping counter on
   `accel` / `brake`; its speed (over at least 10 ms: Unity and the game both poll) is added to
   the right stick (`WAL_AFTERLIFE_MOUSE_SPEED` pixels a second = full tilt). The real keyboard
