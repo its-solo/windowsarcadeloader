@@ -16,10 +16,33 @@ linuxloader:
       # a wide picture: stretched over a 4:3 screen unless KEEP ASPECT RATIO is on
       KEEP_ASPECT_RATIO: "{WAL_KEEP_ASPECT_RATIO}"
 
+input:
+  # the stick is the bar's: pushed up or down it does not change the volume
+  stick_as_dpad: false
+  gamepad:
+    -lefty: none
+    +lefty: none
+
+# a bar to slide and one red button: every button is that one
+native_map:
+  b1: Start
+  b2: Start
+  b3: Start
+  b4: Start
+  b5: Start
+  b6: Start
+
 controls:
-  b1: Button 1
-  b2: Button 2
-  b3: Button 3
-  b4: Button 4
-  b5: Button 5
-  b6: Button 6
+  lx: Slide the bar
+  left: Slide left, test menu up
+  right: Slide right, test menu down
+  start: Red button (start, select)
+  b1: Red button (start, select)
+  b2: Red button (start, select)
+  b3: Red button (start, select)
+  b4: Red button (start, select)
+  b5: Red button (start, select)
+  b6: Red button (start, select)
+  # the cabinet's volume buttons, the test menu's up and down
+  up: Volume up, test menu
+  down: Volume down, test menu
