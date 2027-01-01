@@ -32,7 +32,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::shg_card as card;
-use wal_payload_common::log;
+use wal_payload_common::{iat, log};
 use wal_payload_common::mapping::ButtonMap;
 use wal_protocol::Axis;
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
@@ -365,6 +365,83 @@ fn play_six_channels() {
     log!("shg: the movies' 6 channel sounds played without a hardware buffer");
 }
 
+/// The window procedure's `WM_SETCURSOR`: the mouse object's cursor update (`0x4062b0`, only after
+/// a change of its own), then "handled".
+const SET_CURSOR: usize = 0x4cfeae;
+const SET_CURSOR_BYTES: [u8; 15] = [0x8b, 0x0d, 0x7c, 0xe4, 0x6d, 0x00, 0x85, 0xc9, 0x74, 0x05, 0xe8, 0xf3, 0x63, 0xf3, 0xff];
+
+/// No mouse cursor over the game (`WAL_HIDE_CURSOR`): the game answers `WM_SETCURSOR` without
+/// setting a cursor, nor leaving it to the window class's (transparent), so an arrow already
+/// there stayed for the whole game. `SetCursor(NULL)` each time instead.
+fn hide_cursor() {
+    if !std::env::var("WAL_HIDE_CURSOR").is_ok_and(|v| v.trim() == "1") {
+        return;
+    }
+    // push 0; call [SetCursor] (the import at 0x6802b8); jmp over the rest
+    let new = [0x6a, 0x00, 0xff, 0x15, 0xb8, 0x02, 0x68, 0x00, 0xeb, 0x05, 0x90, 0x90, 0x90, 0x90, 0x90];
+    if patch(SET_CURSOR, &SET_CURSOR_BYTES, &new) {
+        log!("shg: no mouse cursor set at each of its moves over the window");
+    } else {
+        log!("shg: unexpected window procedure, the mouse cursor as the game leaves it");
+    }
+}
+
+/// The plain character of a full-width one (U+FF01..U+FF5E: the ranking's names), as the western
+/// regions' font has it.
+fn half_width(code: u32) -> Option<u32> {
+    (0xff01..=0xff5e).contains(&code).then(|| code - 0xfee0)
+}
+
+/// `GetGlyphOutlineW`: a character the selected font does not have. The western regions' font has
+/// no Japanese one, and Windows, unlike Wine, draws an empty box: the same font's plain character
+/// for a full-width one, else MS Gothic's.
+unsafe extern "system" fn glyph_outline(
+    dc: windows_sys::Win32::Graphics::Gdi::HDC,
+    code: u32,
+    format: u32,
+    metrics: *mut windows_sys::Win32::Graphics::Gdi::GLYPHMETRICS,
+    size: u32,
+    buffer: *mut c_void,
+    matrix: *const windows_sys::Win32::Graphics::Gdi::MAT2,
+) -> u32 {
+    use windows_sys::Win32::Graphics::Gdi::{
+        CreateFontIndirectW, DeleteObject, GGI_MARK_NONEXISTING_GLYPHS, GGO_GLYPH_INDEX, GetCurrentObject, GetGlyphIndicesW, GetGlyphOutlineW,
+        GetObjectW, LOGFONTW, OBJ_FONT, SHIFTJIS_CHARSET, SelectObject,
+    };
+    let missing = |c: u32| {
+        let mut index = 0u16;
+        let n = unsafe { GetGlyphIndicesW(dc, &(c as u16), 1, &mut index, GGI_MARK_NONEXISTING_GLYPHS) };
+        n == 1 && index == 0xffff
+    };
+    let outline = |c: u32| unsafe { GetGlyphOutlineW(dc, c, format, metrics, size, buffer, matrix) };
+    if code < 0x80 || code > 0xffff || format & GGO_GLYPH_INDEX != 0 || !missing(code) {
+        return outline(code);
+    }
+    if let Some(plain) = half_width(code).filter(|c| !missing(*c)) {
+        return outline(plain);
+    }
+    unsafe {
+        let mut font: LOGFONTW = std::mem::zeroed();
+        if GetObjectW(GetCurrentObject(dc, OBJ_FONT as _), size_of::<LOGFONTW>() as i32, (&raw mut font).cast()) == 0 {
+            return outline(code);
+        }
+        font.lfCharSet = SHIFTJIS_CHARSET as _;
+        font.lfFaceName = [0; 32];
+        for (to, c) in font.lfFaceName.iter_mut().zip("MS Gothic".encode_utf16()) {
+            *to = c;
+        }
+        let gothic = CreateFontIndirectW(&font);
+        if gothic.is_null() {
+            return outline(code);
+        }
+        let old = SelectObject(dc, gothic);
+        let result = outline(code);
+        SelectObject(dc, old);
+        DeleteObject(gothic);
+        result
+    }
+}
+
 /// The game's code at `at`, as `expected`, replaced (false: another code there, left alone).
 pub fn patch(at: usize, expected: &[u8], new: &[u8]) -> bool {
     use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
@@ -411,6 +488,11 @@ pub fn init() {
         log!("shg: unexpected gun read code, guns aim through the test menu's calibration");
     }
     write_speaker_channel();
+    hide_cursor();
+    // the ranking's Japanese names: Shift-JIS, cut in characters by the game's C runtime with the
+    // system's code page
+    wal_payload_common::codepage::report_acp(iat::game_module());
+    unsafe { iat::hook_module(iat::game_module(), "gdi32.dll", "GetGlyphOutlineW", glyph_outline as *const () as usize) };
     card::init();
     play_six_channels();
     // the players' aim drawn over the picture (WAL_CROSSHAIR)

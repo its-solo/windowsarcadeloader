@@ -4823,6 +4823,15 @@ and return -1 done (true), 0 failed (false).
   one per pull; off the screen, the shot reloads (`offscreen`, the pointer out of the window).
   The game's 5-point calibration (test menu, `Data/TestDat/gun.1`) is skipped: the calibrated
   branch of the gun read (`jne` at 0x4d1303) is removed, the position is the screen's.
+- **Mouse cursor** (`WAL_HIDE_CURSOR`): the window procedure answers `WM_SETCURSOR` (0x4cfeae)
+  itself, setting a cursor only after a change of its mouse object, never leaving it to the
+  window class's (the transparent one): an arrow already there stayed over the game on
+  Windows. Patched: `SetCursor(NULL)` at each `WM_SETCURSOR`.
+- **Ranking names** (Shift-JIS, ＫＮＭ & ＳＨＡ by default): cut in characters by the static C
+  runtime with the system's code page, then drawn with `GetGlyphOutlineW`: garbled on a western
+  system. `WAL_ANSI_CODEPAGE=932`, `GetACP` answering it too (`codepage::report_acp`).
+  The western regions' font has no Japanese character (Windows draws boxes, Wine another
+  font's): a full-width one is drawn as the same font's plain one, the others in MS Gothic.
 - **Window size**: windowed, the game takes its window's client size as its view
   (`GetClientRect`, 0x406c00; full screen, the configured 640x480) and casts the shots in it.
   The Sinden frame forces the window to the screen: a 1920x1080 view drawn into the 640x480
