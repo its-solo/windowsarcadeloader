@@ -87,8 +87,11 @@ pub mod button {
     pub const CARD: u32 = 1 << 16;
     /// The card reader's keypad (e-Amusement readers: the card's PIN), digits 0-9: `KP0 << n`.
     pub const KP0: u32 = 1 << 17;
+    /// The `*` and `#` of a cabinet keypad (Raw Thrills player accounts).
+    pub const KPSTAR: u32 = 1 << 27;
+    pub const KPHASH: u32 = 1 << 28;
 
-    pub const NAMES: [(&str, u32); 27] = [
+    pub const NAMES: [(&str, u32); 29] = [
         ("up", UP),
         ("down", DOWN),
         ("left", LEFT),
@@ -116,6 +119,8 @@ pub mod button {
         ("kp7", KP0 << 7),
         ("kp8", KP0 << 8),
         ("kp9", KP0 << 9),
+        ("kpstar", KPSTAR),
+        ("kphash", KPHASH),
     ];
 
     pub fn from_name(name: &str) -> Option<u32> {

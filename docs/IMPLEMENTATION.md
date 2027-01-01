@@ -100,6 +100,7 @@ One per player, `MAX_PLAYERS = 4`:
 | system | `start coin service test` | bits 12-15 |
 | card | `card` (toggles the player's card in card readers) | bit 16 |
 | card keypad | `kp0`..`kp9` (e-Amusement readers' keypad: the card's PIN; Konami profiles map the numpad) | bits 17-26 |
+| cabinet keypad `*`, `#` | `kpstar`, `kphash` (Raw Thrills player accounts: number pad `*`, Enter) | bits 27-28 |
 | sticks | `lx ly rx ry` | i16, centered 0, +y = down |
 | pedals | `accel brake` | i16, 0 released .. 32767 pressed |
 
