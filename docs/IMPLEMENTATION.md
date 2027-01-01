@@ -5014,7 +5014,9 @@ used. spice2x supports the later Winning Eleven 2012/2014 (KCK, NCK) with the sa
     `bindmodel`; the next ones load them.
 - **Cards.** The reader is the old slot one (`ac_io_icca_req_uid`), no keypad: the card's PIN
   is touched on the screen (ICCardPasswordCheck scene, rva 0x2c740 its start, 0x2c800 its
-  end; 20 s). The payload touches its keypad buttons for the player's numpad (`kp0`..`kp9`)
+  end; 20 s). A card the server does not know (no PIN set in the GUI) is registered first:
+  ICCardPasswordEntry (rva 0x2c600, 0x2c6d0), the same keypad, the PIN chosen and typed again
+  (issue #210). The payload touches their keypad buttons for the player's numpad (`kp0`..`kp9`)
   and, with a configured card (`WAL_KONAMI_CARD_PIN`), the PIN by itself 1.5 s after the
   screen opens (`touchpanel::set_auto_touch`). Then `authpass`, a new card's `bindmodel`, the
   data load, the e-AMUSEMENT PASS notice, ICCardSucceed; a new player names a team (stick,
