@@ -187,6 +187,8 @@ mod screen;
 #[cfg(target_arch = "x86")]
 mod shg;
 #[cfg(target_arch = "x86")]
+mod shg_card;
+#[cfg(target_arch = "x86")]
 mod td4;
 #[cfg(target_arch = "x86")]
 mod touchpanel;

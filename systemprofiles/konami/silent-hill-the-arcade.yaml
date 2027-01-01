@@ -29,6 +29,12 @@ env:
   WAL_KONAMI_REGION: E
   # the test menu's speaker channel: "2" (2ch) or "5.1" (5.1ch)
   WAL_KONAMI_SPEAKERS: "2"
+  # the e-Amusement cards, kept on this PC: "1" on, "0" as the game's test menu has it (NETWORK
+  # OPTIONS; off in the dump's settings)
+  WAL_KONAMI_EAMUSE: "0"
+  # a configured card (its PIN set in the GUI's e-Amusement card window) is touched with START
+  # ("0": with the card key only, F4)
+  WAL_KONAMI_CARD_AUTO: "1"
 
 # The game's own options, for the GUI's Options tab (its env variables above).
 options:
@@ -48,6 +54,19 @@ options:
         description: >-
           The game's speaker channel (test menu SOUND OPTIONS): 2ch stereo or 5.1ch surround.
           Set at each start (a change in the test menu lasts until the game is closed).
+      - key: WAL_KONAMI_EAMUSE
+        label: e-Amusement cards
+        kind: bool
+        description: >-
+          The game asks for the players' e-Amusement cards before a game and keeps their data on
+          this PC (F4 touches the card, its PIN is typed on the numpad). Off: as set in the
+          game's test menu.
+      - key: WAL_KONAMI_CARD_AUTO
+        label: Touch the card with START
+        kind: bool
+        description: >-
+          With the e-Amusement card's PIN set (the e-Amusement card window), START touches the
+          card too and its PIN is typed by itself.
 
 input:
   # the player's gun (or mouse) aims, its trigger shoots; its second button (the mouse's
@@ -56,6 +75,26 @@ input:
   stick_as_dpad: false
   gun:
     offscreen: b6
+  # the numpad: the card's PIN
+  keyboard:
+    p1:
+      KEY_KP0: kp0
+      KEY_KP1: kp1
+      KEY_KP2: kp2
+      KEY_KP3: kp3
+      KEY_KP4: kp4
+      KEY_KP5: kp5
+      KEY_KP6: kp6
+      KEY_KP7: kp7
+      KEY_KP8: kp8
+      KEY_KP9: kp9
+    # not player 4's keys
+    p4:
+      KEY_KP8: none
+      KEY_KP2: none
+      KEY_KP4: none
+      KEY_KP6: none
+      KEY_KP0: none
 
 controls:
   lx: Aim (x)
@@ -69,3 +108,14 @@ controls:
   coin: Coin
   service: Service
   test: Test
+  card: Touch the card
+  kp0: Card keypad 0
+  kp1: Card keypad 1
+  kp2: Card keypad 2
+  kp3: Card keypad 3
+  kp4: Card keypad 4
+  kp5: Card keypad 5
+  kp6: Card keypad 6
+  kp7: Card keypad 7
+  kp8: Card keypad 8
+  kp9: Card keypad 9

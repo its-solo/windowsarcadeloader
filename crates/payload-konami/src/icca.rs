@@ -237,7 +237,7 @@ static INSERTED2: AtomicBool = AtomicBool::new(false);
 static HELD2: AtomicBool = AtomicBool::new(false);
 
 /// Player 2's card id, when configured.
-fn card2_id() -> Option<[u8; 8]> {
+pub(crate) fn card2_id() -> Option<[u8; 8]> {
     let text = std::env::var("WAL_KONAMI_CARD2_ID").ok()?;
     let text = text.trim();
     if text.len() != 16 {

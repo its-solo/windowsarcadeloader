@@ -16,9 +16,14 @@
 //! - The security plug: `shaiolib_SECURE_check(_no_error)` is asked each region's plug id
 //!   (`GKGHL<region>AA`, Japan `GNGHLJAA`): the one of `WAL_KONAMI_REGION` (default E) is there.
 //! - The game's 5-point gun calibration (test menu) is skipped: the pointer is the aim.
+//! - The card readers and the keypad: `shg_card.rs`.
 //! - The speaker channel (`Data/TestDat/speaker.1`, the test menu's SOUND OPTIONS: 0 2ch, 1
 //!   5.1ch, then its CRC-16): without it the boot stops (5-2551-0006 "A speaker channel is
 //!   un-setting up"). Written at each boot from `WAL_KONAMI_SPEAKERS` (`2`, default, or `5.1`).
+//! - The movies' sounds (`Data/Sound/EVENT/*.pcm`, 6 channels) are played with
+//!   `DSBPLAY_LOCHARDWARE` (the game's "6CH_PLAY_PATCH", for the cabinet's sound card): Windows
+//!   has no hardware sound buffers since Vista and refuses it, the movies were silent (issue
+//!   #198; Wine ignores the flag). Left out: played as the other sounds.
 //!
 //! Native inputs for `native_map`: `test service coin start trigger offscreen option_l option_r`.
 
@@ -26,6 +31,7 @@ use std::ffi::{CStr, c_char, c_void};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::shg_card as card;
 use wal_payload_common::log;
 use wal_payload_common::mapping::ButtonMap;
 use wal_protocol::Axis;
@@ -133,6 +139,7 @@ unsafe extern "C" fn button_status(out: *mut [u8; SWITCHES]) -> i32 {
         let mut now = [false; SWITCHES];
         let mut coin = false;
         for (player, stick) in sticks.iter().enumerate() {
+            card::poll(player, stick);
             for n in natives(io, player, stick) {
                 match n {
                     Native::Test => now[0] = true,
@@ -215,11 +222,6 @@ extern "C" fn coin_consume(count: u32) -> i32 {
     TRUE
 }
 
-/// The 10-key pad (e-Amusement PIN) and the card readers: nothing pressed, no card.
-extern "C" fn nothing_read() -> i32 {
-    FALSE
-}
-
 /// The plug's region (`REGIONS` index).
 static REGION: AtomicUsize = AtomicUsize::new(2);
 
@@ -300,10 +302,10 @@ fn overrides() -> Vec<(&'static CStr, usize)> {
         (c"shaiolib_COIN_blocker_close", yes),
         (c"shaiolib_10Key_enable", yes),
         (c"shaiolib_10Key_disable", yes),
-        (c"shaiolib_10Key_status", nothing_read as *const () as usize),
-        (c"shaiolib_CARD_start", yes),
-        (c"shaiolib_CARD_stop", yes),
-        (c"shaiolib_CARD_status", nothing_read as *const () as usize),
+        (c"shaiolib_10Key_status", card::keypad_status as *const () as usize),
+        (c"shaiolib_CARD_start", card::card_start as *const () as usize),
+        (c"shaiolib_CARD_stop", card::card_stop as *const () as usize),
+        (c"shaiolib_CARD_status", card::card_status as *const () as usize),
         (c"shaiolib_CARD_status_clear", yes),
         (c"shaiolib_SECURE_check", secure_check as *const () as usize),
         (c"shaiolib_SECURE_check_no_error", secure_check as *const () as usize),
@@ -342,6 +344,42 @@ fn write_speaker_channel() {
     }
 }
 
+/// The flags of a 6 channel sound's `IDirectSoundBuffer::Play` (0x4313d0): `and ebp, ~4`
+/// (not LOCSOFTWARE) at 0x43149e, `or ebp, 2` (LOCHARDWARE) at 0x4314aa.
+const SIX_CHANNELS: [(usize, [u8; 3], [u8; 3]); 2] = [
+    // and ebp, ~6: neither
+    (0x43149e, [0x83, 0xe5, 0xfb], [0x83, 0xe5, 0xf9]),
+    // or ebp, 0
+    (0x4314aa, [0x83, 0xcd, 0x02], [0x83, 0xcd, 0x00]),
+];
+
+/// The 6 channel sounds (the movies') played without asking for a hardware buffer.
+fn play_six_channels() {
+    if SIX_CHANNELS.iter().any(|(at, expected, _)| unsafe { std::slice::from_raw_parts(*at as *const u8, 3) } != expected) {
+        log!("shg: unexpected sound code, the movies' sounds as the game plays them");
+        return;
+    }
+    for (at, expected, new) in SIX_CHANNELS {
+        patch(at, &expected, &new);
+    }
+    log!("shg: the movies' 6 channel sounds played without a hardware buffer");
+}
+
+/// The game's code at `at`, as `expected`, replaced (false: another code there, left alone).
+pub fn patch(at: usize, expected: &[u8], new: &[u8]) -> bool {
+    use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
+    unsafe {
+        if std::slice::from_raw_parts(at as *const u8, expected.len()) != expected {
+            return false;
+        }
+        let mut old = 0;
+        VirtualProtect(at as *const c_void, new.len(), PAGE_EXECUTE_READWRITE, &mut old);
+        std::ptr::copy_nonoverlapping(new.as_ptr(), at as *mut u8, new.len());
+        VirtualProtect(at as *const c_void, new.len(), old, &mut old);
+    }
+    true
+}
+
 /// This payload is the game's libbms.dll, beside shaiolib.dll.
 pub fn detected(module: windows_sys::Win32::Foundation::HINSTANCE) -> bool {
     crate::file_name(module).eq_ignore_ascii_case("libbms.dll") && unsafe { !GetModuleHandleA(c"shaiolib.dll".as_ptr().cast()).is_null() }
@@ -373,6 +411,8 @@ pub fn init() {
         log!("shg: unexpected gun read code, guns aim through the test menu's calibration");
     }
     write_speaker_channel();
+    card::init();
+    play_six_channels();
     // the players' aim drawn over the picture (WAL_CROSSHAIR)
     wal_payload_common::crosshair::init();
     log!("shg: button board, gun boards and security plug emulated (Silent Hill: The Arcade)");

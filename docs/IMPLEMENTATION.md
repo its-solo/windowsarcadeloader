@@ -4799,7 +4799,8 @@ and return -1 done (true), 0 failed (false).
   guns' aim, over the screen, is mapped onto that picture (`screenshot::picture_rect`, the
   crosshair's), off it is off the screen.
 - **Coins**: `shaiolib_COIN_count` (coins inserted) then `COIN_consume`; the credits are the
-  BM-System's (`bms_credit_coin_throw`). The dump's settings are FREE PLAY.
+  BM-System's (`bms_credit_coin_throw`). The dump's settings (`Data/TestDat/setting.1`) are FREE
+  PLAY, and 5 coins a credit once free play is off (the value at 0x14, 4, is the coins less one).
 - **Security plug**: the boot asks `shaiolib_SECURE_check_no_error` for each region's plug id
   (`GNGHLJAA` Japan, `GNGHLAAA` Asia, `GKGHLEAA` Europe, `GKGHLUAA` USA, `GKGHLKAA` Korea,
   `GKGHLABA`): the one of `WAL_KONAMI_REGION` (default E) answers. The SYSINFO ids are hex
@@ -4817,6 +4818,28 @@ and return -1 done (true), 0 failed (false).
   picture assembly resent a rejected picture for ever. Fixed in the runner (protonge branch
   `winedmo-mpeg-movie-restart`, patches 0099-0101; quartz.dll, winedmo.dll, winedmo.so). The
   dump's `clvsd.ax` (CyberLink decoder, its `FixSilentHillCodec.bat`) is not needed.
+- **Movie sounds** (`Data/Sound/EVENT/*.pcm`, 6 channel WAVs, played beside the movies through
+  DirectSound): the game's "6CH_PLAY_PATCH" (0x431496) plays every 6 channel buffer with
+  `DSBPLAY_LOCHARDWARE`. Windows has had no hardware buffers since Vista: `Play` fails
+  (0x88780032) and the movies are silent (issue #198); Wine ignores the flag. The payload removes
+  it (`shg.rs` `play_six_channels`). Checked on Windows 11 with the game's own buffer and flags:
+  0x2a refused, 0x28 plays.
+- **e-Amusement cards** (`shg_card.rs`, kept on this PC; `WAL_KONAMI_EAMUSE=1`, off by default):
+  the game asks the BM-System for the cards (`bms_cardmng_*`) and the players' data
+  (`bms_playerdata_*`); both are answered from `Data/TestDat/cards/<card id>/`, in the game's save
+  folder (`pin.txt`, `GAMEDATA.bin`: the game's 1720 byte block), and two players' pair data
+  (`PAIRDATA`, player 5) from `<id>-<id>/`. `bms_ea3_get_status` is 3 (online) for this game, the
+  rankings none.
+  - The option makes the game's "e-Amusement on" (0x4d86d0) true. The setting itself (+0x34 of
+    the settings at 0x6fb6c0) must not change after the boot: 5-3501-0000 "An e-AMUSEMENT setting
+    was changed", a stop until the restart.
+  - `shaiolib_CARD_status`: a card there (i32), its id at 12 (16 hex digits), a touch of 2 s.
+    `shaiolib_10Key_status`: 12 bytes (0-9 then two more keys), 0x80 held, 0x01 changed; one
+    keypad for both players, each PIN asked in turn.
+  - An inquiry's result: 0 known, 2 wrong PIN, 3 a new card (registered on screen, the PIN entered
+    twice; the game refuses four same digits), 4 not usable, 5 expired; its two words `[1, 0]` a
+    card with this game's data, `[0, 1]` without.
+  - The data is saved at the game over, after the name entry (a second player's at their own).
 
 #### Gashaaaan (F24)
 
