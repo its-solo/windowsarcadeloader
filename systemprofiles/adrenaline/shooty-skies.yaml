@@ -51,8 +51,8 @@ controls:
   down: Joystick
   left: Joystick
   right: Joystick
-  b1: The player's button
-  start: The player's button
+  b1: Start, join (the plane shoots by itself)
+  start: Start, join (the plane shoots by itself)
   b2: Select (operator)
   coin: Coin
   test: Operator menu
