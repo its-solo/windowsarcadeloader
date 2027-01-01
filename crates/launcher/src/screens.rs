@@ -15,9 +15,57 @@ pub fn log() {
     }
 }
 
-/// The X screen's size (Wine games and Linux games see it unscaled).
+/// A monitor of the X screen.
+#[cfg(unix)]
+pub struct Monitor {
+    pub name: String,
+    pub primary: bool,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The X screen's monitors (RandR 1.5), None without them.
+#[cfg(unix)]
+pub fn x_monitors() -> Option<Vec<Monitor>> {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::{randr::ConnectionExt as _, xproto::ConnectionExt as _};
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    let version = conn.randr_query_version(1, 5).ok()?.reply().ok()?;
+    if (version.major_version, version.minor_version) < (1, 5) {
+        return None;
+    }
+    let reply = conn.randr_get_monitors(root, true).ok()?.reply().ok()?;
+    let name = |atom| Some(String::from_utf8_lossy(&conn.get_atom_name(atom).ok()?.reply().ok()?.name).into_owned());
+    Some(
+        reply
+            .monitors
+            .iter()
+            .filter(|m| m.width > 0 && m.height > 0)
+            .map(|m| Monitor {
+                name: name(m.name).unwrap_or_default(),
+                primary: m.primary,
+                x: m.x.into(),
+                y: m.y.into(),
+                width: m.width.into(),
+                height: m.height.into(),
+            })
+            .collect(),
+    )
+}
+
+/// The screen's size (Wine games and Linux games see it unscaled), each monitor when there are
+/// several.
 #[cfg(unix)]
 pub fn log() {
+    if let Some(monitors) = x_monitors().filter(|m| m.len() > 1) {
+        for m in monitors {
+            let primary = if m.primary { ", primary" } else { "" };
+            eprintln!("launcher: monitor {} {}x{} at {},{}{primary}", m.name, m.width, m.height, m.x, m.y);
+        }
+    }
     match crate::screen_size() {
         Some((w, h)) => eprintln!("launcher: screen {w}x{h}"),
         None => eprintln!("launcher: screen not found"),

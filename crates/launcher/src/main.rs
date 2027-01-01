@@ -440,10 +440,16 @@ fn screen_size() -> Option<(u32, u32)> {
     (w > 0 && h > 0).then_some((w as u32, h as u32))
 }
 
-/// The X screen's size (`xrandr`'s current size, else the root window's size: desktops without
-/// xrandr installed, e.g. GNOME on Wayland), none without one.
+/// The primary monitor's size when there are several, else the X screen's (`xrandr`'s current
+/// size, else the root window's size: desktops without xrandr installed, e.g. GNOME on Wayland),
+/// none without one. The X screen covers every monitor: a window of its size goes full screen on
+/// the one it covers most (Batocera's openbox: the marquee, issue #202).
 #[cfg(unix)]
 fn screen_size() -> Option<(u32, u32)> {
+    if let Some(m) = screens::x_monitors().filter(|m| m.len() > 1) {
+        let main = m.iter().find(|m| m.primary).unwrap_or(&m[0]);
+        return Some((main.width, main.height));
+    }
     let xrandr = || {
         let out = Command::new("xrandr").arg("--current").output().ok()?;
         let text = String::from_utf8_lossy(&out.stdout);
