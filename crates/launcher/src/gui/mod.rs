@@ -1219,7 +1219,7 @@ impl App {
         let mut reset_all = false;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let mut first = true;
-            for group in &options {
+            for (group_index, group) in options.iter().enumerate() {
                 if group.options.is_empty() {
                     continue;
                 }
@@ -1230,9 +1230,10 @@ impl App {
                 if let Some(title) = &group.title {
                     ui.strong(title);
                 }
-                egui::Grid::new("game-options").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                egui::Grid::new(("game-options", group_index)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                     for opt in &group.options {
-                        let label = ui.label(opt.label.as_deref().unwrap_or(&opt.key));
+                        // The label in a row as tall as the controls, so it sits level with them.
+                        let label = ui.horizontal(|ui| ui.label(opt.label.as_deref().unwrap_or(&opt.key))).inner;
                         label.on_hover_text(option_hover(opt));
                         ui.horizontal(|ui| {
                             self.option_control(ui, opt);
