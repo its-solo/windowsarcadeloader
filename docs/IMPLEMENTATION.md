@@ -807,6 +807,10 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   framebuffer blit, aspect rule as above); not with `WAL_GL_CORNER` (`glview.rs` scales the same
   corner: twice, SiN, KanColle Arcade and Quake showed its lower left part magnified). DXGI and OpenGL: compile-checked only (no local dump).
   Fallback per profile: `WAL_NO_MODE_CHANGE: "0"` and `WAL_WINDOW_SIZE: none`.
+  On a screen smaller than 1280x720 (a 640x480 CRT, issue #215) Direct3D 9 games are also listed
+  the arcade modes the monitor lacks (800x600 to 1920x1080, `screenshot.rs`, `small_screen_modes`),
+  their picture scaled down: Chase H.Q. 2 looks for its 800x600 mode, and without it drew a 640x480
+  part of its picture. The GUI is full screen there, its interface smaller (`fit_screen`).
 * Native Windows details (payload, off under Wine): a fullscreen device made windowed with a 16
   or 24-bit back buffer gets X8R8G8B8 (a window on a 32-bit desktop presents no other);
   `DisableProcessWindowsGhosting` (a game loading without reading its messages keeps its
@@ -3289,6 +3293,10 @@ Time Crisis 5 code. Unlike Lost Land Adventure the game, not the launcher, owns 
   launcher payload sets `WAL_WINDOW_POPUP=1` and `WAL_WINDOW_SIZE=screen` in its environment
   after its own window setup: the game it starts inherits them (a borderless window the size of
   the screen, minimize requests dropped), the launcher's windows keep their sizes.
+  The game draws at the screen's size; on a 4:3 screen or one smaller than 1280x720 (a 640x480
+  CRT, issue #215) at a 16:9 size, 1280x720 at least (`game_size`), scaled down with black bars:
+  its screens are laid out for 16:9, their top was cut. The gun's height is converted to the
+  picture. With the Sinden frame: the screen's size.
 - **I/O board: USIO on USB (`usio.rs`).** The game links the USIO library statically
   (0x140001c00-0x140003800): SetupDi enumeration of the interface
   {E54BF304-66A3-476F-A456-C6DDAB8C7078} (bananatools' `usio_guid`), `CreateFileW`, WinUSB (one

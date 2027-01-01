@@ -1656,6 +1656,82 @@ fn desktop_only_mode(adapter: u32) -> Option<(u32, u32)> {
     crate::desktop::size().map(|(w, h)| (w as u32, h as u32))
 }
 
+/// The arcade monitors' modes a small screen lacks.
+const ARCADE_MODES: [(u32, u32); 7] = [(800, 600), (1024, 768), (1280, 720), (1280, 768), (1280, 1024), (1360, 768), (1920, 1080)];
+
+/// `WAL_D3D_BORDERLESS` on a screen smaller than 1280x720 (a 640x480 CRT, issue #215): the
+/// [`ARCADE_MODES`] larger than it and missing from the monitor's (`listed`) are listed too, at
+/// 60 Hz. The device is made windowed and its picture scaled to the screen. Chase H.Q. 2 looks for
+/// its 800x600 mode; without it, it took the desktop's size and drew a 640x480 part of its picture.
+fn small_screen_modes(screen: (u32, u32), listed: &[(u32, u32)]) -> Vec<(u32, u32)> {
+    if screen.0 == 0 || screen.1 == 0 || (screen.0 >= 1280 && screen.1 >= 720) {
+        return Vec::new();
+    }
+    ARCADE_MODES.into_iter().filter(|m| (m.0 > screen.0 || m.1 > screen.1) && !listed.contains(m)).collect()
+}
+
+#[cfg(test)]
+mod small_screen_tests {
+    use super::{ARCADE_MODES, small_screen_modes};
+
+    #[test]
+    fn missing_modes_on_a_small_screen_only() {
+        assert_eq!(small_screen_modes((640, 480), &[(640, 480)]), ARCADE_MODES);
+        assert!(!small_screen_modes((640, 480), &[(640, 480), (800, 600)]).contains(&(800, 600)));
+        assert!(!small_screen_modes((1024, 768), &[(1024, 768)]).contains(&(800, 600)));
+        assert!(small_screen_modes((1280, 720), &[]).is_empty());
+        assert!(small_screen_modes((1920, 1080), &[]).is_empty());
+    }
+}
+
+/// Whether [`small_screen_modes`] apply (the windowed and the desktop size have their own lists).
+pub(crate) fn small_screen() -> bool {
+    let (w, h) = crate::desktop::screen_size();
+    borderless()
+        && WINDOWED_SIZE.lock().unwrap().is_none()
+        && crate::desktop::size().is_none()
+        && !small_screen_modes((w.max(0) as u32, h.max(0) as u32), &[]).is_empty()
+}
+
+/// The primary adapter's mode count and the modes added to them on a small screen.
+unsafe fn modes_missing_small(d3d: P, adapter: u32, format: u32) -> (u32, Vec<(u32, u32)>) {
+    let count: unsafe extern "system" fn(P, u32, u32) -> u32 = unsafe { std::mem::transmute(ORIG_MODE_COUNT.load(Ordering::Relaxed)) };
+    let enumerate: unsafe extern "system" fn(P, u32, u32, u32, *mut DisplayMode) -> HRESULT =
+        unsafe { std::mem::transmute(ORIG_ENUM_MODES.load(Ordering::Relaxed)) };
+    let n = unsafe { count(d3d, adapter, format) };
+    // (none in this format: not one of the monitor's)
+    if adapter != 0 || n == 0 {
+        return (n, Vec::new());
+    }
+    let listed: Vec<_> = (0..n)
+        .filter_map(|i| {
+            let mut m = DisplayMode::default();
+            (unsafe { enumerate(d3d, adapter, format, i, &mut m) } >= 0).then_some((m.width, m.height))
+        })
+        .collect();
+    let (w, h) = crate::desktop::screen_size();
+    (n, small_screen_modes((w.max(0) as u32, h.max(0) as u32), &listed))
+}
+
+unsafe extern "system" fn small_mode_count(d3d: P, adapter: u32, format: u32) -> u32 {
+    let (n, added) = unsafe { modes_missing_small(d3d, adapter, format) };
+    if !added.is_empty() && !MODE_ADDED_LOGGED.swap(true, Ordering::Relaxed) {
+        log!("d3d9: small screen: {added:?} added to the {n} modes of the monitor");
+    }
+    n + added.len() as u32
+}
+
+unsafe extern "system" fn small_enum_modes(d3d: P, adapter: u32, format: u32, index: u32, mode: *mut DisplayMode) -> HRESULT {
+    let (n, added) = unsafe { modes_missing_small(d3d, adapter, format) };
+    if index >= n && !mode.is_null() && let Some(&(width, height)) = added.get((index - n) as usize) {
+        unsafe { *mode = DisplayMode { width, height, refresh: 60, format } };
+        return 0;
+    }
+    let enumerate: unsafe extern "system" fn(P, u32, u32, u32, *mut DisplayMode) -> HRESULT =
+        unsafe { std::mem::transmute(ORIG_ENUM_MODES.load(Ordering::Relaxed)) };
+    unsafe { enumerate(d3d, adapter, format, index, mode) }
+}
+
 unsafe extern "system" fn adapter_mode_count(d3d: P, adapter: u32, format: u32) -> u32 {
     if desktop_only_mode(adapter).is_some() {
         return 1;
@@ -1735,6 +1811,11 @@ unsafe fn patch_modes(d3d: P) {
         unsafe {
             patch(d3d, D3D_GET_ADAPTER_MODE_COUNT, adapter_mode_count as *const () as usize, &ORIG_MODE_COUNT);
             patch(d3d, D3D_ENUM_ADAPTER_MODES, enum_adapter_modes as *const () as usize, &ORIG_ENUM_MODES);
+        }
+    } else if small_screen() {
+        unsafe {
+            patch(d3d, D3D_GET_ADAPTER_MODE_COUNT, small_mode_count as *const () as usize, &ORIG_MODE_COUNT);
+            patch(d3d, D3D_ENUM_ADAPTER_MODES, small_enum_modes as *const () as usize, &ORIG_ENUM_MODES);
         }
     }
     if crate::desktop::size().is_some() {
