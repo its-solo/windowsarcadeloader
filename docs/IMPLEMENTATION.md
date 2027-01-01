@@ -1926,6 +1926,9 @@ income mode 0x20, and (Million Arthur) HTTP posts 0x1B; later 0x4 game start, 0x
   check (+0x75F3F0) takes a card only in the test menu's NESiCA acceptance hours, by the PC's
   clock (8:00 to 6:00 by default): "Unable to use NESiCA at this time" between 6 and 8 in the
   morning (issue #185). `WAL_MAGICIANS_NESICA=1` (default): always open (+0x75F40C).
+  The dump's executable also forces the game's "NESiCA is online" test true (+0x642AD0: the
+  bytes +0x3B to +0x3E of its network state all set). With the original test the game stays
+  offline with our NESYS (same message, no card request): the payload writes the same patch.
 * NESiCA: NESYS card select data type 0. `WAL_NESYS_REGISTER=1` (`nesys.rs`): a card without the
   `card_<id>_registered` marker is unregistered (status 23), the reissue test answers no reissue
   (27), the game asks "register this NESiCA?" and sends a card insert (the marker written). The
