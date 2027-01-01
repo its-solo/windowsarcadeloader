@@ -13110,6 +13110,21 @@ leaves the process: the stream's volume in the sound server stays at 100%. A pro
 default (After Dark: 60); the GUI shows it in every game's Common options
 (`config::VOLUME_ENV`).
 
+### 6.7b Common vsync option (`WAL_VSYNC`)
+
+`WAL_VSYNC=1` (`defaults.yaml`: `0`, as the game asks), native Windows only: each frame shown on
+a refresh of the screen, without tearing (issue #47). payload-common's `vsync.rs` sets the
+interval of the DXGI presents (`dxgi_size.rs`: 1, the tearing flag removed), of the Direct3D
+9 and full screen Direct3D 8 devices (`screenshot.rs`: 1; a windowed Direct3D 8 device takes none,
+the desktop's compositor shows it; the frame limit always paces windowed devices of both) and of the OpenGL contexts (`gl_fps.rs`). On a screen at
+the frame limit's rate (60 Hz) the screen paces the game and the limit is off (both at once drift
+against each other and drop frames); on another (120, 144, 165 Hz) the limit stays, each frame
+shown on the next refresh (a frame every 2 refreshes at 120 Hz came unevenly on Windows). The
+frames are counted: too fast (vsync off in the graphics driver), the limit paces them again. Not DirectDraw games, nor the split screen (its compositor presents).
+The Linux loader's games: `[Display] VSYNC` of its configuration (its `graphics/vsync.c`, the
+same rules with its `FPS_TARGET`). `force`: under Wine too, for tests. The Windows GUI shows it
+in every game's Common options (`config::VSYNC_ENV`).
+
 ### 6.8 Cabinet link across PCs (`WAL_LINK`, payload-common `link.rs`)
 
 Cabinets of a linked game (races between cabinets) on other PCs of the network, each running
@@ -13217,21 +13232,6 @@ that reads the cabinets' count at its start, before the others have joined, also
   loads (`link::hook_module_when_loaded`, its `GetProcAddress` of the PC's cards' functions too:
   else it bound every card of the PC). Verified with two instances: "2-PLAYERS CAN COMPETE" in
   the attract, the start pressed together: the head-to-head rule, YOU 0-0 RIVAL, the rival marked,
-### 6.7b Common vsync option (`WAL_VSYNC`)
-
-`WAL_VSYNC=1` (`defaults.yaml`: `0`, as the game asks), native Windows only: each frame shown on
-a refresh of the screen, without tearing (issue #47). payload-common's `vsync.rs` sets the
-interval of the DXGI presents (`dxgi_size.rs`: 1, the tearing flag removed), of the Direct3D
-9 and full screen Direct3D 8 devices (`screenshot.rs`: 1; a windowed Direct3D 8 device takes none,
-the desktop's compositor shows it; the frame limit always paces windowed devices of both) and of the OpenGL contexts (`gl_fps.rs`). On a screen at
-the frame limit's rate (60 Hz) the screen paces the game and the limit is off (both at once drift
-against each other and drop frames); on another (120, 144, 165 Hz) the limit stays, each frame
-shown on the next refresh (a frame every 2 refreshes at 120 Hz came unevenly on Windows). The
-frames are counted: too fast (vsync off in the graphics driver), the limit paces them again. Not DirectDraw games, nor the split screen (its compositor presents).
-The Linux loader's games: `[Display] VSYNC` of its configuration (its `graphics/vsync.c`, the
-same rules with its `FPS_TARGET`). `force`: under Wine too, for tests. The Windows GUI shows it
-in every game's Common options (`config::VSYNC_ENV`).
-
   the same clock.
 * **D1GP Arcade** (typex, `d1gplink.rs`): Microsoft's DirectPlay, 2 cabinets, UDP 55555, the
   client finding the host by a broadcast. Alone the profile's patches keep its link task from
