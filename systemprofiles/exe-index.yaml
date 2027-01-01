@@ -255,6 +255,7 @@
 - {game: initial-d-the-arcade-season-3, exe: App/DAC/WindowsNoEditor/GameProject/Binaries/Win64/GameProject-Win64-Shipping.exe, size: 69988864, md5: ad12161cc534700b2194513cb87c65c4}
 - {game: initial-d-the-arcade-season-5, exe: App/DAC/WindowsNoEditor/GameProject/Binaries/Win64/GameProject-Win64-Shipping.exe, size: 69396992, md5: 20b990e2d6786b4325d7a998ba6ade83}
 - {game: injustice-arcade, exe: Binaries/Win32/sdaemon.exe, size: 56399360, md5: 8d8d01b9da2c9f2c13e6dbc8313183f8}
+- {game: injustice-arcade-184, exe: Binaries/Win32/sdaemon.exe, size: 57882624, md5: a2997a4df009e32d5a7046634d92b861}
 - {game: iq-paradise-2008, exe: tsg, size: 4727472, md5: a32ca89631d069b210aed65d292a5d0f}
 - {game: iq-paradise-4, exe: tsg, size: 3648452, md5: 501f8ab95e96998169c16fa8136897c9}
 - {game: iqnet, exe: tsg, size: 9998688, md5: 57bb2e65c4ac625ce7ec7ef9c8d63775}

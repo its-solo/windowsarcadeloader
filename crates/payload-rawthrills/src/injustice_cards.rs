@@ -15,21 +15,30 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use wal_payload_common::{iat, log};
 
-use crate::common::{Site, matches, write};
+use crate::common::{matches, write};
 
 /// Card data: Code 128 (code set B) of 8 lowercase letters and digits.
 const MODULE: usize = 3;
 
 /// Camera slot of player `i`: `cv::VideoCapture` at 0x3150b68 + i * 0x80, the ZBar scanner at
 /// +0x14, the gray frame at +0x18, its width and height at +0x1c / +0x20.
-const CAMERAS: usize = 0x3150b68;
+/// 1.84: 0x3186f28.
+const CAMERAS_174: usize = 0x3150b68;
+const CAMERAS_184: usize = 0x3186f28;
+static CAMERAS_AT: AtomicUsize = AtomicUsize::new(CAMERAS_174);
+
+fn cameras() -> usize {
+    CAMERAS_AT.load(Ordering::Relaxed)
+}
 const CAMERA_SIZE: usize = 0x80;
 const FRAME_WIDTH: u32 = 640;
 const FRAME_HEIGHT: u32 = 480;
 
 /// Player camera -> device index lookup (the DirectShow device names in the operator
 /// settings): `mov eax, [esp+4]; ret`, camera i is device i.
-const DEVICE_LOOKUP: Site = (0x1a136d0, &[0x53, 0x8b, 0x5c, 0x24, 0x08, 0x83, 0xfb, 0x02]);
+const DEVICE_LOOKUP_CODE: &[u8] = &[0x53, 0x8b, 0x5c, 0x24, 0x08, 0x83, 0xfb, 0x02];
+/// (lookup, cameras) of the builds: 1.74, 1.84.
+const BUILDS: [(usize, usize); 2] = [(0x1a136d0, CAMERAS_174), (0x1a44dd0, CAMERAS_184)];
 
 /// The character cards: (name, barcode data).
 pub(crate) const CARDS: [(&str, &str); 130] = [
@@ -225,7 +234,8 @@ fn draw_card(frame: *mut u8, width: usize, height: usize, data: &str) {
 /// The player of a camera slot (`this` of the game's `cv::VideoCapture` objects).
 fn camera_player(this: *mut c_void) -> Option<usize> {
     let a = this as usize;
-    (CAMERAS..CAMERAS + 2 * CAMERA_SIZE).contains(&a).then(|| (a - CAMERAS) / CAMERA_SIZE)
+    let c = cameras();
+    (c..c + 2 * CAMERA_SIZE).contains(&a).then(|| (a - c) / CAMERA_SIZE)
 }
 
 static CAP_OPEN: AtomicUsize = AtomicUsize::new(0);
@@ -328,7 +338,7 @@ static ZBAR_SCAN: AtomicUsize = AtomicUsize::new(0);
 /// `zbar_scan_image(scanner, image)` on a player's gray frame: the card on the reader drawn in.
 unsafe extern "C" fn zbar_scan_image(scanner: *mut c_void, image: *mut c_void) -> i32 {
     for i in 0..2 {
-        let slot = CAMERAS + i * CAMERA_SIZE;
+        let slot = cameras() + i * CAMERA_SIZE;
         if unsafe { ((slot + 0x14) as *const usize).read() } != scanner as usize {
             continue;
         }
@@ -348,11 +358,12 @@ unsafe extern "C" fn zbar_scan_image(scanner: *mut c_void, image: *mut c_void) -
 // ── init ─────────────────────────────────────────────────────────────────────────────────────
 
 pub(crate) fn init() {
-    if !matches(DEVICE_LOOKUP) {
+    let Some(&(lookup, cameras)) = BUILDS.iter().find(|(at, _)| matches((*at, DEVICE_LOOKUP_CODE))) else {
         log!("injustice: unexpected camera lookup code, card readers left alone");
         return;
-    }
-    write(DEVICE_LOOKUP.0, &[0x8b, 0x44, 0x24, 0x04, 0xc3]);
+    };
+    CAMERAS_AT.store(cameras, Ordering::Relaxed);
+    write(lookup, &[0x8b, 0x44, 0x24, 0x04, 0xc3]);
     let cv = "opencv_world300.dll";
     let hooks: [(&str, usize, &AtomicUsize); 7] = [
         ("?open@VideoCapture@cv@@UAE_NH@Z", cap_open as *const () as usize, &CAP_OPEN),

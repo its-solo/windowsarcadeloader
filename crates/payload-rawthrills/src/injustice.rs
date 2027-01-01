@@ -1,4 +1,4 @@
-//! Injustice Arcade (Raw Thrills / NetherRealm, UDK build 1.74, 2022),
+//! Injustice Arcade (Raw Thrills / NetherRealm, UDK builds 1.74 and 1.84, 2022),
 //! `WAL_RAWTHRILLS_GAME=injustice`.
 //!
 //! A two-player fighter played with four buttons per player (no joystick). The cabinet I/O
@@ -73,6 +73,7 @@ pub fn init(game: &str) -> bool {
     if game != "injustice" {
         return false;
     }
+    writable_sections();
     fullscreen_init();
     crate::rio::enable_status_reports();
     crate::rio::init("injustice", NATIVES, P1_MAP, P2_MAP, true, || 0.0);
@@ -85,7 +86,105 @@ pub fn init(game: &str) -> bool {
     ] {
         unsafe { iat::hook("WinSCard.dll", name, f) };
     }
+    stale_imports();
+    crc_skip();
     true
+}
+
+// ── Image sections ───────────────────────────────────────────────────────────────────────────
+//
+// The 1.84 dump's `.AKS1` (code and the game's globals) is marked read-only / executable: its
+// CRT start-up writes its security cookie there and crashes. Every section of the image is
+// made writable.
+
+fn writable_sections() {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
+    unsafe {
+        let base = GetModuleHandleW(std::ptr::null()) as usize;
+        if base == 0 || (base as *const u16).read() != 0x5a4d {
+            return;
+        }
+        let pe = base + ((base + 0x3c) as *const u32).read() as usize;
+        if (pe as *const u32).read() != 0x4550 {
+            return;
+        }
+        let count = ((pe + 6) as *const u16).read() as usize;
+        let optional_size = ((pe + 20) as *const u16).read() as usize;
+        let table = pe + 24 + optional_size;
+        for i in 0..count {
+            let s = table + i * 40;
+            let size = ((s + 8) as *const u32).read() as usize;
+            let rva = ((s + 12) as *const u32).read() as usize;
+            let flags = ((s + 36) as *const u32).read();
+            // executable but not writable
+            if flags & 0x2000_0000 != 0 && flags & 0x8000_0000 == 0 && size != 0 {
+                let mut old = 0;
+                VirtualProtect((base + rva) as _, size, PAGE_EXECUTE_READWRITE, &mut old);
+                log!("injustice: section at {:#x} ({:#x} bytes) made writable", base + rva, size);
+            }
+        }
+    }
+}
+
+/// 1.84: the dump kept the start-up's copy of the imports (the IAT of the process it was
+/// taken from: msvcr100's `_fmode`, kernel32's `EncodePointer` ... at 0x250d000-0x250dd74,
+/// the dump process's addresses), which the CRT and the game's own code still call through.
+/// Its blocks are the rebuilt import table's (`.idata`) thunks in the same order: the loader's
+/// resolved addresses are copied into it, after this payload's own import hooks.
+fn stale_imports() {
+    const TABLE: (usize, usize) = (0x250d000, 0x250dd74);
+    unsafe {
+        if (TABLE.0 as *const u32).read() < 0x6000_0000 {
+            return; // not that dump
+        }
+        let base = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()) as usize;
+        let pe = base + ((base + 0x3c) as *const u32).read() as usize;
+        let directory = pe + 24 + 96 + 8;
+        let mut descriptor = base + (directory as *const u32).read() as usize;
+        let mut resolved: Vec<u32> = Vec::new();
+        while ((descriptor + 12) as *const u32).read() != 0 {
+            // the names' table ends with a zero; the address table (resolved) may run on
+            let mut names = base + (descriptor as *const u32).read() as usize;
+            let mut thunk = base + ((descriptor + 16) as *const u32).read() as usize;
+            while (names as *const u32).read() != 0 {
+                resolved.push((thunk as *const u32).read());
+                names += 4;
+                thunk += 4;
+            }
+            descriptor += 20;
+        }
+        let stale: Vec<usize> = (TABLE.0..TABLE.1).step_by(4).filter(|a| (*a as *const u32).read() != 0).collect();
+        resolved.pop(); // the last descriptor (nvtt.dll again) has no copy
+        if stale.len() != resolved.len() {
+            log!("injustice: {} stale imports but {} resolved ones, left alone", stale.len(), resolved.len());
+            return;
+        }
+        for (at, v) in stale.iter().zip(&resolved) {
+            crate::common::write(*at, &v.to_le_bytes());
+        }
+        log!("injustice: {} stale imports replaced by the loader's", stale.len());
+    }
+}
+
+// ── CRC check ────────────────────────────────────────────────────────────────────────────────
+//
+// 1.84 checks every file of the game against `injcrc.txt` at the first start (the `CRCCheck`
+// state, PREF_DOCRC; 9 GB, minutes) and stops on a mismatch ("REINSTALL SOFTWARE"). Its three
+// natives are cut short: OpenCRCFile / CloseCRCFile return, CheckCRCFile answers "finished".
+// `WAL_INJUSTICE_CRC=1` keeps the check.
+
+fn crc_skip() {
+    const OPEN: Site = (0x183ce10, &[0x56, 0x68, 0xd4, 0xe5, 0xac, 0x02]);
+    const CLOSE: Site = (0x183ce40, &[0xa1, 0x20, 0x1d, 0x16, 0x03, 0x50]);
+    const CHECK: Site = (0x1848090, &[0x6a, 0xff, 0x68, 0xe8, 0x5b, 0x43]);
+    if std::env::var("WAL_INJUSTICE_CRC").is_ok_and(|v| v == "1") || ![OPEN, CLOSE, CHECK].into_iter().all(matches) {
+        return;
+    }
+    crate::common::write(OPEN.0, &[0xc3]);
+    crate::common::write(CLOSE.0, &[0xc3]);
+    crate::common::write(CHECK.0, &[0xb0, 0x01, 0xc3]); // mov al, 1; ret
+    log!("injustice: CRC check skipped");
 }
 
 // ── Full screen ──────────────────────────────────────────────────────────────────────────────
@@ -126,22 +225,22 @@ unsafe extern "system" fn get_command_line_w() -> *const u16 {
 // sensor lines; without them the dispensers end in an "unknown error" state. The sensor
 // reads (UCardDispenser::Is*SignalSet) answer a ready, full dispenser.
 
-const DISPENSER_SIGNALS: [(usize, bool); 4] = [
-    (0x1a30840, true),  // ready to vend
-    (0x1a30880, false), // empty
-    (0x1a30900, false), // low
-    (0x1a308c0, false), // jam
+/// Per build (1.74, 1.84): ready to vend, empty, low, jam.
+const DISPENSER_SIGNALS: [[usize; 4]; 2] = [
+    [0x1a30840, 0x1a30880, 0x1a30900, 0x1a308c0],
+    [0x1a63d30, 0x1a63d70, 0x1a63df0, 0x1a63db0],
 ];
 
 fn dispensers_init() {
     const ENTRY: &[u8] = &[0x8b, 0x41, 0x7c, 0x85, 0xc0, 0x74];
-    if !DISPENSER_SIGNALS.iter().all(|(at, _)| matches((*at, ENTRY))) {
+    let Some(build) = DISPENSER_SIGNALS.iter().find(|b| b.iter().all(|at| matches((*at, ENTRY)))) else {
         log!("injustice: unexpected card dispenser code, left alone");
         return;
-    }
-    for (at, set) in DISPENSER_SIGNALS {
+    };
+    for (i, at) in build.iter().enumerate() {
+        let set = i == 0;
         // mov eax, 1 / xor eax, eax; ret
-        crate::common::write(at, if set { &[0xb8, 0x01, 0x00, 0x00, 0x00, 0xc3] } else { &[0x31, 0xc0, 0xc3] });
+        crate::common::write(*at, if set { &[0xb8, 0x01, 0x00, 0x00, 0x00, 0xc3] } else { &[0x31, 0xc0, 0xc3] });
     }
 }
 
@@ -179,13 +278,18 @@ unsafe extern "system" fn scard_list_readers_w(_context: u32, _groups: *mut c_vo
 
 /// login(feature, vendor code, &handle), logout(handle), read/write(handle, file, offset,
 /// length, buffer), encrypt/decrypt(handle, buffer, length).
-const HASP: [Site; 6] = [
-    (0x2178e21, &[0x81, 0xec, 0xb4, 0x01, 0x00, 0x00, 0x74]),
-    (0x216ab73, &[0x51, 0x56, 0xc7, 0x44, 0x24, 0x04, 0x00]),
-    (0x20a9788, &[0x51, 0x57, 0x8b, 0x7c, 0x24, 0x1c, 0x85]),
-    (0x21847b0, &[0x51, 0x57, 0x8b, 0x7c, 0x24, 0x1c, 0x85]),
-    (0x213422e, &[0x51, 0x53, 0x8b, 0x5c, 0x24, 0x10, 0x85]),
-    (0x213dc5b, &[0x51, 0x53, 0x8b, 0x5c, 0x24, 0x10, 0x85]),
+const HASP_CODE: [&[u8]; 6] = [
+    &[0x81, 0xec, 0xb4, 0x01, 0x00, 0x00, 0x74],
+    &[0x51, 0x56, 0xc7, 0x44, 0x24, 0x04, 0x00],
+    &[0x51, 0x57, 0x8b, 0x7c, 0x24, 0x1c, 0x85],
+    &[0x51, 0x57, 0x8b, 0x7c, 0x24, 0x1c, 0x85],
+    &[0x51, 0x53, 0x8b, 0x5c, 0x24, 0x10, 0x85],
+    &[0x51, 0x53, 0x8b, 0x5c, 0x24, 0x10, 0x85],
+];
+/// Per build (1.74, 1.84), in the order above.
+const HASP_AT: [[usize; 6]; 2] = [
+    [0x2178e21, 0x216ab73, 0x20a9788, 0x21847b0, 0x213422e, 0x213dc5b],
+    [0x21ac801, 0x219e553, 0x20dd168, 0x21b8190, 0x2167c0e, 0x217163b],
 ];
 
 const DONGLE_SIZE: usize = 4096;
@@ -199,10 +303,10 @@ fn dongle_path() -> std::path::PathBuf {
 }
 
 fn hasp_init() {
-    if !HASP.iter().all(|s| matches(*s)) {
+    let Some(at) = HASP_AT.iter().find(|b| b.iter().zip(HASP_CODE).all(|(a, c)| matches((*a, c)))) else {
         log!("injustice: unexpected dongle API code, left alone");
         return;
-    }
+    };
     let mut memory = std::fs::read(dongle_path()).unwrap_or_default();
     memory.resize(DONGLE_SIZE, 0);
     let left = u32::from_le_bytes(memory[CARDS_AUTHORIZED..CARDS_AUTHORIZED + 4].try_into().unwrap());
@@ -218,7 +322,7 @@ fn hasp_init() {
         hasp_crypt as *const () as usize,
         hasp_crypt as *const () as usize,
     ];
-    for ((at, _), fake) in HASP.iter().zip(fakes) {
+    for (at, fake) in at.iter().zip(fakes) {
         redirect(*at, fake);
     }
     log!("injustice: dongle emulated ({})", dongle_path().display());
