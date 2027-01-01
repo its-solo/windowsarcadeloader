@@ -18,6 +18,10 @@
 //!   `bin\config_senninha.ini` `[Coin]` `value=0` credits for `part=1` play; off: back to 1 for 0,
 //!   the menu's coin settings, only when it is free) at start; the engine has read them before it
 //!   loads the library: when they change, the menus are started again.
+//! - **Plugins' relocations.** `DLLrank.dll`, `DLLconfiguracao.dll` and `DLLStatis.dll` (an old
+//!   MinGW) list each of their relocations twice: loaded elsewhere than at their preferred base
+//!   (Windows: another DLL there) their addresses move twice and they crash (the menus stay on
+//!   "carregando!"). The engine's `LoadLibraryA` loads a corrected copy (`bin\wal\`).
 //!
 //! Natives: `start coin service test camera item boost accel brake left right`; the left stick
 //! steers, the pedals throttle and brake.
@@ -384,6 +388,84 @@ fn restart_menus() {
     });
 }
 
+/// `dll` (a 32-bit PE file) with each relocation once (the repeated entries made padding); `None`
+/// without a repeated one.
+fn relocations_once(dll: &[u8]) -> Option<Vec<u8>> {
+    let u16_at = |at: usize| Some(u16::from_le_bytes(dll.get(at..at + 2)?.try_into().ok()?) as usize);
+    let u32_at = |at: usize| Some(u32::from_le_bytes(dll.get(at..at + 4)?.try_into().ok()?) as usize);
+    let pe = u32_at(0x3c)?;
+    if dll.get(pe..pe + 4)? != b"PE\0\0" || u16_at(pe + 24)? != 0x10b {
+        return None;
+    }
+    // the base relocation directory, its file offset
+    let (rva, size) = (u32_at(pe + 24 + 96 + 40)?, u32_at(pe + 24 + 96 + 44)?);
+    let sections = pe + 24 + u16_at(pe + 20)?;
+    let start = (0..u16_at(pe + 6)?).find_map(|i| {
+        let s = sections + 40 * i;
+        let (va, raw_size, raw) = (u32_at(s + 12)?, u32_at(s + 16)?, u32_at(s + 20)?);
+        (va..va + raw_size).contains(&rva).then(|| raw + rva - va)
+    })?;
+    let mut out = dll.to_vec();
+    let mut seen = std::collections::HashSet::new();
+    let mut repeated = false;
+    let mut block = start;
+    while block + 8 <= start + size {
+        let (page, len) = (u32_at(block)?, u32_at(block + 4)?);
+        if len < 8 {
+            break;
+        }
+        for at in (block + 8..block + len).step_by(2) {
+            let entry = u16_at(at)?;
+            // type 0: padding
+            if entry >> 12 != 0 && !seen.insert(page + (entry & 0xfff)) {
+                out[at..at + 2].fill(0);
+                repeated = true;
+            }
+        }
+        block += len;
+    }
+    repeated.then_some(out)
+}
+
+type LoadLibraryA = unsafe extern "system" fn(*const c_char) -> usize;
+
+static REAL_LOAD_LIBRARY: OnceLock<LoadLibraryA> = OnceLock::new();
+
+/// The corrected copy of the DLL `name` (in `bin\wal\` of the run directory), when it needs one.
+fn corrected_copy(name: &str) -> Option<String> {
+    let file = name.rsplit(['\\', '/']).next()?;
+    let fixed = relocations_once(&std::fs::read(name).ok()?)?;
+    let dir = format!("{}\\bin\\wal", root()?);
+    let copy = format!("{dir}\\{file}");
+    if std::fs::read(&copy).is_ok_and(|now| now == fixed) {
+        return Some(copy);
+    }
+    match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&copy, fixed)) {
+        Ok(()) => Some(copy),
+        Err(e) => {
+            log!("senninha: {copy} not written: {e}");
+            None
+        }
+    }
+}
+
+/// The engine's `LoadLibraryA` (its plugins).
+unsafe extern "system" fn load_library_a(name: *const c_char) -> usize {
+    let Some(real) = REAL_LOAD_LIBRARY.get() else { return 0 };
+    if !name.is_null()
+        && let Ok(text) = unsafe { CStr::from_ptr(name) }.to_str()
+        && let Some(copy) = corrected_copy(text)
+        && let Ok(path) = std::ffi::CString::new(copy)
+    {
+        let module = unsafe { real(path.as_ptr()) };
+        log!("senninha: {text}: its repeated relocations removed, loaded at {module:#x}");
+        if module != 0 {
+            return module;
+        }
+    }
+    unsafe { real(name) }
+}
+
 pub fn init() {
     if root().is_some_and(|root| set_free_play(&root)) {
         restart_menus();
@@ -395,6 +477,12 @@ pub fn init() {
             let _ = REAL_CREATE_PROCESS.set(unsafe { std::mem::transmute::<usize, CreateProcessA>(real) });
         }
         None => log!("senninha: acknex.dll does not import CreateProcessA"),
+    }
+    match unsafe { iat::hook_module(acknex, "kernel32.dll", "LoadLibraryA", load_library_a as *const () as usize) } {
+        Some(real) => {
+            let _ = REAL_LOAD_LIBRARY.set(unsafe { std::mem::transmute::<usize, LoadLibraryA>(real) });
+        }
+        None => log!("senninha: acknex.dll does not import LoadLibraryA"),
     }
     log!("senninha: s_input.dll, root {:?}", root());
 }
@@ -413,6 +501,35 @@ mod tests {
         assert_eq!(relaunch_args(root, "C:\\wal\\game\\bin\\asia", "..\\winexec\\winexec.exe", "").as_deref(), Some("exe=interface.exe"));
         assert_eq!(relaunch_args(root, "C:\\wal\\game\\bin\\asia", "..\\recordes\\recordcam.exe", "3 1").as_deref(), Some("exe=interface.exe"));
         assert_eq!(split_command("\"a b.exe\" -x"), ("a b.exe", " -x"));
+    }
+
+    #[test]
+    fn repeated_relocations() {
+        // one section (RVA 0x1000, file 0x200) holding the relocations: a block of 3 entries and
+        // its padding, then the same block again
+        let mut dll = vec![0u8; 0x300];
+        let mut put = |at: usize, bytes: &[u8]| dll[at..at + bytes.len()].copy_from_slice(bytes);
+        put(0x3c, &0x40u32.to_le_bytes());
+        put(0x40, b"PE\0\0");
+        put(0x46, &1u16.to_le_bytes());
+        put(0x54, &0xe0u16.to_le_bytes());
+        put(0x58, &0x10bu16.to_le_bytes());
+        put(0x58 + 136, &0x1000u32.to_le_bytes());
+        let section = 0x58 + 0xe0;
+        put(section + 12, &0x1000u32.to_le_bytes());
+        put(section + 16, &0x100u32.to_le_bytes());
+        put(section + 20, &0x200u32.to_le_bytes());
+        let block: Vec<u8> = [0x2000u32.to_le_bytes(), 16u32.to_le_bytes(), [0x04, 0x30, 0x08, 0x30], [0x0c, 0x30, 0, 0]].concat();
+        put(0x200, &block);
+        put(0x210, &block);
+        put(0x58 + 140, &16u32.to_le_bytes());
+        assert_eq!(relocations_once(&dll), None);
+        dll[0x58 + 140] = 32;
+        let once = relocations_once(&dll).unwrap();
+        assert_eq!(once[0x200..0x210], block[..]);
+        assert_eq!(once[0x218..0x220], [0u8; 8]);
+        assert_eq!(relocations_once(&once), None);
+        assert_eq!(relocations_once(b"MZ"), None);
     }
 
     #[test]
