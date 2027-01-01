@@ -14320,7 +14320,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `seawolf` | Sea Wolf: The Next Mission | arcadepc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | gun game; image `arcadepc/Seawolf The Next Mission.squashfs`: `seawolf` (`.linuxloader`) |
 | `mj4-rev-g` | SEGA Network Taisen Mahjong MJ4 | lindbergh | not tested: no image on the roms share yet | mahjong game (touchscreen; no image on the roms share yet |
 | `mj4-evo` | SEGA Network Taisen Mahjong MJ4 Evolution | lindbergh | not tested: no image on the roms share yet | mahjong game (touchscreen; no image on the roms share yet |
-| `srtv` | SEGA Race TV | lindbergh | not tested: no image on the roms share yet | driving game; no image on the roms share yet |
+| `srtv` | SEGA Race TV | lindbergh | attract mode on Windows (2027-01-01), not tested on Linux | driving game; Windows needed Intel's math functions, gettid and its LAN address in the Linux loader (issue #211) |
 | `skycurser` | Skycurser | arcadepc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | panel game; image `arcadepc/Skycurser.squashfs`: `runner` (`.linuxloader`) |
 | `space-invaders-frenzy` | Space Invaders Frenzy | rawthrills | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | gun game; image `rawthrills/Space Invaders Frenzy.squashfs`: `game_dump.exec` (`.linuxloader`) |
 | `speed-driver` | Speed Driver | igspc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | driving game; image `igspc/Speed Driver.squashfs`: `game/sdlinux` (`.linuxloader`) |
