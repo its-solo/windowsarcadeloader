@@ -92,6 +92,12 @@ options:
         description: In percent of the screen's height. 6 (the default).
   - title: Display
     options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's wide picture with its aspect kept, black bars above and below on a 4:3 or
+          16:10 screen. Off: stretched to the whole screen.
       - key: WAL_HOTD_RENDER_SCALE
         label: Render scale
         kind: choice

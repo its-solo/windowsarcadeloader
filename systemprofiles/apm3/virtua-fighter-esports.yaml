@@ -30,6 +30,16 @@ env:
   # versus stay greyed (a MATCHING SELECT screen with "play alone" comes first)
   WAL_APM3_NO_LINK_PATCHES: "vf5fs-pxd-w64-Retail_APM3.dll!0x21921d:66BA04009090909090,vf5fs-pxd-w64-Retail_APM3.dll!0x219252:B00190"
 
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's wide picture with its aspect kept, black bars above and below on a 4:3 or
+          16:10 screen. Off: stretched to the whole screen.
+
 input:
   gamepad:
     guide: card

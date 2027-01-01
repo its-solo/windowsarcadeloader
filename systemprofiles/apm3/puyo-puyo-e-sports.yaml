@@ -29,6 +29,16 @@ env:
   # link tests are skipped (0x14009ffbe): only ALL.Net and the Aime server decide
   WAL_APM3_NO_LINK_PATCHES: "0x9f02b:418D5C2402EB26,0x9ffbe:84C0753341B701EB2E"
 
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's wide picture with its aspect kept, black bars above and below on a 4:3 or
+          16:10 screen. Off: stretched to the whole screen.
+
 input:
   gamepad:
     guide: card

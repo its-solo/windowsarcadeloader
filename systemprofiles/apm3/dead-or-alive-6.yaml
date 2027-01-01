@@ -5,6 +5,16 @@
 system: apm3
 name: Dead or Alive 6
 
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's wide picture with its aspect kept, black bars above and below on a 4:3 or
+          16:10 screen. Off: stretched to the whole screen.
+
 # the game's switches are an Xbox pad's (0x140120140: push01 Y, push02 B, push03 RB, push04 RT,
 # push05 X, push06 A, push07 LB, push08 LT), its default actions (0x1418c6d00) X Hold, Y Punch,
 # B Kick, LT Special, A Throw (H+P), LB P+K, RT H+K, RB H+P+K: top row H P K S, bottom row the

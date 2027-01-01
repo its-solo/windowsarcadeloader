@@ -35,6 +35,16 @@ env:
   # at 0x4aa40b, else 1: the game skips the card read)
   WAL_APM3_NO_LINK_PATCHES: "0xf9c24:9090,0xaa40b:9090"
 
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's wide picture with its aspect kept, black bars above and below on a 4:3 or
+          16:10 screen. Off: stretched to the whole screen.
+
 input:
   gamepad:
     guide: card

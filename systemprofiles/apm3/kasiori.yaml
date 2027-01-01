@@ -37,6 +37,16 @@ env:
   WAL_APM3_ONLINE: "1"
   WAL_APM3_CARD_AUTO: "1"
 
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's wide picture with its aspect kept, black bars above and below on a 4:3 or
+          16:10 screen. Off: stretched to the whole screen.
+
 input:
   gamepad:
     guide: card

@@ -36,6 +36,16 @@ env:
   # the CPU at level 1 (0x5f6b94: SPA_EnemyStatus 1, not 0, the still DUMMY; START's menu, CPUの状態)
   WAL_APM3_ONLINE_PATCHES: "0x592dc0:687474703A2F2F3132372E302E302E312F6170692F763100,0x85d52:EB40,0x1f6b95:01,0x1f6bb8:01"
 
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's wide picture with its aspect kept, black bars above and below on a 4:3 or
+          16:10 screen. Off: stretched to the whole screen.
+
 input:
   gamepad:
     guide: card

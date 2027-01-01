@@ -8,6 +8,16 @@
 system: apm3
 name: Under Night In-Birth Exe:Late[cl-r]
 
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's wide picture with its aspect kept, black bars above and below on a 4:3 or
+          16:10 screen. Off: stretched to the whole screen.
+
 # A B C D = push01 push02 push03 push05 (the 8-button layout's first two columns): b1-b4
 native_map:
   b4: push05

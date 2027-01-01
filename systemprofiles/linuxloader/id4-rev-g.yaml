@@ -7,14 +7,24 @@ platform: lindbergh
 name: Initial D Arcade Stage 4 Rev G
 
 env:
-  # a wide picture stretched over a 4:3 screen (1: letterboxed; Batocera's KEEP ASPECT RATIO)
+  # a wide picture drawn at the screen's shape (1: its own, black bars; Batocera's KEEP ASPECT RATIO)
   WAL_KEEP_ASPECT_RATIO: "0"
 
 linuxloader:
   ini:
     Display:
-      # a wide picture: stretched over a 4:3 screen unless KEEP ASPECT RATIO is on
+      # a wide picture: fills the screen unless KEEP ASPECT RATIO is on
       KEEP_ASPECT_RATIO: "{WAL_KEEP_ASPECT_RATIO}"
+
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's wide picture with its cabinet's shape kept, black bars on a screen of
+          another shape. Off: the game fills the whole screen.
 
 input:
   # the wheel and the pedals are analog: no d-pad from the stick
