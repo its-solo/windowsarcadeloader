@@ -222,6 +222,9 @@ static BORDERLESS_ASPECT: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 static BORDERLESS_PICTURE: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 /// `WAL_D3D9_ASPECT` given by the profile (the borderless aspect never replaces it).
 static ASPECT_FIXED: AtomicBool = AtomicBool::new(false);
+/// The Sinden frame on a Direct3D 9 picture: the borderless window takes the whole screen, the
+/// letterbox keeps the picture's aspect inside the frame ([`framed_whole_screen`]).
+static FRAMED_SCREEN: AtomicBool = AtomicBool::new(false);
 static WINDOWED_SIZE: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 /// `WAL_D3D9_KEEP_WINDOW=1`: see [`show_device_window`].
 static KEEP_WINDOW: AtomicBool = AtomicBool::new(false);
@@ -1198,6 +1201,7 @@ unsafe fn override_size_at(params: P, windowed_index: usize) {
             }
             // its window placed over the picture's rectangle once the device is made
             BORDERLESS_COVER.store(true, Ordering::Relaxed);
+            FRAMED_SCREEN.store(framed_whole_screen(windowed_index, crate::border::config().is_some()), Ordering::Relaxed);
             *BORDERLESS_PICTURE.lock().unwrap() = Some((w, h));
             borderless_aspect(w, h);
         }
@@ -1297,6 +1301,13 @@ mod cover_tests {
     }
 
     #[test]
+    fn sinden_frame_around_the_whole_screen() {
+        assert!(super::framed_whole_screen(super::D3D9_WINDOWED, true));
+        assert!(!super::framed_whole_screen(super::D3D9_WINDOWED, false));
+        assert!(!super::framed_whole_screen(super::d3d8::WINDOWED, true)); // its frame in the back buffer
+    }
+
+    #[test]
     fn tiny_and_placeholder_devices_left_alone() {
         assert!(!covers_device(8, 8));
         assert!(!covers_device(180, 135));
@@ -1375,12 +1386,20 @@ pub(crate) fn cover_borderless(hwnd: P) {
     cover_now(hwnd);
 }
 
+/// The Sinden frame goes around the whole screen, as on Linux: the launcher maps the guns' aim
+/// over it. Around a 4:3 window only, two real guns' aim kept jumping some 85 pixels away and
+/// back (Silent Hill: The Arcade, native Windows). Direct3D 9 only: Direct3D 8's frame is drawn
+/// in the back buffer, stretched with it to the window.
+fn framed_whole_screen(windowed_index: usize, frame: bool) -> bool {
+    frame && windowed_index != d3d8::WINDOWED
+}
+
 fn cover_now(hwnd: P) {
     // (the lock not held while the window is placed: its `WM_SIZE` makes Silent Hill: The
     // Arcade reset its device, whose `Reset` takes it: the game hung before its first frame)
     let picture = *BORDERLESS_PICTURE.lock().unwrap();
     if let Some((w, h)) = picture {
-        unsafe { cover_aspect(hwnd, w, h) };
+        unsafe { cover(hwnd, w, h, FRAMED_SCREEN.load(Ordering::Relaxed)) };
     }
 }
 
@@ -1446,6 +1465,11 @@ pub(crate) fn covered_client(hwnd: P) -> Option<(u32, u32)> {
 }
 
 pub(crate) unsafe fn cover_aspect(hwnd: P, w: u32, h: u32) {
+    unsafe { cover(hwnd, w, h, false) };
+}
+
+/// [`cover_aspect`], or over the whole screen (`whole`).
+unsafe fn cover(hwnd: P, w: u32, h: u32, whole: bool) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GWL_STYLE, GetSystemMetrics, GetWindowLongW, HWND_TOP, SM_CXSCREEN, SM_CYSCREEN, SWP_FRAMECHANGED, SWP_SHOWWINDOW,
         SetWindowLongW, SetWindowPos, WS_CAPTION, WS_POPUP, WS_THICKFRAME,
@@ -1463,7 +1487,7 @@ pub(crate) unsafe fn cover_aspect(hwnd: P, w: u32, h: u32) {
     // too; fitted to the picture, Raiden III's and KOF Sky Stage's were drawn in a 4:3 window,
     // the desktop beside it)
     let composed = crate::rotate::angle().is_some() || crate::rotate_d3d9::screens().is_some();
-    let aspect = if ASPECT_FIXED.load(Ordering::Relaxed) || composed { None } else { *BORDERLESS_ASPECT.lock().unwrap() };
+    let aspect = if ASPECT_FIXED.load(Ordering::Relaxed) || composed || whole { None } else { *BORDERLESS_ASPECT.lock().unwrap() };
     let [l, t, r, b] = match aspect {
         // within 1% of the screen's aspect: the whole screen (Magician's Dead's 1360x768 kept
         // 4-pixel strips beside a 1912x1080 window, which Windows kept its taskbar over)
@@ -2412,7 +2436,9 @@ unsafe fn letterbox(dev: P, src: P, window: P, picture: Option<(u32, u32)>) -> O
     }
 
     let desktop_aspect=crate::desktop::size().filter(|_| crate::border::config().is_some()).map(|(w,h)|(w as u32,h as u32));
-    let known = aspect.or(picture).or(desktop_aspect);
+    // the borderless picture's, its window over the whole screen ([`framed_whole_screen`])
+    let borderless_aspect = (*BORDERLESS_ASPECT.lock().unwrap()).filter(|_| FRAMED_SCREEN.load(Ordering::Relaxed));
+    let known = aspect.or(picture).or(desktop_aspect).or(borderless_aspect);
     let (aw, ah) = known.unwrap_or((cw as u32, ch as u32));
     let overlay = letterbox_window(hwnd);
     if overlay.is_null() {
