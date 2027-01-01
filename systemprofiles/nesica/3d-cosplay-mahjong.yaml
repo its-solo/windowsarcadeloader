@@ -1,5 +1,5 @@
 # 3D Cosplay Mahjong (NESiCAxLive, Type X JVS I/O) - template, override values in
-# userprofiles/typex/3d-cosplay-mahjong.yaml.
+# userprofiles/nesica/3d-cosplay-mahjong.yaml.
 system: typex
 name: 3D Cosplay Mahjong
 
@@ -18,6 +18,9 @@ env:
   WAL_NESICA_REG: Resolution=1
   # Type X 1280x768 fullscreen is not a mode Wine emulates: 1280x800, scaled to the screen.
   WAL_D3D9_FULLSCREEN_SIZE: 1280x800
+  # The game asks for one device over all the monitors ("MultiHead"): refused once borderless with
+  # 2 monitors on Windows (Error!! : Create3DDevice). The first screen only.
+  WAL_D3D9_ADAPTERS: "1"
 
 # Control names (the GUI's mapping rows).
 controls:
