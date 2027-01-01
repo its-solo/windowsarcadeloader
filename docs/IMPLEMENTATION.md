@@ -750,7 +750,10 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   does a keyboard's mouse part when it is the only pointer; a keyboard's macro node never plays:
   `players::keyboard_mouse_plays`, issue #154). Absolute reports (0..65535) aim directly, with
   the off-screen debounce; relative ones move over `mouse_screen`; `mouse_wrap` trackball.
-  `guns_grab` has no Windows equivalent.
+  `guns_grab` has no Windows equivalent. A Sinden held almost still wanders some 10 pixels from
+  one report to the next: its aim is steadied (`aim_filter.rs`, a "one euro" filter; the crosshair
+  and the shots alike; `input.gun_smoothing: false` in the profile turns it off), and a border lost
+  for one or two reports (0, 0) keeps the last aim.
 * `fsutil.rs`: run directory links: folders are junctions (symlinks when the dump is on a
   network share, which Windows' junctions do not reach: Developer Mode or administrator, else the
   launcher stops and says so, issue #69), files symlinks (Developer Mode or

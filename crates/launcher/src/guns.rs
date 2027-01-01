@@ -266,6 +266,7 @@ pub fn start(
     mouse_screen: [u32; 2],
     wrap: bool,
     grab: bool,
+    _smoothing: bool,
     priority: &[players::Pad],
     tx: Sender<PointerEvent>,
 ) -> Vec<Pointer> {

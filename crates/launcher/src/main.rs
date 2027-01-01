@@ -10,6 +10,8 @@
 // back (`attach_parent_console`)
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod aim_filter;
 mod bezels;
 mod config;
 #[cfg_attr(windows, path = "win/ffb.rs")]

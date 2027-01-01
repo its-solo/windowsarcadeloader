@@ -284,6 +284,7 @@ impl<'a> Hub<'a> {
                 config.input.mouse_screen,
                 config.input.mouse_wrap,
                 config.input.guns_grab,
+                config.input.gun_smoothing,
                 &priority,
                 tx,
             );

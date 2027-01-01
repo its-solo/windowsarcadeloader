@@ -319,6 +319,8 @@ pub struct InputConfig {
     pub guns_grab: bool,
     pub guns_mice: usize,
     pub mouse_screen: [u32; 2],
+    /// Sinden guns' aim steadied while held still (Windows, `aim_filter.rs`).
+    pub gun_smoothing: bool,
     pub mouse_wrap: bool,
     pub touch: bool,
     pub gun: MapTable,

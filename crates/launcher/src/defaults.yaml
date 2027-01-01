@@ -487,6 +487,9 @@ input:
   guns_mice: 0
   # Mouse motion: a virtual screen of this many pixels spans the whole axis.
   mouse_screen: [1920, 1080]
+  # Windows: a Sinden gun's aim steadied while it is held almost still, fast moves followed
+  # without lag (false: the gun's positions as they come).
+  gun_smoothing: true
   # The mouse position wraps around that virtual screen instead of stopping at its edges: a
   # trackball's counters (x/y wrap from 32767 to -32768), for the games reading a trackball.
   mouse_wrap: false
