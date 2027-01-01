@@ -209,6 +209,10 @@ fn build_skipping(run_dir: &Path, game_dir: &Path, hide: &[String], payloads: &[
             continue;
         }
         let dst = run_dir.join(&name);
+        if fsutil::stale_copy(&entry.path(), &dst) {
+            fs::remove_file(&dst).with_context(|| format!("removing {}", dst.display()))?;
+            eprintln!("rundir: {} was another version's, replaced by the dump's", dst.display());
+        }
         if fs::symlink_metadata(&dst).is_ok() {
             eprintln!("rundir: keeping {} created by the game", dst.display());
             continue;
@@ -247,6 +251,27 @@ pub fn build_tree(run_dir: &Path, game_dir: &Path, hide: &[String], real: &[Path
     let list: String = installed.iter().map(|p| format!("{}\n", p.display())).collect();
     fs::write(run_dir.join(INSTALLED), list).with_context(|| format!("writing {}", run_dir.join(INSTALLED).display()))?;
     Ok(skipped)
+}
+
+/// Links in the run directory the `folders` (relative paths) the dump's root lacks and the
+/// folder around it has (Street Fighter V's `Patch` beside `game\WindowsNoEditor`).
+pub fn link_outer<'a>(run_dir: &Path, game_root: &Path, outer: &Path, folders: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
+    for folder in folders.filter(|f| f.as_path() != Path::new(".")) {
+        let (src, dst) = (outer.join(folder), run_dir.join(folder));
+        if game_root.join(folder).exists() || !src.is_dir() {
+            continue;
+        }
+        if fsutil::is_link(&dst) {
+            fsutil::remove_link(&dst)?;
+        } else if dst.exists() {
+            continue;
+        }
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+        }
+        fsutil::link(&src, &dst)?;
+    }
+    Ok(())
 }
 
 /// Files installed by the previous build (payloads, profile files), one path per line.
@@ -394,6 +419,28 @@ mod tests {
         build_tree(&run, &game, &[], &[PathBuf::new()], &[]).unwrap();
         assert_eq!(fs::read_to_string(run.join(&file)).unwrap(), "game");
         assert!(run.join("Data").is_symlink());
+        fs::remove_dir_all(&t).unwrap();
+    }
+
+    #[test]
+    fn folder_beside_the_dump_root() {
+        let t = tmp("outer");
+        let (outer, run) = (t.join("dump"), t.join("run"));
+        let game = outer.join("game");
+        fs::create_dir_all(game.join("Own")).unwrap();
+        for d in ["Patch", "Own"] {
+            fs::create_dir_all(outer.join(d)).unwrap();
+        }
+        fs::write(outer.join("Patch/a.pak"), "pak").unwrap();
+        let folders = [PathBuf::from("Patch"), PathBuf::from("Own"), PathBuf::from("None"), PathBuf::from(".")];
+        for _ in 0..2 {
+            build_tree(&run, &game, &[], &[PathBuf::new()], &[]).unwrap();
+            link_outer(&run, &game, &outer, folders.iter()).unwrap();
+            assert_eq!(fs::read_to_string(run.join("Patch/a.pak")).unwrap(), "pak");
+            // the dump root's own folder first
+            assert_eq!(fs::canonicalize(run.join("Own")).unwrap(), fs::canonicalize(game.join("Own")).unwrap());
+            assert!(!run.join("None").exists());
+        }
         fs::remove_dir_all(&t).unwrap();
     }
 

@@ -174,6 +174,35 @@ pub fn root_above(index: &[Entry], game: &str, dir: &Path, exe: &Path) -> Option
     Some((root, exe))
 }
 
+/// The dump root below `dir` when the dump is in a folder of `dir` (`game\WindowsNoEditor` where
+/// the known version has `WindowsNoEditor`): `exe`, the executable's path in `dir`, ends with a
+/// known version's path (size and MD5 checked) and is no known path itself. The root and the
+/// executable's path in it.
+pub fn root_below(index: &[Entry], game: &str, dir: &Path, exe: &Path) -> Option<(PathBuf, PathBuf)> {
+    let parts: Vec<String> = exe.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
+    let candidates: Vec<(&Entry, usize)> = index
+        .iter()
+        .filter(|e| e.game.eq_ignore_ascii_case(game))
+        .filter_map(|e| {
+            let known: Vec<String> = e.exe.split('/').map(str::to_lowercase).collect();
+            parts.ends_with(&known).then_some((e, known.len()))
+        })
+        .collect();
+    if candidates.is_empty() || candidates.iter().any(|(_, n)| *n == parts.len()) {
+        return None;
+    }
+    let file = dir.join(exe);
+    let size = std::fs::metadata(&file).ok()?.len();
+    if !candidates.iter().any(|(e, _)| e.size == size) {
+        return None;
+    }
+    let (md5, _) = File::open(&file).map(BufReader::new).and_then(md5_of).ok()?;
+    let n = candidates.iter().filter(|(e, _)| e.md5 == md5).map(|(_, n)| *n).max()?;
+    let root = file.ancestors().nth(n)?.to_path_buf();
+    let exe = file.strip_prefix(&root).ok()?.to_path_buf();
+    Some((root, exe))
+}
+
 /// [`root_above`] for a folder without an executable named: the known ones looked for in it.
 pub fn find_root_above(index: &[Entry], game: &str, dir: &Path) -> Option<(PathBuf, PathBuf)> {
     index.iter().filter(|e| e.game.eq_ignore_ascii_case(game)).find_map(|e| {
@@ -513,6 +542,13 @@ mod tests {
         assert_eq!(root_above(&[e("WindowsNoEditor/Game/Win64/Game.exe", "x")], "g", &inner, short), None);
         let both = [index[0].clone(), e("Game/Win64/Game.exe", &md5)];
         assert_eq!(root_above(&both, "g", &inner, short), None);
+        // the dump in a folder of the one chosen
+        let outer = base.parent().unwrap();
+        let deep = Path::new(base.file_name().unwrap()).join(&full);
+        assert_eq!(root_below(&index, "g", outer, &deep), want);
+        assert_eq!(root_below(&index, "g", &base, &full), None);
+        assert_eq!(root_below(&index, "h", outer, &deep), None);
+        assert_eq!(root_below(&[e("WindowsNoEditor/Game/Win64/Game.exe", "x")], "g", outer, &deep), None);
         std::fs::remove_dir_all(&base).unwrap();
     }
 

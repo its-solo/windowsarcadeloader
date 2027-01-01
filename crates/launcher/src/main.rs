@@ -1045,6 +1045,9 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
             patched(Path::new(file))?;
         }
     }
+    if let Some(outer) = profile.outer_root.as_deref().filter(|_| !dry_run) {
+        rundir::link_outer(&run_dir, game_root, outer, profile.c_folders.values())?;
+    }
     wine.map_c_folders(&profile.c_folders, &run_dir, game_root)?;
     wine.map_run_drives(&profile.run_drives, &run_dir)?;
     wine.link_game_fonts(&profile.fonts, game_root)?;

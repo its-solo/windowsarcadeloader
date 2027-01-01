@@ -2182,7 +2182,15 @@ wal-loader); its NESYS client is `Plugins\NESYSUtil\NESiCAUtilLib.dll` on the pa
 * The dump's root is the folder holding `WindowsNoEditor`. A `.windowsloader` written inside it
   put `UIO_AMIC.dll` in a folder the game does not read: no input (issue #58). The launcher takes
   the root from the executable index (`exe_index::root_above`: the known path, size and MD5), as
-  the GUI does when such a folder is chosen.
+  the GUI does when such a folder is chosen. The other way round, the game in a folder of the
+  dump (`game\WindowsNoEditor` beside `Patch`, issue #175): `exe_index::root_below`, for the games
+  whose payload has its place in the dump (`payload_install` with a folder); the `c_folders` the
+  root lacks are linked from the folder around it (`rundir::link_outer`).
+* Native Windows without Developer Mode, the dump on another drive: programs, DLLs and small files
+  are copied into the run directory. Another version of the dump at the same path kept the old
+  copies, the old executable was started (issue #175: known MD5, "unknown executable" from the
+  payload). `fsutil::stale_copy`: a program or DLL of another size or date is replaced, another
+  file only when nothing wrote to it since its copy (the saves stay).
 * Native Windows: the first start saves a 1280x720 window in `GameUserSettings.ini`; with it the
   next starts made a second `UnrealWindow` during the loading screen and froze (main and loading
   threads waiting for the renderer, `UIO_AMIC_Open` never called: no input, issue #58). The

@@ -12,6 +12,8 @@
 
 use std::fs;
 use std::path::Path;
+#[cfg(any(windows, test))]
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result};
 
@@ -57,13 +59,54 @@ pub fn link(src: &Path, dst: &Path) -> Result<Linked> {
         return Ok(Linked::Yes);
     }
     // the loader opens DLLs and programs itself (no payload redirect there): copied
-    let code = src.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll") || e.eq_ignore_ascii_case("exe"));
     let size = fs::metadata(src).map(|m| m.len()).unwrap_or(u64::MAX);
-    if code || size <= MAX_COPY {
+    if is_code(src) || size <= MAX_COPY {
         fs::copy(src, dst).with_context(|| format!("copying {}", dst.display()))?;
         return Ok(Linked::Yes);
     }
     Ok(Linked::Skipped)
+}
+
+/// Whether `dst`, a file already in the run directory, is an old copy of another version of the
+/// dump's `src` (the game folder replaced by another dump: the previous executable was started,
+/// issue #175). A program or DLL whose size or date is not the dump's; another file only when
+/// nothing wrote to it since it was copied ([`untouched_copy`]): the game's saves stay.
+#[cfg(windows)]
+pub fn stale_copy(src: &Path, dst: &Path) -> bool {
+    let (Ok(s), Ok(d)) = (fs::metadata(src), fs::symlink_metadata(dst)) else { return false };
+    if !s.is_file() || !d.is_file() {
+        return false;
+    }
+    let (Ok(src_time), Ok(dst_time)) = (s.modified(), d.modified()) else { return false };
+    if s.len() == d.len() && same_time(src_time, dst_time) {
+        return false;
+    }
+    is_code(src) || d.created().is_ok_and(|created| untouched_copy(dst_time, created))
+}
+
+/// (Linux: always links.)
+#[cfg(unix)]
+pub fn stale_copy(_src: &Path, _dst: &Path) -> bool {
+    false
+}
+
+/// The same file date (FAT drives keep it to 2 seconds).
+#[cfg(any(windows, test))]
+fn same_time(a: SystemTime, b: SystemTime) -> bool {
+    a.duration_since(b).or_else(|_| b.duration_since(a)).is_ok_and(|d| d <= Duration::from_secs(2))
+}
+
+/// Windows copies a file with its date: a copy is modified before it is created, a file the
+/// game wrote is not.
+#[cfg(any(windows, test))]
+fn untouched_copy(modified: SystemTime, created: SystemTime) -> bool {
+    modified < created && !same_time(modified, created)
+}
+
+/// A program or a DLL.
+#[cfg(windows)]
+fn is_code(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll") || e.eq_ignore_ascii_case("exe"))
 }
 
 #[cfg(windows)]
@@ -203,6 +246,20 @@ mod win {
     }
 }
 
+#[cfg(test)]
+mod time_tests {
+    use super::*;
+
+    #[test]
+    fn copies_told_from_the_games_files() {
+        let t = |s| SystemTime::UNIX_EPOCH + Duration::from_secs(s);
+        assert!(same_time(t(100), t(102)) && same_time(t(102), t(100)) && !same_time(t(100), t(103)));
+        assert!(untouched_copy(t(100), t(500)));
+        // written by the game when it was created, or later
+        assert!(!untouched_copy(t(500), t(500)) && !untouched_copy(t(900), t(500)));
+    }
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -220,6 +277,24 @@ mod tests {
         assert!(fs::symlink_metadata(&dst).is_err());
         assert!(src.join("sub").join("a.txt").exists());
         fs::remove_dir_all(&src).unwrap();
+    }
+
+    /// Another dump's executable replaces the old copy; a file the game wrote stays.
+    #[test]
+    fn old_copies() {
+        let base = std::env::temp_dir().join(format!("wal-stale-{}", std::process::id()));
+        fs::create_dir_all(&base).unwrap();
+        let (src, dst) = (base.join("a.exe"), base.join("b.exe"));
+        fs::write(&src, "one").unwrap();
+        fs::copy(&src, &dst).unwrap();
+        assert!(!stale_copy(&src, &dst));
+        fs::write(&src, "another").unwrap();
+        assert!(stale_copy(&src, &dst));
+        let (src, dst) = (base.join("a.sav"), base.join("b.sav"));
+        fs::write(&src, "dump").unwrap();
+        fs::write(&dst, "the game's own").unwrap();
+        assert!(!stale_copy(&src, &dst));
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

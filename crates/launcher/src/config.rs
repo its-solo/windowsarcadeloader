@@ -232,6 +232,9 @@ pub struct Profile {
     /// Folder levels between the dump root and the executable.
     #[serde(skip)]
     pub exe_depth: usize,
+    /// The folder chosen, when the dump's root is a folder of it: its `c_folders` may be there.
+    #[serde(skip)]
+    pub outer_root: Option<PathBuf>,
     /// Directory the relative paths are resolved from.
     #[serde(skip)]
     pub root: PathBuf,
@@ -656,6 +659,15 @@ impl Profile {
         if let Some((above, exe)) = crate::exe_index::root_above(&index, &dump.id, &dump.root, &dump.exe) {
             eprintln!("launcher: the dump's root is {}, not {}", above.display(), dump.root.display());
             (dump.root, dump.exe) = (above, exe);
+        } else if profile.payload_install.iter().any(|p| p.contains('/')) {
+            // the dump in a folder of the one chosen (game\WindowsNoEditor beside Patch): the
+            // payload went to WindowsNoEditor, not read by the game (issue #175). Only the games
+            // whose payload has its place in the dump: the others work, their saves stay there
+            if let Some((below, exe)) = crate::exe_index::root_below(&index, &dump.id, &dump.root, &dump.exe) {
+                eprintln!("launcher: the dump's root is {}, not {}", below.display(), dump.root.display());
+                profile.outer_root = Some(std::mem::replace(&mut dump.root, below));
+                dump.exe = exe;
+            }
         }
         let exe = dump.root.join(&dump.exe);
         // Wine's Z: drive is the Linux root; on Windows the path itself
