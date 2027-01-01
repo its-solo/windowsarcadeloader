@@ -6,14 +6,16 @@
 //! is the first one again, both devices are windowed (copy swap, one back buffer) on the first
 //! screen's window (the second one hidden) and each presents into its half of the 1280x480
 //! picture, fitted in the window with its aspect (`WAL_KEEP_ASPECT_RATIO=0`: stretched to the
-//! whole window). The guns aim over the whole picture (`picture_area`). `init_first_only`: the
-//! game still gets both screens, only the first one is shown (Lethal Enforcers 3's 1 player
-//! mode: the game itself has no working one-monitor mode).
+//! whole window). With the Sinden frame, one frame around both (drawn with GDI, `border::paint`:
+//! the devices' own had one around each screen), the picture inside it. The guns aim over the
+//! whole picture (`picture_area`). `init_first_only`: the game still gets both screens, only the
+//! first one is shown (Lethal Enforcers 3's 1 player mode: the game itself has no working
+//! one-monitor mode).
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
-use wal_payload_common::{iat, log};
+use wal_payload_common::{border, iat, log};
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, SW_HIDE, ShowWindow};
 
@@ -68,12 +70,16 @@ pub fn init(game: &'static str) {
     let _ = GAME.set(game);
     KEEP_ASPECT.store(std::env::var("WAL_KEEP_ASPECT_RATIO").map_or(true, |v| v.trim() != "0"), Ordering::Relaxed);
     match unsafe { iat::hook("d3d8.dll", "Direct3DCreate8", create8 as *const () as usize) } {
-        Some(o) => ORIG_CREATE8.store(o, Ordering::Relaxed),
+        Some(o) => {
+            ORIG_CREATE8.store(o, Ordering::Relaxed);
+            border::in_window();
+        }
         None => log!("{game}: Direct3DCreate8 import not found, one screen"),
     }
 }
 
-/// The picture's area in the window (left, top, width, height, 0..1).
+/// The picture's area in the window (left, top, width, height, 0..1); in the Sinden frame's
+/// inside with it (the guns' whole screen then, mapped by the launcher).
 pub fn picture_area() -> (f32, f32, f32, f32) {
     let f = |i: usize| AREA[i].load(Ordering::Relaxed) as f32 / 65536.0;
     (f(0), f(1), f(2), f(3))
@@ -188,6 +194,26 @@ unsafe extern "system" fn create_device(d3d: P, adapter: u32, kind: u32, window:
     hr
 }
 
+/// The Sinden frame around `picture`: when it moved, and again now and then (a window over the
+/// game's may have erased it).
+fn frame(window: P, w: i32, h: i32, picture: [i32; 4]) {
+    const EVERY: u32 = 30;
+    static LAST: std::sync::Mutex<([i32; 6], u32)> = std::sync::Mutex::new(([0; 6], 0));
+    let place = [w, h, picture[0], picture[1], picture[2], picture[3]];
+    {
+        let mut last = LAST.lock().unwrap();
+        if last.0 == place && last.1 > 0 {
+            last.1 -= 1;
+            return;
+        }
+        if last.0 != place {
+            log!("{}: Sinden frame around the {w}x{h} window, picture {picture:?}", game());
+        }
+        *last = (place, EVERY);
+    }
+    border::paint(window, w, h, picture);
+}
+
 /// Each device presents into its half of the picture, the picture fitted in the window.
 unsafe extern "system" fn present(dev: P, src: P, _dst: P, _window: P, dirty: P) -> HRESULT {
     let orig: unsafe extern "system" fn(P, P, P, P, P) -> HRESULT = unsafe { std::mem::transmute(ORIG_PRESENT.load(Ordering::Relaxed)) };
@@ -215,12 +241,15 @@ unsafe extern "system" fn present(dev: P, src: P, _dst: P, _window: P, dirty: P)
     AREA[1].store((py / ch * 65536.0) as u32, Ordering::Relaxed);
     AREA[2].store((pw / cw * 65536.0) as u32, Ordering::Relaxed);
     AREA[3].store((ph / ch * 65536.0) as u32, Ordering::Relaxed);
+    // the window's contents scaled into the Sinden frame
+    let (w, h) = (client.right, client.bottom);
+    let [l, t, r, b] = border::inside(w, h).unwrap_or([0, 0, w, h]);
+    let x = |x: f32| l + (x * (r - l) as f32 / cw).round() as i32;
+    let y = |y: f32| t + (y * (b - t) as f32 / ch).round() as i32;
+    if border::config().is_some() && index == 0 {
+        frame(main, w, h, [x(px), y(py), x(px + pw), y(py + ph)]);
+    }
     let half = pw / shown as f32;
-    let mut dst = RECT {
-        left: (px + half * index as f32) as i32,
-        top: py as i32,
-        right: (px + half * (index + 1) as f32) as i32,
-        bottom: (py + ph) as i32,
-    };
+    let mut dst = RECT { left: x(px + half * index as f32), top: y(py), right: x(px + half * (index + 1) as f32), bottom: y(py + ph) };
     unsafe { orig(dev, src, (&mut dst as *mut RECT).cast(), main, dirty) }
 }

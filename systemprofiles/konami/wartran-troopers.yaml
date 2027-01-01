@@ -21,6 +21,9 @@ env:
   # 1280x480 picture in it)
   WAL_WINDOW_POPUP: "1"
   WAL_WINDOW_SIZE: screen
+  # native Windows: the window stays the whole screen (the payload places the two 640x480
+  # monitors in it; shrunk to 4:3 otherwise, the desktop beside it, the guns' aim off)
+  WAL_D3D_BORDERLESS: "0"
   WAL_HIDE_CURSOR: "1"
   # the game security plug's region: GKD00UA (US), GKD00EA (Europe), GED00AA (Asia), GND00JA
   # (Japan)...

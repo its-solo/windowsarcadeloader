@@ -44,7 +44,7 @@ struct Desc {
 }
 
 pub fn begin(dev: P) -> bool {
-    if crate::border::config().is_none() {
+    if !crate::border::in_picture() {
         return false;
     }
     let mut back = std::ptr::null_mut();

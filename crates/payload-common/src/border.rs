@@ -17,6 +17,74 @@ pub fn config() -> Option<Border> {
     })
 }
 
+/// The payload draws the frame itself: several devices share the window ([`in_window`]).
+static IN_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// No frame in the Direct3D 8 devices' own pictures from now on: the game's devices each show
+/// theirs in a part of one window, the payload draws one frame around them with [`paint`].
+pub fn in_window() {
+    IN_WINDOW.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The devices' pictures take the frame (not [`in_window`]).
+pub(crate) fn in_picture() -> bool {
+    config().is_some() && !IN_WINDOW.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The part of a `w`x`h` window inside the frame (the whole screen scaled: what the guns aim
+/// over). `None` without the frame.
+pub fn inside(w: i32, h: i32) -> Option<[i32; 4]> {
+    (w > 0 && h > 0).then(|| outer_geometry(w as u32, h as u32)).flatten().map(|(inside, ..)| inside)
+}
+
+/// The frame drawn with GDI in the client area of `window` (`w`x`h`), the bezel's image or black
+/// inside it, all around `picture`, which is left untouched.
+pub fn paint(window: *mut std::ffi::c_void, w: i32, h: i32, picture: [i32; 4]) {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, BLACK_BRUSH, CreateSolidBrush, DIB_RGB_COLORS, DeleteObject, ExcludeClipRect, FillRect, GetDC,
+        GetStockObject, HALFTONE, ReleaseDC, RestoreDC, SRCCOPY, SaveDC, SetStretchBltMode, StretchDIBits,
+    };
+    let Some((inside, bx, by, rgb)) = (w > 0 && h > 0).then(|| outer_geometry(w as u32, h as u32)).flatten() else {
+        return;
+    };
+    let (ox, oy) = outline(w as u32, h as u32);
+    let rect = |[left, top, right, bottom]: [i32; 4]| RECT { left, top, right, bottom };
+    unsafe {
+        let dc = GetDC(window);
+        if dc.is_null() {
+            return;
+        }
+        let saved = SaveDC(dc);
+        ExcludeClipRect(dc, picture[0], picture[1], picture[2], picture[3]);
+        // COLORREF is 0x00BBGGRR
+        let brush = CreateSolidBrush((rgb & 0xff) << 16 | rgb & 0xff00 | rgb >> 16 & 0xff);
+        for strip in strips(w, h, bx, by, ox, oy) {
+            FillRect(dc, &rect(strip), brush);
+            ExcludeClipRect(dc, strip[0], strip[1], strip[2], strip[3]);
+        }
+        DeleteObject(brush);
+        if let Some(image) = backdrop() {
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
+            info.bmiHeader.biWidth = image.w as i32;
+            info.bmiHeader.biHeight = -(image.h as i32);
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            SetStretchBltMode(dc, HALFTONE);
+            let [l, t, r, b] = inside;
+            StretchDIBits(
+                dc, l, t, r - l, b - t, 0, 0, image.w as i32, image.h as i32,
+                image.bgra.as_ptr().cast(), &info, DIB_RGB_COLORS, SRCCOPY,
+            );
+            ExcludeClipRect(dc, l, t, r, b);
+        }
+        FillRect(dc, &rect([0, 0, w, h]), GetStockObject(BLACK_BRUSH));
+        RestoreDC(dc, saved);
+        ReleaseDC(window, dc);
+    }
+}
+
 /// Geometry in a rendering surface. Thickness and picture fractions are calculated from
 /// physical screen pixels, so Wine's fullscreen scaling cannot alter the frame's shape.
 pub fn geometry(w: u32, h: u32) -> Option<([i32; 4], i32, i32, u32)> {

@@ -5297,6 +5297,11 @@ message goes to the payload log). `wartran.rs`, `two_screens.rs`.
   fitted in the borderless screen-sized window with its aspect. During 3D scenes the game
   slides each screen's picture 8 pixels outwards (rva 0x71f5 / 0x71fe, the cabinet's gap
   between its monitors): a black band in the middle of one window, the offsets made 0.
+  With the Sinden frame, the window's contents are scaled into one frame around both screens,
+  drawn with GDI in the margins (`border::paint`; `border::in_window` turns off the one drawn in
+  each Direct3D 8 device's picture: two frames side by side). Same for Lethal Enforcers 3.
+  On native Windows the profiles set `WAL_D3D_BORDERLESS=0`: the window was shrunk to 4:3, as for
+  one 640x480 picture (the desktop beside it, the guns' aim off).
 - **Settings drive.** The settings and bookkeeping are `<second fixed drive>\D00\GxD000.CFG`
   and `GxD001.CFG` (CONFIGRATION FILE IS NOT FOUND otherwise): `GetLogicalDriveStringsA`
   reports C: and E:, the profile maps E: to the dump's `E/`, seeded once with the dump's

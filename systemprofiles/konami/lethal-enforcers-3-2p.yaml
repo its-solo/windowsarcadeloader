@@ -19,6 +19,9 @@ env:
   WAL_KONAMI_PLAYERS: "2"
   WAL_WINDOW_POPUP: "1"
   WAL_WINDOW_SIZE: screen
+  # native Windows: the window stays the whole screen (the payload places the two 640x480
+  # monitors in it; shrunk to 4:3 otherwise, the desktop beside it, the guns' aim off)
+  WAL_D3D_BORDERLESS: "0"
   # the picture (two screens, 2.67:1) stretched to the whole screen ("1": aspect kept, black
   # bars; Batocera ES: KEEP ASPECT RATIO)
   WAL_KEEP_ASPECT_RATIO: "0"
