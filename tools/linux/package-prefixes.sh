@@ -18,6 +18,12 @@ if [ "$1" = --key ]; then
     exit
 fi
 OUT=${1:?usage: $0 OUT | --key}
+runner=$(sed -n 's/^runner: *//p' crates/launcher/src/defaults.yaml)
+# an older result in OUT (CI's cache of a release before): kept when it is the same runner's, the
+# runner's fixes and the verbs it lacks installed below
+if [ -d "$OUT/wine-runners" ] && [ ! -d "$OUT/wine-runners/$runner" ]; then
+    rm -rf "$OUT/wine-runners" "$OUT/wine-prefix"
+fi
 mkdir -p "$OUT/wine-runners" "$OUT/wine-prefix"
 OUT=$(realpath "$OUT")
 layer=$(mktemp)
@@ -30,13 +36,18 @@ build() {
     game=$2
     layer=$OUT/$name.yaml
     prefix=$OUT/wine-prefix/$name.base
-    # started again after a failure: a finished prefix has its version
-    [ -f "$OUT/wine-prefix/$name.version" ] && return 0
-    rm -rf "$prefix"
+    version=$OUT/wine-prefix/$name.version
+    if [ -f "$version" ]; then
+        # finished (started again after a failure), unless the runner got its fixes since: the
+        # prefix, which holds copies of its DLLs, is updated
+        [ "$OUT/wine-runners/$runner/.wal-fixes" -nt "$version" ] || return 0
+    else
+        rm -rf "$prefix"
+    fi
     printf 'runners_dir: %s\nprefix: %s\n' "$OUT/wine-runners" "$prefix" > "$layer"
     dist/arcade-loader prepare "$game" --profile "$layer" > "$OUT/$name.log" 2>&1 || { echo "$name failed:"; cat "$OUT/$name.log"; return 1; }
     rm -f "$layer" "$OUT/$name.log" "$prefix/.wal-update-timestamp"
-    date -u +%Y%m%d%H%M%S > "$OUT/wine-prefix/$name.version"
+    date -u +%Y%m%d%H%M%S > "$version"
 }
 # side by side: each has its own wineserver and downloads
 pids=
