@@ -1784,10 +1784,11 @@ was not confirmed by a user.
 
 **Profiles.** `windows_dxvk: true` (DXVK from `runtimes\x86\dxvk`) fixes a black Windows Direct3D 9
 picture on this PC (Gouketsuji Ichizoku, KOF 2002 UM, Samurai Spirits Sen); `WAL_D3D9_ASPECT`
-("16:9" or "4:3") when the picture stays in a corner. Type X2 dumps of the set now have their
-profile under `systemprofiles/nesica/` (3D Cosplay Mahjong, Gouketsuji Ichizoku Type X2, King of
-Fighters Maximum Impact Regulation A, KOF Sky Stage, Samurai Spirits Sen, Senko no Ronde DUO);
-the same files in `systemprofiles/typex/` are deleted. `exe-index.yaml` gets the new builds'
+("16:9" or "4:3") when the picture stays in a corner. Every game of the set has a NESiCA profile under
+`systemprofiles/nesica/` (3D Cosplay Mahjong, Gouketsuji Ichizoku `gouketsuji-ichizoku-v1`, King of
+Fighters Maximum Impact Regulation A, KOF Sky Stage, Samurai Spirits Sen, Senko no Ronde DUO
+`senko-no-ronde-duo-v2`: the last two are the builds without `iDmacDrv32.dll`, with ids of their
+own); the Type X profiles in `systemprofiles/typex/` stay, they are other platform's games. `exe-index.yaml` gets the new builds'
 MD5s (52 lines: BlazBlue versions, Chaos Code, Nitroplus Blasterz, Persona 4, Ultra Street
 Fighter IV...). Dragon Dance's and Homura's extra files (`files/dragon-dance`, `files/homura`: a
 DDrawCompat `ddraw.dll`, about 2.8 MB, in the repository: to decide before a pull request).

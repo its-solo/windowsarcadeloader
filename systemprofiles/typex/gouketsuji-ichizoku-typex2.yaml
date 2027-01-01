@@ -1,8 +1,5 @@
 # Gouketsuji Ichizoku: Matsuri Senzo Kuyou (Taito, Taito Type X2, 2009) -
-# template, override values in userprofiles/nesica/gouketsuji-ichizoku-typex2.yaml.
-# Version 1.0, the original Type X2 release (folder [400800], game.exe md5 67c531455906bd225c4369d2dd714e10,
-# program version 200906230, built 2009-06-23, no iDmacDrv32.dll: not NESiCA). The NESiCAxLive
-# re-release (2012) is v1.0.1: gouketsuji-ichizoku.yaml.
+# template, override values in userprofiles/typex/gouketsuji-ichizoku-typex2.yaml.
 system: typex
 name: Gouketsuji Ichizoku - Matsuri Senzo Kuyou
 
