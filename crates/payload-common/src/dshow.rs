@@ -31,6 +31,12 @@
 //!   `VideoTextureRenderer` reads it as a `VIDEOINFOHEADER` (its size wrong: white movies).
 //!   Native Windows only (under Wine its movies stayed white with it).
 //!
+//! * `WAL_DSHOW_VIDEO_RENDERER=1`: `RenderFile` with the classic Video Renderer (one input pin)
+//!   already in the graph, which its connections try first. Senninha GP: the 3D GameStudio engine
+//!   looks for the renderer `RenderFile` chose (a filter with exactly one input pin and no output)
+//!   and puts its own texture renderer in its place; a VMR-9 (four input pins) is not found, the
+//!   video stays in Windows' own "ActiveMovie Window" (issue #212).
+//!
 //! All are installed by an IAT hook of `ole32!CoCreateInstance` in the game executable and its
 //! folder's DLLs (`late_hooks`): graphs
 //! (`CLSID_FilterGraph[NoThread]`) get the methods of their shared vtable wrapped.
@@ -86,6 +92,10 @@ static ORIG_CONNECT: AtomicUsize = AtomicUsize::new(0);
 static ORIG_RENDER: AtomicUsize = AtomicUsize::new(0);
 static LAV_FIRST: AtomicBool = AtomicBool::new(false);
 static LAV: AtomicBool = AtomicBool::new(false);
+static VIDEO_RENDERER: AtomicBool = AtomicBool::new(false);
+const CLSID_VIDEO_RENDERER: GUID = GUID::from_u128(0x70e102b0_5556_11ce_97c0_00aa0055595a);
+/// `IPin::ConnectedTo`
+const PIN_CONNECTED_TO: usize = 6;
 /// `WAL_DSHOW_REJECT`: the refused subtypes' FOURCCs (their GUIDs' first field); [`VIDEOINFO2`]
 /// for the `VIDEOINFOHEADER2` format.
 static REJECT: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
@@ -155,7 +165,8 @@ pub fn init() {
     TRACE.store(on("WAL_DSHOW_TRACE"), Ordering::Relaxed);
     LAV_FIRST.store(on("WAL_LAV_FIRST"), Ordering::Relaxed);
     LAV.store(std::env::var("WAL_LAVFILTERS").is_ok_and(|v| !v.trim().is_empty()) && !crate::registry::under_wine(), Ordering::Relaxed);
-    if !ASF_READER.load(Ordering::Relaxed) && !FIND_FILTER.load(Ordering::Relaxed) && !TRACE.load(Ordering::Relaxed) && !LAV.load(Ordering::Relaxed) && REJECT.lock().unwrap().is_empty() {
+    VIDEO_RENDERER.store(on("WAL_DSHOW_VIDEO_RENDERER"), Ordering::Relaxed);
+    if !VIDEO_RENDERER.load(Ordering::Relaxed) && !ASF_READER.load(Ordering::Relaxed) && !FIND_FILTER.load(Ordering::Relaxed) && !TRACE.load(Ordering::Relaxed) && !LAV.load(Ordering::Relaxed) && REJECT.lock().unwrap().is_empty() {
         return;
     }
     // the game and its folder's DLLs (Senninha GP: the 3D GameStudio engine's acknex.dll plays
@@ -198,7 +209,7 @@ unsafe fn patch_graph(graph: P) {
     }
     let Some(builder) = (unsafe { query(graph, &IID_IGRAPH_BUILDER) }) else { return };
     let vtable = unsafe { *(builder as *const *mut usize) };
-    if ASF_READER.load(Ordering::Relaxed) || LAV.load(Ordering::Relaxed) {
+    if ASF_READER.load(Ordering::Relaxed) || LAV.load(Ordering::Relaxed) || VIDEO_RENDERER.load(Ordering::Relaxed) {
         unsafe { patch_slot(vtable, GRAPH_RENDER_FILE, render_file as *const () as usize, &ORIG_RENDER_FILE) };
         log!("dshow: IGraphBuilder::RenderFile wrapped");
     }
@@ -576,6 +587,73 @@ fn wide_to_string(s: *const u16) -> String {
 }
 
 unsafe extern "system" fn render_file(graph: P, file: *const u16, playlist: *const u16) -> HRESULT {
+    if !VIDEO_RENDERER.load(Ordering::Relaxed) {
+        return unsafe { build_file(graph, file, playlist) };
+    }
+    let renderer = unsafe { add_video_renderer(graph) };
+    let hr = unsafe { build_file(graph, file, playlist) };
+    if let Some(renderer) = renderer {
+        let used = unsafe { connected(renderer) };
+        log!("dshow: RenderFile({}) -> {hr:#x}, its picture in the classic Video Renderer: {used}", wide_to_string(file));
+        if !used {
+            // (a sound alone, or a graph built again without it)
+            let remove: unsafe extern "system" fn(P, P) -> HRESULT = unsafe { std::mem::transmute(method(graph, GRAPH_REMOVE_FILTER)) };
+            unsafe { remove(graph, renderer) };
+        }
+        unsafe { release(renderer) };
+    }
+    hr
+}
+
+/// The classic Video Renderer added to `graph` (`WAL_DSHOW_VIDEO_RENDERER`).
+unsafe fn add_video_renderer(graph: P) -> Option<P> {
+    let co_create: CoCreateFn = unsafe { std::mem::transmute(ORIG_CO_CREATE.load(Ordering::Relaxed)) };
+    let mut renderer: P = std::ptr::null_mut();
+    let hr = unsafe { co_create(&CLSID_VIDEO_RENDERER, std::ptr::null_mut(), CLSCTX_INPROC_SERVER, &IID_IBASE_FILTER, &mut renderer) };
+    if hr < 0 || renderer.is_null() {
+        log!("dshow: no classic Video Renderer ({hr:#x})");
+        return None;
+    }
+    let add_filter: unsafe extern "system" fn(P, P, *const u16) -> HRESULT = unsafe { std::mem::transmute(method(graph, GRAPH_ADD_FILTER)) };
+    let name: Vec<u16> = "Video Renderer\0".encode_utf16().collect();
+    let hr = unsafe { add_filter(graph, renderer, name.as_ptr()) };
+    if hr < 0 {
+        log!("dshow: classic Video Renderer not added ({hr:#x})");
+        unsafe { release(renderer) };
+        return None;
+    }
+    Some(renderer)
+}
+
+/// Whether a pin of `filter` is connected.
+unsafe fn connected(filter: P) -> bool {
+    unsafe {
+        let enum_pins: unsafe extern "system" fn(P, *mut P) -> HRESULT = std::mem::transmute(method(filter, FILTER_ENUM_PINS));
+        let mut pins: P = std::ptr::null_mut();
+        if enum_pins(filter, &mut pins) < 0 || pins.is_null() {
+            return false;
+        }
+        let next: unsafe extern "system" fn(P, u32, *mut P, *mut u32) -> HRESULT = std::mem::transmute(method(pins, ENUM_NEXT));
+        let mut found = false;
+        while !found {
+            let mut pin: P = std::ptr::null_mut();
+            let mut fetched = 0u32;
+            if next(pins, 1, &mut pin, &mut fetched) != S_OK || fetched == 0 {
+                break;
+            }
+            let connected_to: unsafe extern "system" fn(P, *mut P) -> HRESULT = std::mem::transmute(method(pin, PIN_CONNECTED_TO));
+            let mut peer: P = std::ptr::null_mut();
+            found = connected_to(pin, &mut peer) >= 0 && !peer.is_null();
+            release(peer);
+            release(pin);
+        }
+        release(pins);
+        found
+    }
+}
+
+/// `RenderFile` as Windows builds it, or through the filters the options ask for.
+unsafe fn build_file(graph: P, file: *const u16, playlist: *const u16) -> HRESULT {
     let orig: RenderFileFn = unsafe { std::mem::transmute(ORIG_RENDER_FILE.load(Ordering::Relaxed)) };
     let name = wide_to_string(file);
     let lower = name.to_ascii_lowercase();
@@ -598,6 +676,11 @@ unsafe extern "system" fn render_file(graph: P, file: *const u16, playlist: *con
             // Windows' own filters played the sound only (Come On Baby! 2's MPEG-2 movie: no
             // decoder, "pVW->put_Owner ERROR" without a video renderer): built again with LAV
             unsafe { remove_all_filters(graph) };
+            if VIDEO_RENDERER.load(Ordering::Relaxed)
+                && let Some(renderer) = unsafe { add_video_renderer(graph) }
+            {
+                unsafe { release(renderer) };
+            }
         }
         let lav = unsafe { render_lav(graph, file) };
         log!("dshow: RenderFile({name}) failed ({hr:#x}), through LAV Filters -> {lav:#x}");

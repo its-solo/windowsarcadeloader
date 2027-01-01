@@ -855,6 +855,8 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
     decoders, LAV Video decoding WMV itself (it hands it to Microsoft's `wmvdecod.dll` by
     default). On for SEGA Rally 3, whose 18 preloaded WMV videos crashed in that decoder on a
     Windows 10 PC (issue #211); without it the game loads `wmvdecod.dll`, with it never.
+  * `WAL_DSHOW_VIDEO_RENDERER=1` (Senninha GP): `RenderFile` with the classic Video Renderer (one
+    input pin) already in the graph, which its connections try first; taken out again when unused.
   * `WAL_DSHOW_TRACE=1`: logs FindFilterByName and IGraphBuilder::Connect calls.
   GE-Proton 11 has no GStreamer backend: winedmo (FFmpeg) is the only media path; its
   `demuxer_destroy` faults during probing are caught by Wine.
@@ -8295,6 +8297,18 @@ dump's is a community one, with its source in `src/`): the payload is installed 
   (credits) for `part=1` (plays): the screens show JOGO LIVRE. `WAL_FREEPLAY` sets it at start
   (off: back to 1 for 0 when it was free); the engine reads the file before it loads its plugins,
   so when the payload changes it the menus are started again (once).
+- **Videos.** The engine plays them with `RenderFile`, looks for the renderer Windows chose (a
+  filter with exactly one input pin, no output) and connects its own `TextureRenderer` (RGB24) in
+  its place. A renderer with more pins (a VMR-9 has four) is not found: the video stays in
+  Windows' own "ActiveMovie Window" over the game (issue #212).
+  `WAL_DSHOW_VIDEO_RENDERER=1` puts the classic one-pin Video Renderer in the graph first.
+- **Plugins' relocations.** `DLLrank.dll`, `DLLconfiguracao.dll` and `DLLStatis.dll` list each of
+  their relocations twice: where Windows cannot load them at their preferred base they crash and
+  the menus stay on "carregando!". The engine's `LoadLibraryA` loads corrected copies, written in
+  the run directory's `bin\wal\`.
+- Verified on a Windows 11 PC (2027-01-01): attract with its videos in the game's 4:3 picture; a
+  VMR-9 forced into the graph gives the reporter's 816x639 "ActiveMovie Window". Races untested
+  there.
 - `A6_DLLAPI` (the engine's plugin entry) is shared with Pop Moto's library (lib.rs): Pop Moto's
   script patches only on its board.
 - Verified headless (2026-11-10): attract, coins (CRÉDITOS), free play (JOGO LIVRE), pilot and
