@@ -3,8 +3,8 @@
 system: typex
 name: Chase H.Q. 2
 
-# Direct3D 9 (DXVK), its own 800x600 fullscreen mode (Wine scales it to the screen; a forced
-# bigger back buffer left its 800x600 viewport in the corner).
+# Direct3D 9 (DXVK), 800x600 (a forced bigger back buffer left its 800x600 viewport in the
+# corner): a borderless window over the screen, see WAL_D3D_BORDERLESS.
 # Its cabinet link is DirectPlay 8 (TCP/IP peer, port 13400): even a single cabinet hosts a
 # session at boot, and wine's IDirectPlay8Peer::Host is a stub (DPNERR_GENERIC): NETWORK
 # CHECKING forever. Microsoft's dpnet.
@@ -51,6 +51,12 @@ input:
       KEY_LEFTALT: brake
 
 env:
+  # its 800x600 fullscreen mode made a borderless window over the screen, on Linux too, the
+  # picture at 4:3 with black sides; WAL_KEEP_ASPECT_RATIO "0": stretched to the whole screen
+  # (issue #194)
+  WAL_D3D_BORDERLESS: "1"
+  WAL_D3D9_ASPECT: "4:3"
+  WAL_KEEP_ASPECT_RATIO: "1"
   WAL_TYPEX_JVS_ANALOG_INPUTS: ",,lx,accel,brake"
   # Force feedback: the wheel motor command of its I/O output word (payload ffb.rs).
   WAL_TYPEX_FFB: chase-hq-2
@@ -66,6 +72,17 @@ env:
   # codec, WMV9VCM.dll, extracted from the dump's wmv9VCMsetup.exe into the game folder
   # (cabextract -F WMV9VCM.dll wmv9VCMsetup.exe), registered at startup (as Gaia Attack 4).
   WAL_VFW_CODECS: vidc.wmv3=WMV9VCM.dll
+
+# The game's own options, for the GUI's Options tab (its env variables above).
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's 4:3 picture with its aspect kept, black bars on a wider screen.
+          Off: stretched to the whole screen.
 
 # Control names (the GUI's mapping rows).
 controls:

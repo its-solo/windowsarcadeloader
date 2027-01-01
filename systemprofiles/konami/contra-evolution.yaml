@@ -22,6 +22,19 @@ env:
   # the letterbox's swap chain: kept a borderless window over the screen, on Linux too
   WAL_D3D9_ASPECT: "4:3"
   WAL_D3D_BORDERLESS: "1"
+  # "0": stretched to the whole screen (issue #194)
+  WAL_KEEP_ASPECT_RATIO: "1"
+
+# The game's own options, for the GUI's Options tab (its env variables above).
+options:
+  - title: Display
+    options:
+      - key: WAL_KEEP_ASPECT_RATIO
+        label: Keep aspect ratio
+        kind: bool
+        description: >-
+          The game's 4:3 picture with its aspect kept, black bars on a wider screen.
+          Off: stretched to the whole screen.
 
 controls:
   up: Up
