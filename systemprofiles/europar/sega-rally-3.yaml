@@ -43,6 +43,8 @@ env:
   # it reads the PC keyboard and joysticks through DirectInput
   WAL_DINPUT_DISABLE: "1"
   WAL_KEYBOARD_STATE_DISABLE: "1"
+  # Windows: its videos by LAV Filters, not Microsoft's WMV decoder (crashed on a PC, issue #211)
+  WAL_LAV_FIRST: "1"
   # cabinets on other PCs (the GUI's Common options): off, alone
   WAL_LINK: "0"
 

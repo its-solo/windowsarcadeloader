@@ -851,6 +851,10 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   * `WAL_DSHOW_ASF_READER=1`: `RenderFile` of ASF files through the WM ASF Reader (Windows'
     topology). Kept as an option; with Wine's reader the WMA Lossless audio stream of KOF's movies
     is never delivered and playback stalls.
+  * `WAL_LAV_FIRST=1` (native Windows): `RenderFile` and `Render` use LAV Filters before Windows'
+    decoders, LAV Video decoding WMV itself (it hands it to Microsoft's `wmvdecod.dll` by
+    default). On for SEGA Rally 3, whose 18 preloaded WMV videos crashed in that decoder on a
+    Windows 10 PC (issue #211); without it the game loads `wmvdecod.dll`, with it never.
   * `WAL_DSHOW_TRACE=1`: logs FindFilterByName and IGraphBuilder::Connect calls.
   GE-Proton 11 has no GStreamer backend: winedmo (FFmpeg) is the only media path; its
   `demuxer_destroy` faults during probing are caught by Wine.

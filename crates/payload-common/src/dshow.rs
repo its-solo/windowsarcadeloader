@@ -19,6 +19,11 @@
 //!   `Render` / `Connect` tried again with LAV's decoders in the graph (its connections try the
 //!   filters already in it first).
 //!
+//! * `WAL_LAV_FIRST=1` (with `WAL_LAVFILTERS`): `RenderFile` through LAV Filters first, Windows'
+//!   own path when they fail; `Render` with LAV's decoders in the graph; WMV decoded by LAV itself, which hands it to Microsoft's decoder
+//!   (`wmvdecod.dll`) by default. SEGA Rally 3: that decoder wrote past its memory on a player's
+//!   PC ("Out of memory for Tex", or a crash, issue #211).
+//!
 //! * `WAL_DSHOW_REJECT=<fourcc|VideoInfo2>,...`: the input pins of the filters the game adds
 //!   itself (`IFilterGraph::AddFilter`: its own renderers) refuse those video subtypes, or the
 //!   `VIDEOINFOHEADER2` format, so that the decoder offers its next type. Windows' WMVideo
@@ -79,6 +84,7 @@ static FIND_FILTER: AtomicBool = AtomicBool::new(false);
 static TRACE: AtomicBool = AtomicBool::new(false);
 static ORIG_CONNECT: AtomicUsize = AtomicUsize::new(0);
 static ORIG_RENDER: AtomicUsize = AtomicUsize::new(0);
+static LAV_FIRST: AtomicBool = AtomicBool::new(false);
 static LAV: AtomicBool = AtomicBool::new(false);
 /// `WAL_DSHOW_REJECT`: the refused subtypes' FOURCCs (their GUIDs' first field); [`VIDEOINFO2`]
 /// for the `VIDEOINFOHEADER2` format.
@@ -147,6 +153,7 @@ pub fn init() {
         })
         .collect();
     TRACE.store(on("WAL_DSHOW_TRACE"), Ordering::Relaxed);
+    LAV_FIRST.store(on("WAL_LAV_FIRST"), Ordering::Relaxed);
     LAV.store(std::env::var("WAL_LAVFILTERS").is_ok_and(|v| !v.trim().is_empty()) && !crate::registry::under_wine(), Ordering::Relaxed);
     if !ASF_READER.load(Ordering::Relaxed) && !FIND_FILTER.load(Ordering::Relaxed) && !TRACE.load(Ordering::Relaxed) && !LAV.load(Ordering::Relaxed) && REJECT.lock().unwrap().is_empty() {
         return;
@@ -542,6 +549,10 @@ unsafe extern "system" fn connect(graph: P, out: P, input: P) -> HRESULT {
 /// `IGraphBuilder::Render` (`WAL_LAVFILTERS`): failed, tried again with LAV's decoders.
 unsafe extern "system" fn render(graph: P, pin: P) -> HRESULT {
     let orig: unsafe extern "system" fn(P, P) -> HRESULT = unsafe { std::mem::transmute(ORIG_RENDER.load(Ordering::Relaxed)) };
+    if LAV_FIRST.load(Ordering::Relaxed) {
+        // (SEGA Rally 3: its own "ASF Reader", then Render of the reader's video pin)
+        unsafe { add_lav_decoders(graph) };
+    }
     let mut hr = unsafe { orig(graph, pin) };
     if hr < 0 && unsafe { add_lav_decoders(graph) } {
         hr = unsafe { orig(graph, pin) };
@@ -569,6 +580,13 @@ unsafe extern "system" fn render_file(graph: P, file: *const u16, playlist: *con
     let name = wide_to_string(file);
     let lower = name.to_ascii_lowercase();
     if LAV.load(Ordering::Relaxed) && !(ASF_READER.load(Ordering::Relaxed) && [".wmv", ".asf", ".wma"].iter().any(|e| lower.ends_with(e))) {
+        if LAV_FIRST.load(Ordering::Relaxed) {
+            let hr = unsafe { render_lav(graph, file) };
+            log!("dshow: RenderFile({name}) through LAV Filters first -> {hr:#x}");
+            if hr >= 0 {
+                return hr;
+            }
+        }
         let hr = unsafe { orig(graph, file, playlist) };
         if TRACE.load(Ordering::Relaxed) {
             log!("dshow: RenderFile({name}) -> {hr:#x}");
@@ -766,6 +784,30 @@ unsafe fn lav_filter(index: usize) -> Option<P> {
     (unsafe { create(factory, std::ptr::null_mut(), &IID_IBASE_FILTER, &mut filter) } >= 0 && !filter.is_null()).then_some(filter)
 }
 
+/// LAV Video decodes WMV itself (its `ILAVVideoSettings`: this instance's own settings, neither
+/// read from nor written to the user's).
+unsafe fn lav_own_wmv(filter: P) {
+    const IID_ILAV_VIDEO_SETTINGS: GUID = GUID::from_u128(0xfa40d6e9_4d38_4761_add2_71a9ec5fd32f);
+    const SET_RUNTIME_CONFIG: usize = 3;
+    const SET_USE_MS_WMV9: usize = 39;
+    const GET_USE_MS_WMV9: usize = 40;
+    let Some(settings) = (unsafe { query(filter, &IID_ILAV_VIDEO_SETTINGS) }) else {
+        log!("dshow: LAV Video without its settings: WMV stays with Microsoft's decoder");
+        return;
+    };
+    unsafe {
+        let runtime: unsafe extern "system" fn(P, i32) -> HRESULT = std::mem::transmute(method(settings, SET_RUNTIME_CONFIG));
+        let set: unsafe extern "system" fn(P, i32) -> HRESULT = std::mem::transmute(method(settings, SET_USE_MS_WMV9));
+        let get: unsafe extern "system" fn(P) -> i32 = std::mem::transmute(method(settings, GET_USE_MS_WMV9));
+        runtime(settings, 1);
+        set(settings, 0);
+        if get(settings) != 0 {
+            log!("dshow: LAV Video: Microsoft's WMV decoder not turned off");
+        }
+        release(settings);
+    }
+}
+
 /// LAV's video and audio decoders added to `graph` (once): the graph's connections try the
 /// filters already in it first.
 unsafe fn add_lav_decoders(graph: P) -> bool {
@@ -785,6 +827,9 @@ unsafe fn add_lav_decoders(graph: P) -> bool {
                 continue;
             }
             if let Some(filter) = lav_filter(index) {
+                if index == 1 && LAV_FIRST.load(Ordering::Relaxed) {
+                    lav_own_wmv(filter);
+                }
                 added |= add_filter(graph, filter, name.as_ptr()) >= 0;
                 release(filter);
             }
