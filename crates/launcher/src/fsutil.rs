@@ -10,12 +10,54 @@
 //! Mode). A hard link cannot be told from the game's own files by its type: [`is_link`] takes a
 //! file with several names for a link (a file the game creates has one).
 
+use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 #[cfg(any(windows, test))]
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result};
+
+/// The dump folder of a Unity game's own log (`-logFile Y:\SDEC\log\output_log.txt`, on a
+/// cabinet drive of the profile). `None`: no such argument, or a log beside the game.
+fn log_folder(args: &[String], drives: &BTreeMap<String, PathBuf>, game_root: &Path) -> Option<PathBuf> {
+    let file = &args[args.iter().position(|a| a.eq_ignore_ascii_case("-logFile"))? + 1..].first()?.replace('\\', "/");
+    let (letter, path) = file.split_once(":/")?;
+    let (folder, _) = path.rsplit_once('/')?;
+    let plain = Path::new(folder).components().all(|c| matches!(c, std::path::Component::Normal(_)));
+    let (_, drive) = drives.iter().find(|(l, _)| l.trim_end_matches(':').eq_ignore_ascii_case(letter))?;
+    plain.then(|| game_root.join(drive).join(folder))
+}
+
+/// The folder of the game's own log made when the dump does not have it (an empty folder, lost by
+/// many copies): Unity's player ends at its first line when it cannot open the log (Chrono
+/// Regalia, exit code 0xc0000409 on Windows, issue #218).
+pub fn make_log_folder(args: &[String], drives: &BTreeMap<String, PathBuf>, game_root: &Path) -> Result<()> {
+    if let Some(folder) = log_folder(args, drives, game_root).filter(|f| !f.is_dir()) {
+        fs::create_dir_all(&folder).with_context(|| format!("creating the game's log folder {}", folder.display()))?;
+        eprintln!("launcher: the game's log folder made: {}", folder.display());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod log_folder_tests {
+    use super::*;
+
+    #[test]
+    fn folder_on_a_cabinet_drive() {
+        let args = |v: &[&str]| v.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let drives = BTreeMap::from([("y".to_string(), PathBuf::from("AppData"))]);
+        let of = |v: &[&str]| log_folder(&args(v), &drives, Path::new("dump"));
+        assert_eq!(of(&["-c", "a.json", "-logFile", r"Y:\SDEC\log\out.txt"]), Some(PathBuf::from("dump/AppData/SDEC/log")));
+        // beside the game, at the drive's root, another drive, out of the dump, no value
+        for a in ["Player.log", r"rewrite\Player.log", r"Y:\out.txt", r"X:\log\out.txt", r"Y:\..\..\log\out.txt"] {
+            assert_eq!(of(&["-logFile", a]), None, "{a}");
+        }
+        assert_eq!(of(&["-logFile"]), None);
+        assert_eq!(of(&["-silent-crashes"]), None);
+    }
+}
 
 /// What [`link`] made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -908,6 +908,9 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
 
     wine.prepare_prefix()?;
     wine.map_game_drives(&profile.drives, game_root)?;
+    if !dry_run {
+        fsutil::make_log_folder(&profile.args, &profile.drives, game_root)?;
+    }
     wine.apply_tricks(&profile.prefix_tricks)?;
     wine.apply_tricks(&profile.tricks)?;
     let keep: Vec<&str> = profile.dll_overrides.keys().map(|d| d.trim_start_matches('*')).collect();
