@@ -1,6 +1,7 @@
 # The Fast and the Furious Drift (Raw Thrills, 2007) - template, override values in
 # userprofiles/rawthrills/fast-and-furious-drift.yaml.
 system: rawthrills
+four_three: true
 name: The Fast and the Furious Drift
 
 # Direct3D 8 game (sdaemon.exe) reading its JAMMA USB board itself: the payload (started

@@ -1,6 +1,7 @@
 # Valve Limit R (Taito, Taito Type X, driving) - template, override values in
 # userprofiles/typex/valve-limit-r.yaml.
 system: typex
+four_three: true
 name: Valve Limit R
 
 # Direct3D 9 game (DXVK). The game is launcher.exe: some dumps ship a game.exe hex-edited to

@@ -1,6 +1,7 @@
 # Melty Blood Actress Again Current Code (Sega RingWide), fighting game. Runs MBAA.exe.
 # Override values in userprofiles/ringedge/melty-blood-actress-again-current-code-ringwide.yaml.
 system: ringedge
+four_three: true
 name: Melty Blood Actress Again Current Code (RingWide)
 
 # the dump's empty _KeyConfig.ini (the PC version's pad configuration) unassigns every

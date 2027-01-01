@@ -2,6 +2,7 @@
 # values in userprofiles/typex/trouble-witches-typex.yaml. The NESiCAxLive version is
 # trouble-witches-ac (nesica/trouble-witches-ac.yaml).
 system: typex
+four_three: true
 name: 'Trouble Witches AC: Amalgam no Joutachi (Type X)'
 
 # Rainlily/Selene engine, JVS I/O on COM2.

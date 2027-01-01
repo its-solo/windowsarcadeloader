@@ -6,6 +6,7 @@
 # scripted through its ShellControl.ocx: attract, coins, player and course choice, operator menu)
 # starts the game, C:\pga_tour_golf\bin\pga_tour_golf.exe, for each play.
 system: globalvr
+four_three: true
 name: PGA TOUR Golf Championship Edition III
 
 # the shell's start page

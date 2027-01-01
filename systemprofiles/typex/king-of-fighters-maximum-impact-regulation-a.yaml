@@ -2,6 +2,7 @@
 # template, override values in
 # userprofiles/typex/king-of-fighters-maximum-impact-regulation-a.yaml.
 system: typex
+four_three: true
 name: King of Fighters Maximum Impact Regulation A
 
 # 6 buttons (b1-b6 -> btn1-b6, default mapping). Found with the keyboard in a match (user):

@@ -4,6 +4,7 @@
 # A kart racing game: a wheel, two pedals, boost, item and camera buttons. The payload is the
 # cabinet's input library (bin\s_input.dll), loaded by each of the game's programs (docs §6.3i).
 system: arcadepc
+four_three: true
 name: Senninha GP
 
 # the game's input library: the payload, in place of the dump's community one

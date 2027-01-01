@@ -1,6 +1,7 @@
 # Chaos Breaker (Taito, Taito Type X) - template, override values in
 # userprofiles/typex/chaos-breaker-typex.yaml.
 system: typex
+four_three: true
 name: Chaos Breaker
 
 # Direct3D 8 game (DXVK d3d8), JVS I/O on COM2. Same engine as the NESiCA build.

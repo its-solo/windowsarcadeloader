@@ -4,6 +4,7 @@
 # replaces libbms.dll and points shaiolib's functions at itself.
 # Override values in userprofiles/konami/silent-hill-the-arcade.yaml.
 system: konami
+four_three: true
 name: "Silent Hill: The Arcade"
 
 payload_install: [libbms.dll]

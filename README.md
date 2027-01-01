@@ -39,7 +39,7 @@ Gaelco...) start from the same launcher, GUI and images, without Wine.
   games boot, keep their players' cards and progress; cabinet link across PCs of the network.
 * **Force feedback and outputs**: wheel force feedback, rumble, gun recoil, lamps and LEDs sent
   over the network (MAME's output protocol, for MAMEHooker, BackForceFeeder...).
-* **Display**: any desktop resolution, 4:3 games kept 4:3, bezels, shader chain (FSR, CRT,
+* **Display**: any desktop resolution, 4:3 games kept 4:3 (or stretched: one setting, or per game), bezels, shader chain (FSR, CRT,
   scanlines), frame rate limit, screen rotation.
 * **Packaging**: read-only SquashFS game images with a writable overlay; saves kept outside the
   dump; Batocera integration.

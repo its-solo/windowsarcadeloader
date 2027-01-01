@@ -7,6 +7,7 @@
 # read from the launcher's resources. Two lightguns written into the game's input blocks (as
 # DemulShooter's hod3pc target) (WAL_ARCADEPC_BOARD=hotd3, docs §6.3i).
 system: arcadepc
+four_three: true
 name: The House of the Dead 3
 
 # The game imports no DLL of ours: the payload is loaded at its entry point.

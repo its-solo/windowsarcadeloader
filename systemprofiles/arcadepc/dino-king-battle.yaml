@@ -10,6 +10,7 @@
 # tab (all, dinosaurs, skills, scissors, rock, paper), red closes it. Scan during the game's
 # card scan screen (1P, then 2P) (docs §6.3i).
 system: arcadepc
+four_three: true
 name: Dino King Battle - King of Jurassic
 
 # loaded at the executable's entry point (the game imports no DLL of ours)

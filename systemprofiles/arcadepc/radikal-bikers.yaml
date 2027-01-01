@@ -5,6 +5,7 @@
 # button. The payload skips the emulator's setup dialog (windowed at the screen's 4:3
 # rectangle) and writes the board's inputs from the virtual stick (docs §6.3i).
 system: arcadepc
+four_three: true
 name: Radikal Bikers
 
 # loaded at the executable's entry point (the emulator imports no DLL of ours)

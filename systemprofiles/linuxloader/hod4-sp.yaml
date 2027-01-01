@@ -3,6 +3,7 @@
 # Run by the Linux loader (gun game, 1024x768), its input and outputs through the launcher
 # (docs/LINUXLOADER-INTEGRATION.md).
 system: linuxloader
+four_three: true
 platform: lindbergh
 name: The House of the Dead 4 Special
 

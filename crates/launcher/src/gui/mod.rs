@@ -26,7 +26,7 @@ use anyhow::{Context, Result};
 use eframe::egui;
 use serde_yaml_ng::Value;
 
-use crate::config::{self, DUMP_EXT, Dump, dump_ext, is_dump_ext, GameOption, Layers, MapTable, OptionKind, Profile, USER_PROFILES};
+use crate::config::{self, DUMP_EXT, Dump, dump_ext, is_dump_ext, GameOption, Layers, MapTable, OptionKind, Profile, SETTINGS, USER_PROFILES};
 use crate::squashfs::{self, DumpFile};
 use crate::mapping::RawKey;
 use crate::eamuse_card;
@@ -42,8 +42,6 @@ use capture::InputEvent;
 
 /// `userprofiles/` file of the games' dumps: `<system>/<game>: <folder or SquashFS image>`.
 const GAMEDIRS: &str = "gamedirs.yaml";
-/// `userprofiles/` file of the GUI's global settings ([`Settings`]).
-const SETTINGS: &str = "settings.yaml";
 const LOG_LINES: usize = 400;
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -228,6 +226,9 @@ struct App {
     debug_logs: bool,
     /// Every game launched without its bezel artwork (`--no-bezel`), saved in [`SETTINGS`].
     no_bezel: bool,
+    /// The 4:3 games stretched to the screen unless their own option says otherwise
+    /// ([`config::stretch_43_setting`]), saved in [`SETTINGS`].
+    stretch_43: bool,
     selected: Option<usize>,
     game: Option<Selected>,
     gamedirs: BTreeMap<String, PathBuf>,
@@ -346,7 +347,7 @@ impl App {
         };
         drop(profiles);
         games.sort_by_key(|g| g.name.to_lowercase());
-        let Settings { no_bezel, installed_only, favourites_only, favourites, mut platforms } = read_settings(&root);
+        let Settings { no_bezel, stretch_43, installed_only, favourites_only, favourites, mut platforms } = read_settings(&root);
         // one no game has any more would hide every game, unlisted
         platforms.retain(|p| games.iter().any(|g| g.platform == *p));
         let gamedirs = read_gamedirs(&root).unwrap_or_else(|e| {
@@ -393,6 +394,7 @@ impl App {
             platforms,
             debug_logs: false,
             no_bezel,
+            stretch_43,
             selected: None,
             game: None,
             gamedirs,
@@ -1306,6 +1308,7 @@ impl App {
     fn save_settings(&mut self) {
         let settings = Settings {
             no_bezel: self.no_bezel,
+            stretch_43: self.stretch_43,
             installed_only: self.installed_only,
             favourites_only: self.favourites_only,
             favourites: self.favourites.clone(),
@@ -1315,6 +1318,15 @@ impl App {
             Ok(()) => format!("saved {}", self.root.join(USER_PROFILES).join(SETTINGS).display()),
             Err(e) => format!("{e:#}"),
         };
+    }
+
+    /// The open game's profile read again (a global setting changed its defaults).
+    fn reload_game(&mut self) {
+        let Some(sel) = &mut self.game else { return };
+        match Layers::load(&sel.layers.id, &self.root).and_then(|layers| Ok((layers.profile(&self.root)?, layers))) {
+            Ok((profile, layers)) => (sel.profile, sel.layers) = (profile, layers),
+            Err(e) => self.status = format!("{e:#}"),
+        }
     }
 
     /// Stars the game, or removes its star.
@@ -2871,6 +2883,18 @@ impl eframe::App for App {
                     ui.toggle_value(&mut self.show_eamuse, "🎫 e-Amusement card")
                         .on_hover_text("your player card in every Konami game: card id and PIN");
                 });
+                ui.separator();
+                if ui
+                    .checkbox(&mut self.stretch_43, "Stretch 4:3 games")
+                    .on_hover_text(
+                        "Every 4:3 game the loader can stretch: its picture over the whole screen, no black bars \
+                         (saved). A game's own \"Keep aspect ratio\", in its Options tab, wins.",
+                    )
+                    .changed()
+                {
+                    self.save_settings();
+                    self.reload_game();
+                }
             });
         });
         // Esc (window focused, no game running, no input awaited) quits, as Exit
@@ -2940,6 +2964,8 @@ fn star_button(ui: &mut egui::Ui, favourite: bool, size: f32) -> egui::Response 
 struct Settings {
     #[serde(default)]
     no_bezel: bool,
+    #[serde(default)]
+    stretch_43: bool,
     #[serde(default)]
     installed_only: bool,
     #[serde(default)]

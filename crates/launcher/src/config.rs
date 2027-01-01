@@ -15,6 +15,13 @@ pub const USER_PROFILES: &str = "userprofiles";
 /// The common crosshair option (`1`/`0`), in `env`: a game profile setting it (its default)
 /// can show crosshairs; the GUI's Common options and Batocera's CROSSHAIRS change it.
 pub const CROSSHAIR_ENV: &str = "WAL_CROSSHAIR";
+/// The picture's aspect kept (`1`) or stretched to the whole screen (`0`).
+pub const KEEP_ASPECT_ENV: &str = "WAL_KEEP_ASPECT_RATIO";
+/// A 4:3 game (`four_three`) stretched too: the payloads keep the others' 4:3 picture whatever
+/// [`KEEP_ASPECT_ENV`]. Set by [`Profile::stretch_four_three`].
+pub const STRETCH_43_ENV: &str = "WAL_STRETCH_43";
+/// `userprofiles/` file of the GUI's global settings.
+pub const SETTINGS: &str = "settings.yaml";
 /// The game's sound level in percent (every game: the payload's audio session volume); the
 /// GUI's Common options change it.
 pub const VOLUME_ENV: &str = "WAL_VOLUME";
@@ -146,6 +153,9 @@ pub struct Profile {
     /// The game can run split screen (two linked instances, [`crate::split`]): the common
     /// option (`WAL_SPLITSCREEN`, the GUI's, Batocera's 2 PLAYERS SPLITSCREEN) applies to it.
     pub splitscreen: bool,
+    /// A 4:3 game whose picture the loader can stretch: [`KEEP_ASPECT_ENV`] applies to it, its
+    /// default the GUI's "Stretch 4:3 games" setting ([`stretch_43_setting`]).
+    pub four_three: bool,
     pub reshade_files: Vec<String>,
     pub exe_fixed_base: bool,
     pub large_address_aware: bool,
@@ -712,6 +722,7 @@ impl Profile {
             *src = PathBuf::from(expand_env(&src.to_string_lossy(), &profile.env));
         }
         profile.add_common_options();
+        profile.stretch_four_three();
         profile.apply_ffb_strength();
         keyboard_follows_gamepad(&mut profile.input);
         Ok(profile)
@@ -727,6 +738,28 @@ impl Profile {
         };
         self.uses("lx") && self.controls.get("lx").is_some_and(steering)
             || self.env.iter().any(|(k, v)| k != FFB_ENV && k.contains("_FFB") && v != "0")
+    }
+
+    /// A 4:3 game with the aspect not kept: what stretches its picture to the whole screen.
+    fn stretch_four_three(&mut self) {
+        if !self.four_three || self.env.get(KEEP_ASPECT_ENV).is_none_or(|v| v.trim() != "0") {
+            return;
+        }
+        self.env.insert(STRETCH_43_ENV.into(), "1".into());
+        // a window of the picture's rectangle: the whole screen
+        if let Some(size) = self.env.get_mut("WAL_WINDOW_SIZE").filter(|v| v.trim() == "aspect") {
+            *size = "picture".into();
+        }
+        // a desktop of the game's own, fitted on the screen: stretched over it
+        if self.env.contains_key("WAL_DESKTOP_SIZE") {
+            self.env.entry("WAL_DESKTOP_STRETCH".into()).or_insert_with(|| "1".into());
+        }
+        // Linux: a fullscreen device's picture is scaled by Wine, its aspect always kept: its
+        // window a borderless one over the screen, as on native Windows (`win/host.rs`)
+        let sized = ["WAL_D3D9_WINDOWED_SIZE", "WAL_GL_SIZE", "WAL_GL_CORNER"].iter().any(|k| self.env.contains_key(*k));
+        if !sized && self.system != crate::linuxloader::SYSTEM {
+            self.env.entry("WAL_D3D_BORDERLESS".into()).or_insert_with(|| "1".into());
+        }
     }
 
     /// [`FFB_ENV`] over the effects' gains, not the overall one: a wheel's driver keeps that one
@@ -762,6 +795,15 @@ impl Profile {
                 "Crosshairs",
                 "Each player's crosshair shown where the gun (or mouse) aims. Batocera: CROSSHAIRS in the \
                  game's advanced settings.",
+            ));
+        }
+        if self.four_three && !declared(KEEP_ASPECT_ENV) {
+            common.push(option(
+                KEEP_ASPECT_ENV,
+                "Keep aspect ratio",
+                "The game's 4:3 picture with its aspect kept, black bars on a wider screen. Off: stretched to \
+                 the whole screen. Its default for every 4:3 game: \"Stretch 4:3 games\" at the top of the window. \
+                 Batocera: KEEP ASPECT RATIO in the game's advanced settings.",
             ));
         }
         if FREEPLAY_SYSTEMS.contains(&self.system.as_str()) && !declared(FREEPLAY_ENV) {
@@ -1002,6 +1044,25 @@ pub fn on_batocera() -> bool {
     cfg!(unix) && Path::new("/userdata/system").is_dir()
 }
 
+/// The GUI's "Stretch 4:3 games" setting (`stretch_43` in `userprofiles/settings.yaml`).
+pub fn stretch_43_setting(root: &Path) -> bool {
+    let path = root.join(USER_PROFILES).join(SETTINGS);
+    path.is_file() && read_yaml(&path).is_ok_and(|v| v.get("stretch_43").and_then(Value::as_bool) == Some(true))
+}
+
+/// The default of a 4:3 game's [`KEEP_ASPECT_ENV`] in `base`: off with the "Stretch 4:3 games"
+/// setting, else its profile's, else on. The game's own user profile goes over it.
+fn four_three_default(base: &mut Value, stretch: bool) {
+    if base.get("four_three").and_then(Value::as_bool) != Some(true) {
+        return;
+    }
+    let set = base.get("env").is_some_and(|e| e.get(KEEP_ASPECT_ENV).is_some());
+    if stretch || !set {
+        let keep = if stretch { "0" } else { "1" };
+        merge(base, serde_yaml_ng::to_value(BTreeMap::from([("env", BTreeMap::from([(KEEP_ASPECT_ENV, keep)]))])).expect("a mapping"));
+    }
+}
+
 /// The machine's settings over `value`: `launcher.yaml` (the package's, replaced by an update),
 /// then `launcher.local.yaml` (the user's own, in no package), then the GUI's exit combo, each optional.
 fn merge_machine(value: &mut Value, root: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
@@ -1096,6 +1157,7 @@ impl Layers {
             merge(&mut base, read_yaml(&template)?);
             sources.push(template);
         }
+        four_three_default(&mut base, stretch_43_setting(root));
         let user = if user_path.exists() { read_yaml(&user_path)? } else { Value::Mapping(Mapping::new()) };
         // `<system>/<game>` on every platform (Windows paths join with `\`)
         let id = rel.with_extension("").components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
@@ -1608,6 +1670,43 @@ options:
         // no wheel, no force feedback: not shown
         assert!(!common_keys(&load("system: typex\ncontrols: {lx: Gun aim (x)}\n")).contains(&FFB_ENV));
         assert!(!common_keys(&load("system: typex\ncontrols: {lx: none, b1: Punch}\n")).contains(&FFB_ENV));
+    }
+
+    #[test]
+    fn stretch_43_games() {
+        let root = std::env::temp_dir().join(format!("wal-stretch43-{}", std::process::id()));
+        let write = |rel: &str, text: &str| {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write("systemprofiles/typex/old.yaml", "system: typex\nfour_three: true\nenv: {WAL_WINDOW_SIZE: aspect}\n");
+        write("systemprofiles/typex/wide.yaml", "system: typex\n");
+        let load = |id: &str| Layers::load(id, &root).unwrap().profile(&root).unwrap();
+        let get = |p: &Profile, key: &str| p.env.get(key).cloned();
+        let kept = |p: &Profile| {
+            assert_eq!(get(p, KEEP_ASPECT_ENV).as_deref(), Some("1"));
+            assert_eq!(get(p, STRETCH_43_ENV), None);
+            assert_eq!(get(p, "WAL_WINDOW_SIZE").as_deref(), Some("aspect"));
+        };
+        let stretched = |p: &Profile| {
+            assert_eq!(get(p, KEEP_ASPECT_ENV).as_deref(), Some("0"));
+            assert_eq!(get(p, STRETCH_43_ENV).as_deref(), Some("1"));
+            assert_eq!(get(p, "WAL_WINDOW_SIZE").as_deref(), Some("picture"));
+        };
+        kept(&load("old"));
+        assert!(common_keys(&load("old")).contains(&KEEP_ASPECT_ENV));
+        // the setting: every 4:3 game, no other; a game's own choice wins both ways
+        write("userprofiles/settings.yaml", "stretch_43: true\n");
+        stretched(&load("old"));
+        assert_eq!(get(&load("wide"), KEEP_ASPECT_ENV), None);
+        assert!(!common_keys(&load("wide")).contains(&KEEP_ASPECT_ENV));
+        write("userprofiles/typex/old.yaml", "env: {WAL_KEEP_ASPECT_RATIO: '1'}\n");
+        kept(&load("old"));
+        write("userprofiles/settings.yaml", "stretch_43: false\n");
+        write("userprofiles/typex/old.yaml", "env: {WAL_KEEP_ASPECT_RATIO: '0'}\n");
+        stretched(&load("old"));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

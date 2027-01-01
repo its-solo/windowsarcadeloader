@@ -5,6 +5,7 @@
 # starts the game, C:\Orion\bh2002\BH2.exe, for each play (payload beachhead.rs). Both read the
 # turret through GVRInputRaw.dll: the payload takes its place (payload gvrinput.rs).
 system: globalvr
+four_three: true
 name: Beach Head 2002
 
 # The start page, then the cabinet's 640x480 screen mode (the frontend's default is 800x600, its

@@ -503,10 +503,11 @@ fn screen_placeholders(arg: &str, (sw, sh): (u32, u32), env: &std::collections::
 /// The gamescope arguments with the `fit` scaler (`-S fit`, `--scaler fit`) made `stretch`
 /// when `stretch` (the profile's `WAL_KEEP_ASPECT_RATIO=0`, Batocera ES's KEEP ASPECT RATIO
 /// off) and the game's screen is not 4:3: wide games fill a 4:3 screen, 4:3 games (Beach Head's
-/// 640x480 shells, Need for Speed's 800x600) keep their aspect, black bars on a wide screen.
-fn stretched(conf: &config::GamescopeConfig, stretch: bool) -> config::GamescopeConfig {
+/// 640x480 shells, Need for Speed's 800x600) keep their aspect, black bars on a wide screen,
+/// unless `stretch_43` ([`config::STRETCH_43_ENV`]).
+fn stretched(conf: &config::GamescopeConfig, stretch: bool, stretch_43: bool) -> config::GamescopeConfig {
     let mut args = conf.args.clone();
-    let four_three = conf.width > 0 && conf.width * 3 == conf.height * 4;
+    let four_three = !stretch_43 && conf.width > 0 && conf.width * 3 == conf.height * 4;
     if stretch && !four_three {
         for i in 1..args.len() {
             if matches!(args[i - 1].as_str(), "-S" | "--scaler") && args[i] == "fit" {
@@ -1145,7 +1146,8 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
         && profile.gamescope.enabled
         && let Some((size, aspect)) = gamescope_window(profile.env.get("WAL_WINDOW_SIZE").map(String::as_str), (profile.gamescope.width, profile.gamescope.height))
     {
-        wine.set_env("WAL_WINDOW_SIZE", size);
+        // (a stretched 4:3 game: the whole screen)
+        wine.set_env("WAL_WINDOW_SIZE", if profile.env.contains_key(config::STRETCH_43_ENV) { "picture" } else { size });
         if !profile.env.contains_key("WAL_D3D9_ASPECT") {
             wine.set_env("WAL_D3D9_ASPECT", &aspect);
         }
@@ -1240,19 +1242,20 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
         }
         // KEEP ASPECT RATIO off: gamescope's fit scaler stretches instead
         let stretch = profile.env.get("WAL_KEEP_ASPECT_RATIO").is_some_and(|v| v.trim() == "0");
+        let stretch_43 = profile.env.contains_key(config::STRETCH_43_ENV);
         if opts.headless {
             // the background programs in the same gamescope (one X display: a Wine call crossing
             // two, e.g. ClipCursor, ends the game with an X BadWindow error)
             if !relaunched && !profile.background.is_empty() {
                 cmd = with_background(cmd, profile.background.iter().filter_map(|p| background_command(p)).collect(), profile.background_wait_ms);
             }
-            cmd = gamescope(&stretched(&headless_gamescope(&profile.gamescope), stretch), cmd);
+            cmd = gamescope(&stretched(&headless_gamescope(&profile.gamescope), stretch, stretch_43), cmd);
         } else if use_gamescope {
             // the background programs in its X display too (as headless)
             if !relaunched && !profile.background.is_empty() {
                 cmd = with_background(cmd, profile.background.iter().filter_map(|p| background_command(p)).collect(), profile.background_wait_ms);
             }
-            cmd = gamescope(&stretched(&profile.gamescope, stretch), cmd);
+            cmd = gamescope(&stretched(&profile.gamescope, stretch, stretch_43), cmd);
         }
         // own process group: whatever the game leaves (gamescope's reaper and its children) is
         // killed with it at the end
@@ -1487,6 +1490,18 @@ fn portrait_gamescope((w, h): (u32, u32)) -> Vec<(&'static str, String)> {
         ("WAL_D3D9_ASPECT", format!("{}:{}", w / g, h / g)),
         ("WAL_GL_SIZE", format!("{w}x{h}")),
     ]
+}
+
+#[cfg(test)]
+mod stretched_tests {
+    #[test]
+    fn four_three_only_when_asked() {
+        let conf = crate::config::GamescopeConfig { enabled: true, bin: "gamescope".into(), width: 800, height: 600, args: ["-S", "fit", "-f"].map(String::from).to_vec(), narrow_screen_only: false };
+        let scaler = |stretch, stretch_43| super::stretched(&conf, stretch, stretch_43).args[1].clone();
+        assert_eq!(scaler(false, false), "fit");
+        assert_eq!(scaler(true, false), "fit");
+        assert_eq!(scaler(true, true), "stretch");
+    }
 }
 
 #[cfg(test)]

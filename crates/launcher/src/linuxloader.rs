@@ -434,10 +434,11 @@ pub fn run(profile: &Profile, opts: &RunOptions, script: Option<crate::script::S
             cmd.env("WAL_GUN_COUNT", count.to_string());
         }
         let stretch = profile.env.get("WAL_KEEP_ASPECT_RATIO").is_some_and(|v| v.trim() == "0");
+        let stretch_43 = profile.env.contains_key(crate::config::STRETCH_43_ENV);
         if opts.headless {
-            cmd = gamescope(&stretched(&headless_gamescope(&profile.gamescope), stretch), cmd);
+            cmd = gamescope(&stretched(&headless_gamescope(&profile.gamescope), stretch, stretch_43), cmd);
         } else if use_gamescope {
-            cmd = gamescope(&stretched(&profile.gamescope, stretch), cmd);
+            cmd = gamescope(&stretched(&profile.gamescope, stretch, stretch_43), cmd);
         }
         // own process group: whatever the game leaves is killed with it at the end
         own_group(&mut cmd);

@@ -4,6 +4,7 @@
 # and its operator clock.
 # Override values in userprofiles/konami/contra-evolution.yaml.
 system: konami
+four_three: true
 name: "Contra: Evolution"
 
 # The dump's d3d9.dll is DXVK: Wine's own is used.

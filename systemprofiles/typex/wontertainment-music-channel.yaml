@@ -1,6 +1,7 @@
 # Won!Tertainment Music Channel (Capcom, Taito Type X, 2009, version 4) - template, override
 # values in userprofiles/typex/wontertainment-music-channel.yaml.
 system: typex
+four_three: true
 name: Won!Tertainment Music Channel
 
 # A kids' rhythm game on a touch screen with a robot dog toy (the Idol Puppy, infrared on COM1),

@@ -101,6 +101,9 @@ reshade: true
 # The game can run split screen (two linked instances, one per player, on one PC: its payload
 # links cabinets): the common option WAL_SPLITSCREEN below applies to it.
 splitscreen: false
+# A 4:3 game whose picture the loader can stretch to the screen: the common option Keep aspect
+# ratio (WAL_KEEP_ASPECT_RATIO), on by default, off with the GUI's "Stretch 4:3 games" setting.
+four_three: false
 # A game drawing the split screen itself, in one instance: the settings merged over its profile
 # when WAL_SPLITSCREEN is on (Gundam: Spirits of Zeon's 2 player mode).
 splitscreen_own: {}

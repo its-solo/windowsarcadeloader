@@ -44,7 +44,7 @@
 //!   a part of the window without `D3DSWAPEFFECT_COPY`: a Windows user's Fast & Furious window
 //!   stayed undrawn, invisible). Without `WAL_D3D9_ASPECT` the picture keeps its back buffer's
 //!   aspect, unless `WAL_KEEP_ASPECT_RATIO=0` and the game is not 4:3 (a wide game stretched over
-//!   a 4:3 screen; 4:3 games always keep it); with it, the whole screen and its letterbox.
+//!   a 4:3 screen; 4:3 games keep it without `WAL_STRETCH_43=1`); with it, the whole screen and its letterbox.
 //!   `WAL_D3D9_WINDOWED_SIZE` wins over it.
 //! * `WAL_D3D9_MAX_FPS=<n>`: `Present` waits so that frames come at most `n` per second (d3d9
 //!   and d3d8; 60 by default in the launcher's defaults, 0: no limit). Games timed by frames
@@ -1326,6 +1326,12 @@ pub fn set_windowed_size(w: u32, h: u32) {
     }
 }
 
+/// `WAL_STRETCH_43=1` (the launcher's, for a 4:3 game with `WAL_KEEP_ASPECT_RATIO=0`): a 4:3
+/// picture stretched over the screen too.
+pub fn stretch_43() -> bool {
+    std::env::var("WAL_STRETCH_43").is_ok_and(|v| v.trim() == "1")
+}
+
 /// `WAL_D3D_BORDERLESS=1`.
 pub fn borderless() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1339,7 +1345,7 @@ fn borderless_aspect(w: u32, h: u32) {
     if ASPECT_FIXED.load(Ordering::Relaxed) {
         return;
     }
-    let stretch = std::env::var("WAL_KEEP_ASPECT_RATIO").is_ok_and(|v| v.trim() == "0") && w * 3 != h * 4;
+    let stretch = std::env::var("WAL_KEEP_ASPECT_RATIO").is_ok_and(|v| v.trim() == "0") && (w * 3 != h * 4 || stretch_43());
     let aspect = (!stretch).then_some((w, h));
     let mut current = BORDERLESS_ASPECT.lock().unwrap();
     if *current != aspect {

@@ -1,6 +1,7 @@
 # Chase H.Q. 2 (Taito, Taito Type X2) - template, override values in
 # userprofiles/typex/chase-hq-2.yaml.
 system: typex
+four_three: true
 name: Chase H.Q. 2
 
 # Direct3D 9 (DXVK), 800x600 (a forced bigger back buffer left its 800x600 viewport in the

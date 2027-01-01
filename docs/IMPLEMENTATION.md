@@ -13148,6 +13148,19 @@ apm3 (`Credit_isFreePlay`), Konami (`freeplay.rs`, coin.xml, ARK settings, Bishi
 terminal. The GUI shows it in the Common options of these systems' games
 (`config::FREEPLAY_SYSTEMS`); Batocera's FREE PLAY (`wal_freeplay`) writes it.
 
+### 6.6b Stretched 4:3 games (`four_three`, `WAL_KEEP_ASPECT_RATIO`)
+
+A 4:3 game keeps its shape on a wide screen. `four_three: true` in a profile marks one whose
+picture the loader can stretch (checked game by game on a 16:9 screen): it gets the common option
+"Keep aspect ratio" (`WAL_KEEP_ASPECT_RATIO`). Its default is on, or off with the GUI's global
+"Stretch 4:3 games" setting (`stretch_43` in `userprofiles/settings.yaml`, `Layers::load`); the
+game's own user profile, then a frontend's `--profile`, win over it. Off, the launcher
+(`Profile::stretch_four_three`) sets `WAL_STRETCH_43=1`, which lifts the payloads' "a 4:3 picture is
+always kept" (`borderless_aspect`, `glscale.rs`, gamescope's `fit` scaler), turns an `aspect` window
+into a `picture` one and, where the profile sizes nothing, sets `WAL_D3D_BORDERLESS` on Linux too
+(Wine's own fullscreen scaling keeps the aspect). A frontend's option off does nothing to a 4:3 game
+without the mark. Issue #194.
+
 ### 6.7 Common volume option (`WAL_VOLUME`)
 
 `WAL_VOLUME` (0 to 100 percent; `defaults.yaml`: `100`) is the game's sound level, for every
