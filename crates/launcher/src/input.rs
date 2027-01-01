@@ -44,6 +44,34 @@ enum Handle {
     Member(Joystick, usize),
 }
 
+/// A device unplugged during the game: its name and player, for its return.
+struct Left {
+    guid: String,
+    /// Its port (`place`).
+    place: String,
+    /// Its name in the virtual gamepads.
+    key: String,
+    /// Its player (none: a virtual gamepad's device), and whether it was read as a wheel.
+    player: Option<(usize, bool)>,
+}
+
+/// The device unplugged that a plugged one is: the one of its port, else the first one of its id.
+fn returning(left: &[Left], guid: &str, place: &str) -> Option<usize> {
+    let same = |l: &&Left| l.guid == guid;
+    left.iter().position(|l| same(&l) && l.place == place).or_else(|| left.iter().position(|l| same(&l)))
+}
+
+/// Where a device is plugged: on Linux its port and serial number (an `eventN` path changes), its
+/// path on Windows.
+fn place(path: &str) -> String {
+    #[cfg(unix)]
+    if let Some(node) = path.strip_prefix("/dev/input/") {
+        let read = |f: &str| std::fs::read_to_string(format!("/sys/class/input/{node}/device/{f}")).unwrap_or_default();
+        return format!("{} {}", read("phys").trim(), read("uniq").trim());
+    }
+    path.to_string()
+}
+
 /// A virtual gamepad playing, and the raw state of its devices.
 struct Virtual {
     pad: VirtualPad,
@@ -130,6 +158,9 @@ pub struct Hub<'a> {
     virtuals: Vec<Virtual>,
     /// The connected devices' names in the virtual gamepads, by SDL id.
     keys_of: BTreeMap<u32, String>,
+    /// The connected devices' SDL GUID and port, by SDL id, and the devices unplugged.
+    places: HashMap<u32, (String, String)>,
+    left: Vec<Left>,
     exit_sources: Vec<Source>,
     /// evdev key codes quitting the game.
     exit_keys: Vec<u16>,
@@ -305,6 +336,8 @@ impl<'a> Hub<'a> {
             lists: [config.input.players.clone(), every_game],
             virtuals: Vec::new(),
             keys_of: BTreeMap::new(),
+            places: HashMap::new(),
+            left: Vec::new(),
             exit_sources,
             exit_keys,
             devices,
@@ -352,9 +385,17 @@ impl<'a> Hub<'a> {
         }
     }
 
-    fn name_device(&mut self, id: JoystickId) {
-        let key = virtual_pad::device_key(&players::sdl_name(id.raw()), self.keys_of.values().map(String::as_str));
+    /// Names a device connected; plugged again, it has its name back (two identical joysticks
+    /// come back in any order). What it was.
+    fn name_device(&mut self, id: JoystickId) -> Option<Left> {
+        let (guid, place) = (players::sdl_guid(id.raw()), place(&players::sdl_path(id.raw()).unwrap_or_default()));
+        let left = returning(&self.left, &guid, &place).map(|i| self.left.remove(i));
+        let free = |k: &&String| !self.keys_of.values().any(|u| u.eq_ignore_ascii_case(k));
+        let key = left.as_ref().map(|l| &l.key).filter(free).cloned();
+        let key = key.unwrap_or_else(|| virtual_pad::device_key(&players::sdl_name(id.raw()), self.keys_of.values().map(String::as_str)));
         self.keys_of.insert(id.raw(), key);
+        self.places.insert(id.raw(), (guid, place));
+        left
     }
 
     /// The connected devices for `players::plan`.
@@ -385,12 +426,13 @@ impl<'a> Hub<'a> {
     }
 
     /// A device plugged in during the game: back in its virtual gamepad, the last one a listed
-    /// virtual gamepad waited for, else a device of its own.
+    /// virtual gamepad waited for, else a device of its own (its player again, when no other
+    /// device took it).
     fn plugged(&mut self, id: JoystickId) {
         if self.keys_of.contains_key(&id.raw()) {
             return;
         }
-        self.name_device(id);
+        let left = self.name_device(id);
         let present = self.present(|d| !self.handles.contains_key(&d));
         let Some(me) = present.iter().find(|p| p.device.key == id) else { return };
         if me.joins {
@@ -408,6 +450,16 @@ impl<'a> Hub<'a> {
                     _ => None,
                 };
                 let there: Vec<_> = self.devices.iter().filter_map(playing).collect();
+                let back = left.and_then(|l| l.player).filter(|&(p, wheel)| {
+                    !self.devices.iter().any(|(k, d)| match k {
+                        DevKey::Sdl(other) => d.player == p && self.wheel_ids.contains(other) == wheel,
+                        DevKey::Virtual(_) => d.player == p && !wheel,
+                        _ => false,
+                    })
+                });
+                if let Some((player, _)) = back {
+                    return self.add(id, Some(player));
+                }
                 let pin = players::pin_left(&players::sdl_guid(id.raw()), self.lists.each_ref().map(|l| l.as_slice()), &there);
                 self.add(id, pin)
             }
@@ -815,7 +867,12 @@ impl<'a> Hub<'a> {
 
     fn remove(&mut self, id: JoystickId) {
         let key = self.keys_of.remove(&id.raw());
+        let place = self.places.remove(&id.raw());
         if let Some(handle) = self.handles.remove(&id.raw()) {
+            if let (Some((guid, place)), Some(key)) = (place, &key) {
+                let player = self.devices.get(&DevKey::Sdl(id.raw())).map(|d| (d.player, self.wheel_ids.contains(&id.raw())));
+                self.left.push(Left { guid, place, key: key.clone(), player });
+            }
             // its controls released, its virtual gamepad kept for its return
             if let (Handle::Member(_, v), Some(key)) = (&handle, key) {
                 self.virtuals[*v].raw.remove(&key);
@@ -1014,27 +1071,43 @@ pub use crate::keyboard::start_keyboards;
 #[cfg(unix)]
 pub fn start_keyboards() -> (Receiver<(u16, i32)>, usize) {
     let (tx, rx) = channel();
-    let mut count = 0;
-    for (path, dev) in evdev::enumerate() {
-        let is_keyboard = dev
-            .supported_keys()
-            .is_some_and(|k| k.contains(evdev::KeyCode::KEY_A) && k.contains(evdev::KeyCode::KEY_ENTER));
-        // lightguns with a keyboard interface (Sinden: its buttons as KEY_1/KEY_2..., made gun
-        // buttons by Batocera, which tags the raw devices not keyboards): not player keys
-        let udev = |key| guns::udev_property(&path, key);
-        let not_keyboard = udev("ID_INPUT_KEYBOARD").as_deref() == Some("0")
-            || udev("ID_INPUT_GUN").as_deref() == Some("1")
-            || dev.name().is_some_and(|n| n.to_ascii_lowercase().contains("lightgun"));
-        if is_keyboard && not_keyboard {
-            eprintln!("input: '{}' ({}) is not read as a keyboard (lightgun)", dev.name().unwrap_or("?"), path.display());
-        } else if is_keyboard {
-            eprintln!("input: keyboard '{}' ({})", dev.name().unwrap_or("?"), path.display());
-            let tx: Sender<(u16, i32)> = tx.clone();
-            std::thread::spawn(move || read_keyboard(dev, tx));
-            count += 1;
+    let mut nodes = crate::hotplug::Watch::new();
+    let count = evdev::enumerate().filter_map(|(path, dev)| start_keyboard(&path, dev, &tx)).count();
+    // the ones plugged during the game
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(crate::hotplug::POLL);
+            for (path, dev) in nodes.plugged() {
+                start_keyboard(&path, dev, &tx);
+            }
         }
-    }
+    });
     (rx, count)
+}
+
+/// Reads a device on a thread of its own if it is a keyboard.
+#[cfg(unix)]
+fn start_keyboard(path: &std::path::Path, dev: evdev::Device, tx: &Sender<(u16, i32)>) -> Option<()> {
+    let is_keyboard = dev
+        .supported_keys()
+        .is_some_and(|k| k.contains(evdev::KeyCode::KEY_A) && k.contains(evdev::KeyCode::KEY_ENTER));
+    // lightguns with a keyboard interface (Sinden: its buttons as KEY_1/KEY_2..., made gun
+    // buttons by Batocera, which tags the raw devices not keyboards): not player keys
+    let udev = |key| guns::udev_property(path, key);
+    let not_keyboard = udev("ID_INPUT_KEYBOARD").as_deref() == Some("0")
+        || udev("ID_INPUT_GUN").as_deref() == Some("1")
+        || dev.name().is_some_and(|n| n.to_ascii_lowercase().contains("lightgun"));
+    if !is_keyboard {
+        return None;
+    }
+    if not_keyboard {
+        eprintln!("input: '{}' ({}) is not read as a keyboard (lightgun)", dev.name().unwrap_or("?"), path.display());
+        return None;
+    }
+    eprintln!("input: keyboard '{}' ({})", dev.name().unwrap_or("?"), path.display());
+    let tx = tx.clone();
+    std::thread::spawn(move || read_keyboard(dev, tx));
+    Some(())
 }
 
 #[cfg(unix)]
@@ -1049,11 +1122,26 @@ fn read_keyboard(mut dev: evdev::Device, tx: Sender<(u16, i32)>) {
             }
         }
     }
+    // unplugged
+    for key in crate::hotplug::held(&dev) {
+        let _ = tx.send((key.code(), 0));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugged_again() {
+        let left = |place: &str, key: &str| Left { guid: "0300".into(), place: place.into(), key: key.into(), player: None };
+        let gone = [left("mi_01", "Stick"), left("mi_02", "Stick #2")];
+        // two identical joysticks: by port, whichever comes back first
+        assert_eq!(returning(&gone, "0300", "mi_02"), Some(1));
+        assert_eq!(returning(&gone, "0300", "mi_01"), Some(0));
+        assert_eq!(returning(&gone, "0300", "mi_07"), Some(0));
+        assert_eq!(returning(&gone, "0500", "mi_01"), None);
+    }
 
     /// A force from 1 s on, of `hold` ms: the levels played, polled every 4 ms.
     fn faded(force: i32, hold: u64) -> Vec<(u64, i32)> {

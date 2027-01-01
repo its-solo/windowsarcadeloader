@@ -239,6 +239,8 @@ Every device is found at launch, and the players are given out with no setup; th
   (`userprofiles/players.yaml`, by SDL GUID) goes before both: its connected devices take P1,
   P2... in its order. Two identical pads share a GUID and take its entries in the frontend's
   order. A device plugged in during the game takes the first free player.
+* **Unplugged during the game** (a breakaway cable): gamepads, lightguns, mice and keyboards work
+  again when they are plugged back, as the same player. A lightgun must be there at launch.
 * **A game's own order**: its "Players" tab (gamepads, virtual gamepads, lightguns and mice:
   `input.players` and `input.pointers` of its user profile) goes before every game's list.
 * **Pinned to a player**: a device of either list set to P1, P2... instead of "Auto" (`player: 2`

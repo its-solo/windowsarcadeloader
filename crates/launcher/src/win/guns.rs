@@ -20,6 +20,9 @@
 //!   is read as a gun whatever its kind.
 //! * `input.mouse_wrap`: every mouse rolls one wrapping position of player 1 (trackball games).
 //!
+//! A device unplugged during the game releases its buttons; plugged again (a new Raw Input
+//! handle, `RIDEV_DEVNOTIFY`) it is its player's again: the same port, else the same USB ids.
+//!
 //! The game itself never reads these devices: the payload filters the mouse. `input.guns_grab`
 //! has no Windows equivalent (Windows cannot hide one mouse from the desktop): a fullscreen game
 //! window takes the clicks.
@@ -39,11 +42,11 @@ use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, FILE
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::{
     GetRawInputData, GetRawInputDeviceInfoW, GetRawInputDeviceList, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTDEVICELIST,
-    RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK, RIDI_DEVICENAME, RIM_TYPEKEYBOARD, RIM_TYPEMOUSE, RegisterRawInputDevices,
+    RAWINPUTHEADER, RID_INPUT, RIDEV_DEVNOTIFY, RIDEV_INPUTSINK, RIDI_DEVICENAME, RIM_TYPEKEYBOARD, RIM_TYPEMOUSE, RegisterRawInputDevices,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, HWND_MESSAGE, MSG, RegisterClassW, WM_INPUT,
-    WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GIDC_ARRIVAL, GIDC_REMOVAL, GetMessageW, HWND_MESSAGE, MSG, PostMessageW,
+    RegisterClassW, WM_APP, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WNDCLASSW,
 };
 
 use crate::mapping::RawKey;
@@ -107,6 +110,9 @@ struct Collection {
 /// A physical mouse device: its mouse collections, read as one pointer.
 struct Device {
     handles: Vec<HANDLE>,
+    /// Its collections' paths, and its instance id.
+    paths: Vec<String>,
+    device: String,
     /// Its first interface's collection path.
     path: String,
     id: String,
@@ -222,24 +228,28 @@ fn collections(kind: u32) -> Vec<Collection> {
             return out;
         }
         list.truncate(got as usize);
-        for d in list.iter().filter(|d| d.dwType == kind) {
-            let mut len = 0u32;
-            GetRawInputDeviceInfoW(d.hDevice, RIDI_DEVICENAME, std::ptr::null_mut(), &mut len);
-            let mut buf = vec![0u16; len as usize + 1];
-            if GetRawInputDeviceInfoW(d.hDevice, RIDI_DEVICENAME, buf.as_mut_ptr() as *mut _, &mut len) == u32::MAX {
-                continue;
-            }
-            let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
-            let path = String::from_utf16_lossy(&buf[..end]);
-            // the remote desktop's virtual devices
-            if path.to_ascii_uppercase().contains("RDP_") {
-                continue;
-            }
-            let device = physical_id(&path);
-            out.push(Collection { handle: d.hDevice, interface: interface(&path), path, device });
-        }
+        out.extend(list.iter().filter(|d| d.dwType == kind).filter_map(|d| collection(d.hDevice)));
     }
     out
+}
+
+/// A Raw Input device's collection, none for the remote desktop's virtual devices.
+fn collection(handle: HANDLE) -> Option<Collection> {
+    let path = unsafe {
+        let mut len = 0u32;
+        GetRawInputDeviceInfoW(handle, RIDI_DEVICENAME, std::ptr::null_mut(), &mut len);
+        let mut buf = vec![0u16; len as usize + 1];
+        if GetRawInputDeviceInfoW(handle, RIDI_DEVICENAME, buf.as_mut_ptr() as *mut _, &mut len) == u32::MAX {
+            return None;
+        }
+        let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+        String::from_utf16_lossy(&buf[..end])
+    };
+    if path.to_ascii_uppercase().contains("RDP_") {
+        return None;
+    }
+    let device = physical_id(&path);
+    Some(Collection { handle, interface: interface(&path), path, device })
 }
 
 /// The physical mouse devices in the launcher's order: guns, mice, keyboards' mouse
@@ -266,7 +276,9 @@ fn devices() -> Vec<Device> {
         let name = list.iter().find_map(|c| product_name(&c.path)).unwrap_or_else(|| "mouse".into());
         let gun = list.iter().any(|c| is_gun(&c.path, &name));
         let id = usb_ids(&path).map_or_else(|| device.clone(), |(v, p)| format!("{v:04x}:{p:04x}"));
-        out.push(Device { handles: list.iter().map(|c| c.handle).collect(), path, id, name, gun, keyboard });
+        let handles = list.iter().map(|c| c.handle).collect();
+        let paths = list.into_iter().map(|c| c.path).collect();
+        out.push(Device { handles, paths, device, path, id, name, gun, keyboard });
     }
     // stable: Windows' order within a kind
     out.sort_by_key(|d| (!d.gun, d.keyboard));
@@ -293,9 +305,32 @@ fn wrapped(v: i32, size: i32) -> i32 {
     (v as i64 * 65536 / size as i64) as i32 - 32768
 }
 
+/// What a pointer's device is known by when it is plugged again.
+struct Slot {
+    name: String,
+    player: usize,
+    /// Its collections' paths (they name the USB port), and its instance id.
+    paths: Vec<String>,
+    device: String,
+}
+
+/// The pointer a collection plugged during the game is: the one that had its path, else the one
+/// its physical device already is (its other collections), else the first one unplugged
+/// (`live`: pointers with a collection there) with its USB ids (another port).
+fn returning(slots: &[Slot], path: &str, device: &str, live: impl Fn(usize) -> bool) -> Option<usize> {
+    let ids = usb_ids(path);
+    slots
+        .iter()
+        .position(|s| s.paths.iter().any(|p| p.eq_ignore_ascii_case(path)))
+        .or_else(|| slots.iter().position(|s| s.device == device))
+        .or_else(|| (0..slots.len()).find(|&i| ids.is_some() && !live(i) && slots[i].paths.iter().any(|p| usb_ids(p) == ids)))
+}
+
 /// A pointer's reading state.
 struct State {
     index: usize,
+    /// The buttons held (Linux codes).
+    held: Vec<u16>,
     gun: bool,
     /// Relative motion's position over the virtual screen.
     pos: [i32; 2],
@@ -321,6 +356,7 @@ pub fn start(
     let mut pointers = Vec::new();
     // device handle -> pointer index (wrap: every mouse is pointer 0)
     let mut by_handle: HashMap<usize, usize> = HashMap::new();
+    let mut slots = Vec::new();
     if wrap {
         let names: Vec<&str> = all.iter().map(|d| d.name.as_str()).collect();
         if let Some(first) = all.first() {
@@ -352,6 +388,7 @@ pub fn start(
             for h in &d.handles {
                 by_handle.insert(*h as usize, index);
             }
+            slots.push(Slot { name: d.name.clone(), player, paths: d.paths.clone(), device: d.device.clone() });
             pointers.push(Pointer { path: d.path.clone().into(), id: d.id.clone(), name: d.name.clone(), is_gun: d.gun, player });
         }
     }
@@ -361,17 +398,25 @@ pub fn start(
     let states: Vec<State> = pointers
         .iter()
         .enumerate()
-        .map(|(index, p)| State { index, gun: p.is_gun, pos: size.map(|s| s / 2), edge_streak: 0, offscreen: false, wheel: Default::default() })
+        .map(|(index, p)| State { index, held: Vec::new(), gun: p.is_gun, pos: size.map(|s| s / 2), edge_streak: 0, offscreen: false, wheel: Default::default() })
         .collect();
     std::thread::spawn(move || {
-        if let Err(e) = read(by_handle, states, size, wrap, tx) {
+        if let Err(e) = read(by_handle, slots, states, size, wrap, tx) {
             eprintln!("input: guns and mice: {e}");
         }
     });
     pointers
 }
 
+/// A device plugged or unplugged, for the reading loop (`WM_INPUT_DEVICE_CHANGE` goes straight to
+/// the window procedure).
+const DEVICE_CHANGE: u32 = WM_APP;
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if msg == WM_INPUT_DEVICE_CHANGE {
+        unsafe { PostMessageW(hwnd, DEVICE_CHANGE, wparam, lparam) };
+        return 0;
+    }
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
@@ -414,7 +459,61 @@ fn buttons(flags: u16) -> impl Iterator<Item = (u16, bool)> {
     })
 }
 
-fn read(by_handle: HashMap<usize, usize>, mut states: Vec<State>, size: [i32; 2], wrap: bool, tx: Sender<PointerEvent>) -> Result<(), String> {
+/// A mouse collection plugged (`wparam` `GIDC_ARRIVAL`; also each one there when the reading
+/// starts) or unplugged: its pointer's handles follow. `wrap`: every mouse is pointer 0.
+fn device_change(
+    wparam: u32,
+    handle: usize,
+    by_handle: &mut HashMap<usize, usize>,
+    slots: &mut [Slot],
+    states: &mut [State],
+    wrap: bool,
+    tx: &Sender<PointerEvent>,
+) -> Result<(), ()> {
+    let live = |by_handle: &HashMap<usize, usize>, i: usize| by_handle.values().any(|v| *v == i);
+    if wparam == GIDC_ARRIVAL && !by_handle.contains_key(&handle) {
+        let Some(c) = collection(handle as HANDLE) else { return Ok(()) };
+        let index = if wrap { Some(0) } else { returning(slots, &c.path, &c.device, |i| live(by_handle, i)) };
+        let Some(index) = index else { return Ok(()) };
+        if let Some(s) = slots.get_mut(index) {
+            if !live(by_handle, index) {
+                eprintln!("input: '{}' plugged again ({}) -> player {}", s.name, c.path, s.player + 1);
+            }
+            // on another port: its other collections follow
+            s.device = c.device;
+            if !s.paths.iter().any(|p| p.eq_ignore_ascii_case(&c.path)) {
+                s.paths.push(c.path);
+            }
+        }
+        by_handle.insert(handle, index);
+    } else if wparam == GIDC_REMOVAL {
+        let Some(index) = by_handle.remove(&handle) else { return Ok(()) };
+        if live(by_handle, index) {
+            return Ok(());
+        }
+        if let Some(s) = slots.get(index) {
+            eprintln!("input: '{}' (player {}) unplugged", s.name, s.player + 1);
+        }
+        let s = &mut states[index];
+        for code in s.held.drain(..) {
+            tx.send((index, RawKey::Key(code), 0)).map_err(|_| ())?;
+        }
+        s.edge_streak = 0;
+        if std::mem::take(&mut s.offscreen) {
+            tx.send((index, RawKey::GunOffscreen, 0)).map_err(|_| ())?;
+        }
+    }
+    Ok(())
+}
+
+fn read(
+    mut by_handle: HashMap<usize, usize>,
+    mut slots: Vec<Slot>,
+    mut states: Vec<State>,
+    size: [i32; 2],
+    wrap: bool,
+    tx: Sender<PointerEvent>,
+) -> Result<(), String> {
     let class: Vec<u16> = wide("wal-pointers");
     unsafe {
         let instance = GetModuleHandleW(std::ptr::null());
@@ -427,12 +526,18 @@ fn read(by_handle: HashMap<usize, usize>, mut states: Vec<State>, size: [i32; 2]
         if hwnd.is_null() {
             return Err(format!("CreateWindowEx: {}", std::io::Error::last_os_error()));
         }
-        let rid = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x02, dwFlags: RIDEV_INPUTSINK, hwndTarget: hwnd };
+        let rid = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x02, dwFlags: RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, hwndTarget: hwnd };
         if RegisterRawInputDevices(&rid, 1, std::mem::size_of::<RAWINPUTDEVICE>() as u32) == 0 {
             return Err(format!("RegisterRawInputDevices: {}", std::io::Error::last_os_error()));
         }
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+            if msg.message == DEVICE_CHANGE {
+                if device_change(msg.wParam as u32, msg.lParam as usize, &mut by_handle, &mut slots, &mut states, wrap, &tx).is_err() {
+                    return Ok(());
+                }
+                continue;
+            }
             if msg.message == WM_INPUT {
                 let mut raw: RAWINPUT = std::mem::zeroed();
                 let mut len = std::mem::size_of::<RAWINPUT>() as u32;
@@ -489,6 +594,10 @@ fn report(s: &mut State, mouse_flags: u16, dx: i32, dy: i32, flags: u16, wheel: 
         }
     }
     for (code, down) in buttons(flags) {
+        s.held.retain(|c| *c != code);
+        if down {
+            s.held.push(code);
+        }
         send((index, RawKey::Key(code), down as i32))?;
     }
     // RI_MOUSE_WHEEL: notches of 120
@@ -523,6 +632,21 @@ mod tests {
         assert_eq!(interface(path), 1);
         assert_eq!(interface(r"\\?\HID#VID_1532&PID_0228&MI_02#8&39b1bc8c&0&0000#{378de44c}"), 2);
         assert_eq!(interface(r"\\?\HID#VID_046D&PID_C077#7&1&0&0000#{378de44c}"), 0);
+    }
+
+    #[test]
+    fn plugged_again() {
+        let gun = |port: &str, col: &str| format!(r"\\?\HID#VID_2341&PID_8042&MI_02&{col}#7&{port}&0&0002#{{378de44c}}");
+        let slot = |port: &str, player| Slot { name: "GUN4IR".into(), player, paths: vec![gun(port, "Col01"), gun(port, "Col03")], device: format!("USB\\{port}") };
+        let slots = [slot("aaaa", 0), slot("bbbb", 1)];
+        let none = |_| false;
+        // the same port, whichever comes back first
+        assert_eq!(returning(&slots, &gun("bbbb", "Col03"), "?", none), Some(1));
+        assert_eq!(returning(&slots, &gun("aaaa", "Col03").to_lowercase(), "?", none), Some(0));
+        // another port: the one unplugged
+        assert_eq!(returning(&slots, &gun("cccc", "Col03"), "?", |i| i == 0), Some(1));
+        assert_eq!(returning(&slots, &gun("cccc", "Col03"), "?", |_| true), None);
+        assert_eq!(returning(&slots, r"\\?\HID#VID_046D&PID_C077#7&1&0&0000#{378de44c}", "?", none), None);
     }
 
     #[test]

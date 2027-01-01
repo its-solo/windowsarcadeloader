@@ -35,6 +35,9 @@
 //! screen, and a mouse's wheel as `wheel_up` / `wheel_down`, each notch held
 //! [`WHEEL_NOTCH`] (one notch a press the game's payload sees: Tapping Skill Test's pinch).
 //!
+//! A device unplugged during the game releases its buttons; plugged again (`hotplug.rs`) it is
+//! its player's again: the same port, else the same name and USB ids.
+//!
 //! With `input.guns_grab` the guns are grabbed: the desktop's pointer does not move, no click
 //! reaches it (Batocera's Wayland with a Sinden: its off-screen reload clicked at the screen's
 //! edge, the game window lost the focus: Tomb Raider and Rabbids paused, Luigi's Mansion's
@@ -48,6 +51,7 @@ use std::sync::{Arc, Mutex};
 use evdev::{AbsoluteAxisCode, Device, EventSummary, KeyCode, RelativeAxisCode, SynchronizationCode};
 use wal_protocol::MAX_PLAYERS;
 
+use crate::hotplug;
 use crate::mapping::RawKey;
 use crate::players;
 
@@ -146,6 +150,99 @@ fn usb_interface(path: &Path) -> u32 {
     udev_property(path, "ID_USB_INTERFACE_NUM").and_then(|v| u32::from_str_radix(&v, 16).ok()).unwrap_or(0)
 }
 
+/// How a node is read.
+#[derive(Clone)]
+enum Reader {
+    Gun { grab: bool },
+    Mouse([u32; 2]),
+    /// `input.mouse_wrap`: the trackball's shared position.
+    Rolling { touchpad: bool, size: [i32; 2], position: Arc<Mutex<[i32; 2]>> },
+}
+
+/// A node read, and what it is known by when its device is plugged again.
+struct Node {
+    index: usize,
+    name: String,
+    /// USB `vendor:product`.
+    id: String,
+    /// Its place (`usb-0000:00:14.0-2/input2`), empty for a virtual device.
+    phys: String,
+    reader: Reader,
+}
+
+/// The nodes whose device is unplugged.
+type Gone = Arc<Mutex<Vec<Node>>>;
+
+impl Node {
+    fn new(index: usize, path: &Path, dev: &Device, reader: Reader) -> Node {
+        let text = |s: Option<&str>| s.unwrap_or("").to_string();
+        Node { index, name: text(dev.name()), id: usb_id(path), phys: text(dev.physical_path()), reader }
+    }
+
+    /// Reads the device on a thread of its own, until it is unplugged.
+    fn spawn(self, path: &Path, mut dev: Device, tx: Sender<PointerEvent>, gone: Gone) {
+        if let Reader::Gun { grab: true } = self.reader
+            && let Err(e) = dev.grab()
+        {
+            eprintln!("input: {}: not grabbed ({e}): its clicks also reach the desktop", path.display());
+        }
+        std::thread::spawn(move || {
+            let index = self.index;
+            match &self.reader {
+                Reader::Gun { .. } => read_gun(index, &mut dev, &tx),
+                Reader::Mouse(screen) => read_mouse(index, &mut dev, *screen, &tx),
+                Reader::Rolling { touchpad, size, position } => read_rolling(&mut dev, *touchpad, *size, position, &tx),
+            }
+            for key in hotplug::held(&dev) {
+                let _ = tx.send((index, RawKey::Key(key.code()), 0));
+            }
+            if tx.send((index, RawKey::GunOffscreen, 0)).is_ok() {
+                eprintln!("input: '{}' unplugged", self.name);
+                gone.lock().unwrap_or_else(|e| e.into_inner()).push(self);
+            }
+        });
+    }
+
+    /// Whether a device has what the node's reader reads.
+    fn reads(&self, path: &Path, dev: &Device) -> bool {
+        match self.reader {
+            Reader::Gun { .. } => dev.supported_absolute_axes().is_some_and(|a| a.contains(AbsoluteAxisCode::ABS_X)),
+            Reader::Mouse(_) | Reader::Rolling { touchpad: false, .. } => is_mouse(dev),
+            Reader::Rolling { touchpad: true, .. } => is_touchpad(path, dev),
+        }
+    }
+}
+
+/// The unplugged node (its `name`, `id`, `phys`) a device plugged is: the one at its place, else
+/// the first one of its interface (another port).
+fn returning<'a>(gone: impl Iterator<Item = [&'a str; 3]> + Clone, [name, id, phys]: [&str; 3]) -> Option<usize> {
+    let interface = |phys: &str| phys.rsplit_once('/').map(|(_, i)| i.to_string());
+    let same = |n: &[&str; 3]| n[0] == name && n[1] == id;
+    gone.clone().position(|n| same(&n) && n[2] == phys).or_else(|| gone.clone().position(|n| same(&n) && interface(n[2]) == interface(phys)))
+}
+
+/// Reads the unplugged devices again when they are plugged.
+fn watch(mut watch: hotplug::Watch, gone: Gone, tx: Sender<PointerEvent>) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(hotplug::POLL);
+            for (path, dev) in watch.plugged() {
+                let node = {
+                    let mut gone = gone.lock().unwrap_or_else(|e| e.into_inner());
+                    let (id, name, phys) = (usb_id(&path), dev.name().unwrap_or(""), dev.physical_path().unwrap_or(""));
+                    let fits: Vec<usize> = (0..gone.len()).filter(|i| gone[*i].reads(&path, &dev)).collect();
+                    let known = fits.iter().map(|i| [gone[*i].name.as_str(), gone[*i].id.as_str(), gone[*i].phys.as_str()]);
+                    returning(known, [name, &id, phys]).map(|i| gone.remove(fits[i]))
+                };
+                let Some(mut node) = node else { continue };
+                eprintln!("input: '{}' plugged again ({})", node.name, path.display());
+                node.phys = dev.physical_path().unwrap_or("").to_string();
+                node.spawn(&path, dev, tx.clone(), gone.clone());
+            }
+        }
+    });
+}
+
 /// A pointer to read: its nodes (a physical mouse's every mouse node).
 struct Found {
     nodes: Vec<(PathBuf, Device)>,
@@ -175,6 +272,7 @@ pub fn start(
     if wrap {
         return start_trackball(mouse_screen, tx);
     }
+    let (nodes, gone) = (hotplug::Watch::new(), Gone::default());
     let mut devices: Vec<(PathBuf, Device)> = evdev::enumerate().collect();
     devices.sort_by_key(|(p, _)| event_number(p));
     let touchpads: Vec<PathBuf> =
@@ -239,16 +337,9 @@ pub fn start(
         let Some(f) = found[i].take() else { continue };
         let index = pointers.len();
         let (path, name) = (f.nodes[0].0.clone(), f.nodes[0].1.name().unwrap_or("?").to_string());
-        for (node, mut dev) in f.nodes {
-            let tx = tx.clone();
-            if f.is_gun {
-                if grab && let Err(e) = dev.grab() {
-                    eprintln!("input: {}: not grabbed ({e}): its clicks also reach the desktop", node.display());
-                }
-                std::thread::spawn(move || read_gun(index, dev, tx));
-            } else {
-                std::thread::spawn(move || read_mouse(index, dev, mouse_screen, tx));
-            }
+        for (node, dev) in f.nodes {
+            let reader = if f.is_gun { Reader::Gun { grab } } else { Reader::Mouse(mouse_screen) };
+            Node::new(index, &node, &dev, reader).spawn(&node, dev, tx.clone(), gone.clone());
         }
         pointers.push(Pointer { path, id: f.id, name, is_gun: f.is_gun, player });
     }
@@ -263,10 +354,12 @@ pub fn start(
             },
         };
         let index = pointers.len();
-        let pointer = Pointer { id: usb_id(&path), path, name: dev.name().unwrap_or("?").to_string(), is_gun: false, player };
-        let tx = tx.clone();
-        std::thread::spawn(move || read_gun(index, dev, tx));
+        let pointer = Pointer { id: usb_id(&path), path: path.clone(), name: dev.name().unwrap_or("?").to_string(), is_gun: false, player };
+        Node::new(index, &path, &dev, Reader::Gun { grab: false }).spawn(&path, dev, tx.clone(), gone.clone());
         pointers.push(pointer);
+    }
+    if !pointers.is_empty() {
+        watch(nodes, gone, tx);
     }
     pointers
 }
@@ -298,7 +391,7 @@ fn wrapped(v: i32, size: i32) -> i32 {
     (v as i64 * 65536 / size as i64) as i32 - 32768
 }
 
-fn read_gun(index: usize, mut dev: Device, tx: Sender<PointerEvent>) {
+fn read_gun(index: usize, dev: &mut Device, tx: &Sender<PointerEvent>) {
     let range = |code: AbsoluteAxisCode| {
         dev.get_absinfo()
             .ok()
@@ -341,7 +434,6 @@ fn read_gun(index: usize, mut dev: Device, tx: Sender<PointerEvent>) {
             }
         }
     }
-    eprintln!("input: gun {} disconnected", index + 1);
 }
 
 /// A wheel direction's source held until its notches' time is over (`None`: released).
@@ -378,7 +470,7 @@ fn wheel_notch(index: usize, dir: u8, hold: &WheelHold, tx: &Sender<PointerEvent
     Ok(())
 }
 
-fn read_mouse(index: usize, mut dev: Device, screen: [u32; 2], tx: Sender<PointerEvent>) {
+fn read_mouse(index: usize, dev: &mut Device, screen: [u32; 2], tx: &Sender<PointerEvent>) {
     let size = screen.map(|s| s.max(1) as i32);
     // starts mid-screen
     let mut pos = size.map(|s| s / 2);
@@ -388,7 +480,7 @@ fn read_mouse(index: usize, mut dev: Device, screen: [u32; 2], tx: Sender<Pointe
             let sent = match ev.destructure() {
                 EventSummary::RelativeAxis(_, RelativeAxisCode::REL_WHEEL, value) if value != 0 => {
                     let dir = (value < 0) as u8;
-                    (0..value.unsigned_abs()).try_for_each(|_| wheel_notch(index, dir, &wheel[dir as usize], &tx))
+                    (0..value.unsigned_abs()).try_for_each(|_| wheel_notch(index, dir, &wheel[dir as usize], tx))
                 }
                 EventSummary::RelativeAxis(_, code, value) => {
                     let axis = match code {
@@ -408,11 +500,11 @@ fn read_mouse(index: usize, mut dev: Device, screen: [u32; 2], tx: Sender<Pointe
             }
         }
     }
-    eprintln!("input: mouse {} disconnected", index + 1);
 }
 
 /// `input.mouse_wrap`: the mice and touchpads roll one trackball, pointer 0 (player 1).
 fn start_trackball(screen: [u32; 2], tx: Sender<PointerEvent>) -> Vec<Pointer> {
+    let (nodes, gone) = (hotplug::Watch::new(), Gone::default());
     let mut devices: Vec<(PathBuf, Device)> = evdev::enumerate().collect();
     devices.sort_by_key(|(p, _)| event_number(p));
     let touchpads: Vec<PathBuf> =
@@ -431,15 +523,18 @@ fn start_trackball(screen: [u32; 2], tx: Sender<PointerEvent>) -> Vec<Pointer> {
             continue;
         }
         names.push(dev.name().unwrap_or("?").to_string());
+        let reader = Reader::Rolling { touchpad, size, position: position.clone() };
+        Node::new(0, &path, &dev, reader).spawn(&path, dev, tx.clone(), gone.clone());
         first.get_or_insert(path);
-        let (position, tx) = (position.clone(), tx.clone());
-        std::thread::spawn(move || read_rolling(dev, touchpad, size, position, tx));
+    }
+    if first.is_some() {
+        watch(nodes, gone, tx);
     }
     first.map(|path| Pointer { id: String::new(), path, name: names.join(", "), is_gun: false, player: 0 }).into_iter().collect()
 }
 
 /// A mouse's motion, or a touchpad finger's, rolling the shared trackball `position`.
-fn read_rolling(mut dev: Device, touchpad: bool, size: [i32; 2], position: Arc<Mutex<[i32; 2]>>, tx: Sender<PointerEvent>) {
+fn read_rolling(dev: &mut Device, touchpad: bool, size: [i32; 2], position: &Mutex<[i32; 2]>, tx: &Sender<PointerEvent>) {
     // the finger's last position (none until it touches)
     let mut finger: [Option<i32>; 2] = [None; 2];
     let roll = |axis: usize, motion: i32| {
@@ -471,7 +566,6 @@ fn read_rolling(mut dev: Device, touchpad: bool, size: [i32; 2], position: Arc<M
             }
         }
     }
-    eprintln!("input: trackball device '{}' disconnected", dev.name().unwrap_or("?"));
 }
 
 #[cfg(test)]
@@ -485,6 +579,18 @@ mod tests {
         assert_eq!(normalize(50, 0, 100), (0, false));
         assert_eq!(normalize(-5, 0, 100), (-32768, true));
         assert_eq!(normalize(5, 5, 5), (0, false));
+    }
+
+    #[test]
+    fn plugged_again() {
+        let gone = [["GUN4IR", "2341:8042", "usb-1/input2"], ["GUN4IR", "2341:8042", "usb-2/input2"], ["Virtual", "16c0:0f38", ""]];
+        let back = |d| returning(gone.iter().copied(), d);
+        // the same port, whichever comes back first; another port: the first one
+        assert_eq!(back(["GUN4IR", "2341:8042", "usb-2/input2"]), Some(1));
+        assert_eq!(back(["GUN4IR", "2341:8042", "usb-3/input2"]), Some(0));
+        assert_eq!(back(["GUN4IR", "2341:8042", "usb-1/input0"]), None);
+        assert_eq!(back(["Virtual", "16c0:0f38", ""]), Some(2));
+        assert_eq!(back(["Other", "2341:8042", "usb-1/input2"]), None);
     }
 
     #[test]

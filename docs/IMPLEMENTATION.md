@@ -312,6 +312,13 @@ those profiles add `tricks: [d3dcompiler_47]`.
     player, before the wheel's rule and `input.devices`; the pinned ones are added first, the
     others take the players left; an absent pinned device keeps no player for itself; two pinned
     to one player both play it. Plugged during the game: `players::pin_left`.
+  * Unplugged and plugged again during the game (issue #196), a device is its player's again and
+    what it held is released at the unplug. Gamepads and joysticks (`Left`, `returning`): the same
+    port (Linux: `phys` + `uniq`, Windows: the HID path), else the same GUID; its virtual gamepad
+    name (`#2`) too, two identical joysticks come back in any order. Guns and mice: the same port,
+    else the same USB ids (and name on Linux). Windows: a new Raw Input handle, told by
+    `RIDEV_DEVNOTIFY` (`device_change`); Linux: `hotplug.rs` lists `/dev/input` twice a second.
+    Keyboards: any one plugged is read. A gun not there at launch is not added.
   * Device add uses `JoyDeviceAdded` only (SDL also emits `GamepadAdded`). Gamepads known to SDL
     use `input.gamepad` (+ the device's `map` extras); other joysticks (wheels) are only opened
     if an `input.devices` entry matches their name, with raw sources. `raw: true` forces raw

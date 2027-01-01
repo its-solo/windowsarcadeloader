@@ -3,18 +3,18 @@
 //! key codes the profiles name (`KEY_Z`): set 1 scancodes are the Linux codes for the base keys,
 //! the `E0` ones are listed. The game never sees the keyboard itself: the payload filters it.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::{
     GetRawInputData, GetRawInputDeviceList, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTDEVICELIST, RAWINPUTHEADER, RID_INPUT,
-    RIDEV_INPUTSINK, RIM_TYPEKEYBOARD, RegisterRawInputDevices,
+    RIDEV_DEVNOTIFY, RIDEV_INPUTSINK, RIM_TYPEKEYBOARD, RegisterRawInputDevices,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, HWND_MESSAGE, MSG, RI_KEY_BREAK, RI_KEY_E0, RI_KEY_E1,
-    RegisterClassW, WM_INPUT, WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GIDC_REMOVAL, GetMessageW, HWND_MESSAGE, MSG, PostMessageW, RI_KEY_BREAK,
+    RI_KEY_E0, RI_KEY_E1, RegisterClassW, WM_APP, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WNDCLASSW,
 };
 
 /// Linux key code of an `E0` scancode.
@@ -76,7 +76,15 @@ fn keyboard_count() -> usize {
     }
 }
 
+/// A keyboard plugged or unplugged, for the reading loop (`WM_INPUT_DEVICE_CHANGE` goes straight
+/// to the window procedure).
+const DEVICE_CHANGE: u32 = WM_APP;
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if msg == WM_INPUT_DEVICE_CHANGE {
+        unsafe { PostMessageW(hwnd, DEVICE_CHANGE, wparam, lparam) };
+        return 0;
+    }
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
@@ -107,14 +115,27 @@ fn read_keyboards(tx: Sender<(u16, i32)>) -> Result<(), String> {
         if hwnd.is_null() {
             return Err(format!("CreateWindowEx: {}", std::io::Error::last_os_error()));
         }
-        let rid = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x06, dwFlags: RIDEV_INPUTSINK, hwndTarget: hwnd };
+        let rid = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x06, dwFlags: RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, hwndTarget: hwnd };
         if RegisterRawInputDevices(&rid, 1, std::mem::size_of::<RAWINPUTDEVICE>() as u32) == 0 {
             return Err(format!("RegisterRawInputDevices: {}", std::io::Error::last_os_error()));
         }
-        // keys held, for autorepeat (sent again by Windows) to be dropped as evdev's value 2
-        let mut held: HashSet<u16> = HashSet::new();
+        // keys held and their keyboard, for autorepeat (sent again by Windows) to be dropped as
+        // evdev's value 2, and an unplugged keyboard's to be released
+        let mut held: HashMap<u16, usize> = HashMap::new();
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+            if msg.message == DEVICE_CHANGE {
+                if msg.wParam as u32 == GIDC_REMOVAL {
+                    let gone: Vec<u16> = held.iter().filter(|(_, k)| **k == msg.lParam as usize).map(|(c, _)| *c).collect();
+                    for code in gone {
+                        held.remove(&code);
+                        if tx.send((code, 0)).is_err() {
+                            return Ok(());
+                        }
+                    }
+                }
+                continue;
+            }
             if msg.message == WM_INPUT {
                 let mut raw: RAWINPUT = std::mem::zeroed();
                 let mut size = std::mem::size_of::<RAWINPUT>() as u32;
@@ -126,7 +147,7 @@ fn read_keyboards(tx: Sender<(u16, i32)>) -> Result<(), String> {
                     if kb.MakeCode != 0 && kb.MakeCode != 0xFF && !(kb.Flags & RI_KEY_E0 as u16 != 0 && kb.MakeCode == 0x2A) {
                         if let Some(code) = linux_code(kb.MakeCode, kb.Flags) {
                             let down = kb.Flags & RI_KEY_BREAK as u16 == 0;
-                            let changed = if down { held.insert(code) } else { held.remove(&code) };
+                            let changed = if down { held.insert(code, raw.header.hDevice as usize).is_none() } else { held.remove(&code).is_some() };
                             if changed && tx.send((code, down as i32)).is_err() {
                                 return Ok(());
                             }

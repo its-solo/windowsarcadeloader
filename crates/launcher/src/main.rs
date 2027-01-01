@@ -21,6 +21,8 @@ mod fsutil;
 mod glibc_compat;
 #[cfg_attr(windows, path = "win/guns.rs")]
 mod guns;
+#[cfg(unix)]
+mod hotplug;
 mod gui;
 mod input;
 mod keys;
