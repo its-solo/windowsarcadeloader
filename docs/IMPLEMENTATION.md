@@ -1007,7 +1007,8 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   menu bars are removed too (`SetMenu` after creation, the game's `SetMenu` dropped): Thrill
   Drive 4's window showed the DirectX sample framework's File menu above the picture.
   `WAL_HIDE_CURSOR=1`: `LoadCursorA/W` return no cursor and `SetCursor` sets none (Battle
-  Gear 4's window class showed the arrow over the game).
+  Gear 4's window class showed the arrow over the game). A window whose class has no cursor
+  gets a transparent one: Windows keeps the last cursor over it (Action Deka, issue #206).
   Always on: `ShowWindow` minimize requests of DXVK's d3d9 (also behind its d3d8) and wined3d
   are dropped. They minimize a fullscreen window when it is deactivated: a game started while
   another fullscreen window (a terminal) kept the focus was minimized at once, out of the
@@ -4729,7 +4730,15 @@ Otomedius), and drives the rest itself: a Cypress EZ-USB I/O board and a 3D sens
   b4 special, left / right steering.
 - **Stage 4** (IPO) locked until 1-3 are cleared: `WAL_KONAMI_UNLOCK_FINAL=1` (GUI option,
   default on) clears the select's lock flag (`sete cl` -> `mov cl, 0` at 0x4b76ff).
-- Text in Shift-JIS: `WAL_ANSI_CODEPAGE` / `WAL_FONT_CODEPAGE` 932.
+- Text in Shift-JIS: `WAL_ANSI_CODEPAGE` / `WAL_FONT_CODEPAGE` 932. The game's font texts (test
+  menu, notices, the ranking's names) are cut in characters by its static C runtime, whose lead
+  bytes come from `GetACP`: answered 932 too (`codepage::report_acp`; drawn byte by byte on a
+  western system, issue #206).
+- **e-Amusement notice**: a box over the middle of the attract mode while the network is not
+  online (table at 0x5692c8, 0x4b8 bytes per status: 2 offline mode; 5 local mode, e-Amusement
+  OFF in the test menu, has one too). Never made: `je` -> `jmp` at 0x495679.
+- **Coins**: `bms_credit_coin_throw`'s count is a byte (so in the real libbms), the game leaves
+  garbage above it: one coin gave millions of credits.
 
 #### Hyper Sports 2011 Remake (KC2)
 

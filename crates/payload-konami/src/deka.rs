@@ -387,6 +387,11 @@ const CALIBRATION_CHECK: usize = 0x4c16b8;
 /// (`WAL_KONAMI_UNLOCK_FINAL=1`, default).
 const MISSION_UNLOCK: usize = 0x4b76ff;
 
+/// The e-Amusement status notice, a red box over the middle of the attract mode for as long as
+/// the network is not online ("operating in offline mode", "local mode" with e-Amusement off in
+/// the test menu): its making's `je` (notices hidden) becomes `jmp`.
+const NETWORK_NOTICE: usize = 0x495679;
+
 /// Writes `new` at `at` when the code there is `expected`.
 fn patch(at: usize, expected: &[u8], new: &[u8], what: &str) {
     use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
@@ -425,6 +430,10 @@ pub fn init(module: *mut std::ffi::c_void) {
         }
     }
     log!("deka: {patched} EZ-USB functions emulated");
+    // the texts drawn with the game's font (test menu, notices, ranking names): Shift-JIS, cut in
+    // characters by its C runtime with the system's code page
+    wal_payload_common::codepage::report_acp(iat::game_module());
+    patch(NETWORK_NOTICE, &[0x74, 0x75], &[0xeb, 0x75], "the e-Amusement status notice");
     patch(CLOCK_CHECK, &[0x75, 0x18], &[0xeb, 0x18], "the clock check");
     patch(CALIBRATION_CHECK, &[0x75, 0x18], &[0xeb, 0x18], "the 3D sensor calibration check");
     if !std::env::var("WAL_KONAMI_UNLOCK_FINAL").is_ok_and(|v| v.trim() == "0") {

@@ -316,6 +316,8 @@ pub extern "C" fn bms_credit_reset_blocking() -> i32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bms_credit_coin_throw(_slot: u32, count: u32) -> i32 {
+    // libbms reads a byte: Action Deka leaves garbage above it (one coin: 66952705 credits)
+    let count = count & 0xff;
     let mut c = CREDITS.lock().unwrap();
     c.coins = c.coins.saturating_add(count);
     log!("bms: {count} coin(s), {} credit(s)", c.credits());
