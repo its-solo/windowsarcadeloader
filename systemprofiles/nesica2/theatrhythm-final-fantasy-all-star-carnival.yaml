@@ -19,6 +19,9 @@ files:
   game_Data/Managed/Assembly-CSharp.dll: "{dump}/game_Data/Managed/Assembly-CSharp_org.dll"
 
 env:
+  # the NESiCA card inserted by itself (the option), only with one saved in the GUI
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_AUTO_SAVED: "1"
   # "0": no card server (a cabinet without network: guest play only)
   WAL_THEATRHYTHM_SERVER: "1"
   # the players' name shown by the game (empty: the game's, 名もなき演奏者)
@@ -57,6 +60,14 @@ options:
         max: 6
         description: >-
           The dot's size, in percent of the screen height.
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the card saved in the GUI (Cards, NESiCA card) is inserted by itself.
+          Off: insert it with the card button (F4).
 
 input:
   # Keyboard: the right lever on I J K L (the left one on the arrows), taken from player 3

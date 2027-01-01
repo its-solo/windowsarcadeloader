@@ -16,6 +16,9 @@ args: [-game, left4dead2, -language, japanese, -noborder, -windowed, -steam, -w,
 payload_install: [bin/iDmacDrv32.dll]
 
 env:
+  # the NESiCA card inserted by itself (the option), only with one saved in the GUI
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_AUTO_SAVED: "1"
   # the NESiCA reader (COM2) is opened by bin\inputsystem.dll
   WAL_NESICA_RFID_MODULES: inputsystem.dll
   # Type X3 reader: security (C:\TypeX3Temp.dat key + challenges answered) and its commands
@@ -84,6 +87,14 @@ options:
         max: 10
         description: >-
           How far the view turns for a motion of the mouse.
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the card saved in the GUI (Cards, NESiCA card) is inserted by itself.
+          Off: insert it with the card button (F4).
 
 # Control names (the GUI's mapping rows).
 controls:

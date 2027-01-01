@@ -2458,9 +2458,11 @@ impl App {
         let mut open = true;
         egui::Window::new("🎫 NESiCA card").open(&mut open).default_width(460.0).show(ctx, |ui| {
             ui.label(
-                "The card every NESiCA game reads (inserted with the card input, F4, or by the game \
-                 itself when its profile says so). Each game keeps its own progress on it. A new \
-                 card id starts over in every game.",
+                "The card of every NESiCA game and of Half-Life 2: Survivor. The games with the \
+                 option \"Insert the card automatically\" insert it by themselves when it is saved \
+                 here; else insert it with the card button, F4. Each game registers a new card \
+                 once, in the game, and keeps its own progress on it. A new card id starts over in \
+                 every game.",
             );
             ui.add_space(8.0);
             egui::Grid::new("card").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {

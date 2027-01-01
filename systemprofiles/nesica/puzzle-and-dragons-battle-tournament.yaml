@@ -7,6 +7,9 @@ system: nesica
 name: "Puzzle & Dragons Battle Tournament"
 
 env:
+  # the NESiCA card inserted by itself (the option), only with one saved in the GUI
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_AUTO_SAVED: "1"
   WAL_NESICA_GAME: puzzledragons
   # Type X3 NESiCA reader (COM2): security challenges answered with the key the game reads from
   # C:\TypeX3Temp.dat (created with zeros when missing)
@@ -55,6 +58,14 @@ options:
         kind: bool
         description: >-
           A small red dot where the mouse or player 1's gun touches.
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the card saved in the GUI (Cards, NESiCA card) is inserted by itself.
+          Off: insert it with the card button (F4).
 
 # The touch screen: a touchpad or touchscreen (all its fingers), the mouse or player 1's gun
 # (button 1 touches); a pad's left stick points (R1 touches).

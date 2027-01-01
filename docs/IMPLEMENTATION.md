@@ -1396,7 +1396,10 @@ Engine 3, Direct3D 9, image base 0x140000000). Profile `nesica/figure-heads-ace`
 * **Free play**: the store settings' `bFreeToPlay`, set each time the game loads or resets them.
 * **NESiCA card**: read by the title by itself, so `WAL_NESICA_CARD_TAKE_OFF`: on the reader from
   a press, taken off at the logout (else the attract mode never shows). `WAL_NESICA_CARD_AUTO` is
-  set by the profile: the launcher sets it only with a card saved in the GUI.
+  set by the profile: the launcher sets it only with a card saved in the GUI. The option
+  "Insert the card automatically" is in the profile of every game that reads it (the Type X3
+  readers, Love Live!, Densha de GO!!, the NESiCA 2 games); with `WAL_NESICA_CARD_AUTO_SAVED: "1"`
+  it needs a card saved in the GUI (none: the launcher passes 0, the card button).
 * **Servers** (the payload's, on the loopback, given by the profile's arguments; every body
   AES-128-CBC, key `1234512345123451`, zero padding, `base64(IV):base64(text)`):
   * the API (`-APIAC=127.0.0.1:37714`): `POST /v1/...` forms answered with JSON (`res` 0). The
@@ -2347,6 +2350,23 @@ and copies the record to `g_Global`. A player is `WindowsLoader\nesys\<card>.bin
 Verified headless: a new card through the NESYS card check, registration screens, terms,
 name entry and job select (saved), the card read again as the known player (loaded), a match.
 Online battles (cabinet matching) stay unanswered (a CPU match after the matching wait).
+Card button (option "Insert the card automatically", `WAL_NESICA_CARD_AUTO`, default on; off:
+issue #217): the reader stays empty until the card input, and the game behaves as an online
+cabinet: attract, then START's "game start" screen with both the card slot and START (play
+without a card). The card button puts the card in (the GUI's, else the NESiCA default
+7020392010281502), the game gives it back with `NesysCard_Eject`. `NesysCard_GetState` is
+replaced: 5 card read, 0 reader empty (the original asks xioman.dll's reader once the number at
++0x4C6 is empty). Without a GUI card and with the option on: offline guest play, as before.
+End of a session (progress saved, card given back): the GameStart panel's result is a card
+session (`GameUI.dll`+0x155BFB, 1) only with a player id at `g_Global`+0xBCDC, which the lobby
+server gives: at 0 the card is played as a guest, without `GS_BATTLE_RESULT_LEVELUP` (which calls
+`UpdateUser`) and `GS_CARDLAST` (which calls `NesysCard_Eject`). The payload sets with each loaded
+player the id (the card's last 8 digits), the plays left on the card (record +0x20: 99; 0 is a
+used up card) and the first difficulty of each mission (+0x5F8, +0x5FB, +0x5FE), also for the
+players saved before. A card always in leaves `GS_CARDLAST` by the game's own 10 s limit
+(+0x4C6 set).
+Player names: `GameUI.dll` is in `WAL_ANSI_CODEPAGE_DLLS` too (a katakana name was saved as
+"?????" under a western code page).
 
 Simple water (option, `WAL_HL2S_SIMPLE_WATER`, off): `+r_waterforceexpensive 0
 +r_waterforcereflectentities 0` on the command line, for black water reported on an RTX 3090 in

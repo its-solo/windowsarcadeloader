@@ -9,6 +9,13 @@
 //! (`FUN_10002e20`) turns the request states into the game's (`HL2NET_GetState`: -1 new card,
 //! 10 player loaded...), asks the player after a login and copies it to `g_Global`.
 //!
+//! The card button (`WAL_NESICA_CARD_AUTO=0`, the profile's option): the reader empty until the
+//! card button puts the card in (the launcher's, else the default one), until the game gives it
+//! back (`NesysCard_Eject`, the end of a session). `NesysCard_GetState`
+//! is replaced in both modes: 5 card read, 0 the reader ready and empty (the game online, START
+//! plays without a card), never the cabinet's reader behind xioman.dll. With
+//! `WAL_NESICA_CARD_AUTO=1` the card is always in.
+//!
 //! The player service: `nesys.dll` asks the lobby server (HTTP CGIs) from a worker thread, the
 //! game polls its state (`Nesys_GetState`: 1 login, 2 player, 3 register, 4 update, 5 card
 //! update running, 6 done, 7 failed with `Nesys_GetError`; `Nesys_GetEndState` the last
@@ -27,7 +34,7 @@
 //! battle records) and its stage flags (+0x5F8..+0x608), as the lobby server would send back.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use wal_payload_common::{drive, log};
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
@@ -41,6 +48,15 @@ const ONLINE: usize = 0x28;
 /// `g_Global`'s regions saved with a player.
 const REGIONS: [(usize, usize); 2] = [(0x5F8, 0x608), (0xBC78, 0xC988)];
 const RECORD: usize = 0x58;
+/// The record's plays left on the card (0: used up, to renew), copied to `g_Global` by the card
+/// thread. 100 is a new card's first play (free of charge).
+const RECORD_PLAYS: usize = 0x20;
+const PLAYS: u32 = 99;
+/// `g_Global`'s player id, given by the lobby server: 0 is a guest (the card screen then ends as
+/// "no card": nothing saved at the end, the card not given back).
+const PLAYER_ID: usize = 0xBCDC;
+/// The first difficulty of each of the three missions, always open.
+const FIRST_STAGES: [usize; 3] = [0x5F8, 0x5FB, 0x5FE];
 
 const RUNNING_LOGIN: i32 = 1;
 const RUNNING_REQUEST: i32 = 2;
@@ -55,10 +71,21 @@ const NOT_REGISTERED: i32 = -1;
 static GLOBAL: AtomicUsize = AtomicUsize::new(0);
 static STATE: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
 static CARD: Mutex<String> = Mutex::new(String::new());
+/// The card button puts the card in (else always in).
+static MANUAL: AtomicBool = AtomicBool::new(false);
+/// The card is in the reader.
+static INSERTED: AtomicBool = AtomicBool::new(false);
+/// `NesysCard_GetState`: the reader ready without a card, a card read.
+const READER_EMPTY: i32 = 0;
+const CARD_READ: i32 = 5;
+/// The card of the card button without one set in the GUI (the NESiCA games' default).
+const DEFAULT_CARD: &str = "7020392010281502";
 
 /// The card's player service in `nesys.dll`, `g_Global` the game's settings (`ac.dll`).
 pub fn init(g: *mut u8) {
-    let Some(card) = std::env::var("WAL_NESICA_CARD_ID").ok().map(|c| c.trim().to_string()).filter(|c| !c.is_empty()) else {
+    let manual = std::env::var("WAL_NESICA_CARD_AUTO").is_ok_and(|v| v.trim() == "0");
+    let set = std::env::var("WAL_NESICA_CARD_ID").ok().map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+    let Some(card) = set.or_else(|| manual.then(|| DEFAULT_CARD.to_string())) else {
         return;
     };
     let nesys = unsafe { GetModuleHandleA(c"nesys.dll".as_ptr().cast()) };
@@ -77,7 +104,7 @@ pub fn init(g: *mut u8) {
         }
         STATE[i].store(u32::from_le_bytes([code[1], code[2], code[3], code[4]]) as usize, Ordering::Relaxed);
     }
-    let replaced: [(&std::ffi::CStr, usize); 8] = [
+    let replaced: [(&std::ffi::CStr, usize); 9] = [
         (c"?Nesys_Attestation@@YA_NXZ", attestation as *const () as usize),
         (c"?Nesys_LoginUser@@YAHPAD@Z", login_user as *const () as usize),
         (c"?Nesys_RequestUser@@YAHPADPAUNESYS_USER_DATA@@@Z", request_user as *const () as usize),
@@ -85,6 +112,7 @@ pub fn init(g: *mut u8) {
         (c"?Nesys_UpdateUser@@YAHPAUNESYS_USER_DATA@@@Z", update_user as *const () as usize),
         (c"?Nesys_UpdateCard@@YAHPAD0@Z", update_card as *const () as usize),
         (c"?Nesys_VerupCard@@YAHPAD0@Z", update_card as *const () as usize),
+        (c"?NesysCard_GetState@@YAHXZ", card_state as *const () as usize),
         (c"?NesysCard_Eject@@YA_NXZ", eject as *const () as usize),
     ];
     for (name, f) in replaced {
@@ -96,19 +124,21 @@ pub fn init(g: *mut u8) {
     GLOBAL.store(g as usize, Ordering::Relaxed);
     let card = nesys_card(&card);
     *CARD.lock().unwrap() = card.clone();
-    insert_card();
-    log!("hl2nesys: card {card}, players in {}", folder());
+    MANUAL.store(manual, Ordering::Relaxed);
+    INSERTED.store(!manual, Ordering::Relaxed);
+    apply_card();
+    log!("hl2nesys: card {card} ({}), players in {}", if manual { "put in with the card button" } else { "always in" }, folder());
 }
 
-/// The card in the reader (launcher.dll's -cardid) and NESYS mode (its -nesys). Again once the
-/// game runs ([`crate::hl2ac`]'s binds thread): launcher.dll clears the card number after
-/// `NesysIncomeOpen`, before its own -cardid.
-pub fn insert_card() {
+/// The reader's card (launcher.dll's -cardid: its number, or none) and NESYS mode (its -nesys).
+/// Again once the game runs ([`crate::hl2ac`]'s binds thread): launcher.dll clears the card number
+/// after `NesysIncomeOpen`, before its own -cardid.
+pub fn apply_card() {
     let g = GLOBAL.load(Ordering::Relaxed) as *mut u8;
-    let card = CARD.lock().unwrap().clone();
-    if g.is_null() || card.is_empty() {
+    if g.is_null() {
         return;
     }
+    let card = if INSERTED.load(Ordering::Relaxed) { CARD.lock().unwrap().clone() } else { String::new() };
     let id: Vec<u8> = card.bytes().take(CARD_ID_SIZE - 1).collect();
     unsafe {
         std::ptr::write_bytes(g.add(CARD_ID), 0, CARD_ID_SIZE);
@@ -117,6 +147,19 @@ pub fn insert_card() {
         *g.add(NESYS_MODE) = 1;
         *g.add(ONLINE) = 1;
     }
+}
+
+/// The card button pressed: the card put in (a second press does nothing: the cabinet's reader
+/// holds the card until the game gives it back, [`eject`]).
+pub fn card_button() {
+    if GLOBAL.load(Ordering::Relaxed) == 0 || !MANUAL.load(Ordering::Relaxed) || INSERTED.load(Ordering::Relaxed) {
+        return;
+    }
+    // the last card's answer is not this one's
+    finish(0, 0, 0);
+    INSERTED.store(true, Ordering::Relaxed);
+    apply_card();
+    log!("hl2nesys: card put in");
 }
 
 /// The NESYS card number of the launcher's card: `nesys.dll`'s card thread accepts only numbers
@@ -204,7 +247,28 @@ fn load(card: &str, data: *mut u8) -> bool {
         unsafe { std::ptr::copy_nonoverlapping(blob.as_ptr().add(at), g.add(from), to - from) };
         at += to - from;
     }
+    server_values(card, data);
     true
+}
+
+/// What the lobby server adds to a player (zeros in the player files saved without it).
+fn server_values(card: &str, data: *mut u8) {
+    let g = GLOBAL.load(Ordering::Relaxed) as *mut u8;
+    unsafe {
+        if !data.is_null() {
+            (data.add(RECORD_PLAYS) as *mut u32).write_unaligned(PLAYS);
+        }
+        (g.add(PLAYER_ID) as *mut u32).write_unaligned(player_id(card));
+        for stage in FIRST_STAGES {
+            *g.add(stage) = 1;
+        }
+    }
+}
+
+/// A card's player id: its last 8 digits, never 0.
+fn player_id(card: &str) -> u32 {
+    let digits: String = card.chars().filter(|c| c.is_ascii_digit()).collect();
+    digits[digits.len().saturating_sub(8)..].parse().unwrap_or(0).max(1)
 }
 
 unsafe extern "C" fn attestation() -> bool {
@@ -263,6 +327,17 @@ unsafe extern "C" fn update_card(_card: *const u8, _version: *const u8) -> i32 {
     0
 }
 
+unsafe extern "C" fn card_state() -> i32 {
+    // the number too: launcher.dll clears it during its start
+    let g = GLOBAL.load(Ordering::Relaxed) as *const u8;
+    if INSERTED.load(Ordering::Relaxed) && unsafe { *g.add(CARD_ID) } != 0 { CARD_READ } else { READER_EMPTY }
+}
+
+/// The game gives the card back (a session's end): out with the card button, else it stays in.
 unsafe extern "C" fn eject() -> bool {
+    if MANUAL.load(Ordering::Relaxed) && INSERTED.swap(false, Ordering::Relaxed) {
+        apply_card();
+        log!("hl2nesys: card given back by the game");
+    }
     true
 }

@@ -3,7 +3,10 @@
 //! (`WAL_NESICA_PLAYER_NAME`, for the games whose card server data has one: Fighting EX
 //! Layer). Each game keeps its own progress on it (its saves, by card id). A card set here is
 //! on the reader by itself (`WAL_NESICA_CARD_AUTO=1`, as the Aime card of the Sega games): no
-//! card input needed. A game profile's own `env` values win.
+//! card input needed. A game profile's own `env` values win: the games that read the option
+//! declare it (`WAL_NESICA_CARD_AUTO: "1"`, "Insert the card automatically"), those that had an
+//! automatic card only with one saved here with `WAL_NESICA_CARD_AUTO_SAVED: "1"` too (none
+//! saved: the card button, guest play).
 
 use std::hash::{BuildHasher, Hasher};
 use std::path::{Path, PathBuf};
@@ -13,6 +16,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::USER_PROFILES;
 
+/// The card on the reader by itself.
+pub const AUTO: &str = "WAL_NESICA_CARD_AUTO";
+/// [`AUTO`] only with a card saved in the GUI.
+const AUTO_SAVED: &str = "WAL_NESICA_CARD_AUTO_SAVED";
 const FILE: &str = "nesica-card.yaml";
 /// The digits real NESiCA card ids start with.
 const PREFIX: &str = "7020392";
@@ -69,11 +76,16 @@ pub fn env(card: &Card) -> Vec<(&'static str, String)> {
     let mut env = Vec::new();
     if valid_id(&card.card_id) {
         env.push(("WAL_NESICA_CARD_ID", card.card_id.clone()));
-        env.push(("WAL_NESICA_CARD_AUTO", "1".into()));
+        env.push((AUTO, "1".into()));
     }
     let name = card.player_name.trim();
     if !name.is_empty() {
         env.push(("WAL_NESICA_PLAYER_NAME", name.chars().take(NAME_MAX).collect()));
     }
     env
+}
+
+/// The automatic card of this game (its environment) is only one saved in the GUI.
+pub fn auto_needs_saved(env: &std::collections::BTreeMap<String, String>) -> bool {
+    env.get(AUTO_SAVED).is_some_and(|v| v == "1")
 }

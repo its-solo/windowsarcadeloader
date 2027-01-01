@@ -155,6 +155,7 @@ fn binds() {
     let mut window: windows_sys::Win32::Foundation::HWND = std::ptr::null_mut();
     let mut last_held: Option<std::time::Instant> = None;
     let mut last_sync = std::time::Instant::now();
+    let mut card_held = false;
     loop {
         std::thread::sleep(std::time::Duration::from_millis(10));
         if window.is_null() {
@@ -167,8 +168,13 @@ fn binds() {
             window = w;
             log!("hl2ac: binds to window {window:?}");
             // the NESYS card, once launcher.dll's start (which clears it) is over
-            crate::hl2nesys::insert_card();
+            crate::hl2nesys::apply_card();
         }
+        let card = (0..wal_protocol::MAX_PLAYERS).any(|p| wal_payload_common::input(p).pressed(button::CARD));
+        if card && !card_held {
+            crate::hl2nesys::card_button();
+        }
+        card_held = card;
         let stick = wal_payload_common::input(0);
         let (x, y) = (stick.axis(Axis::LeftX) as i32, stick.axis(Axis::LeftY) as i32);
         let wanted = (y < -16384) as usize

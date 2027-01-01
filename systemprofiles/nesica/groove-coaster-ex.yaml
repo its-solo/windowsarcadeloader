@@ -11,6 +11,9 @@ name: "Groove Coaster EX"
 hide: [dinput8.dll]
 
 env:
+  # the NESiCA card inserted by itself (the option), only with one saved in the GUI
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_AUTO_SAVED: "1"
   WAL_NESICA_GAME: groovecoasterex
   WAL_DINPUT_DISABLE: "1"
   # Groove Coaster EX opens COM1 (observed in the native Windows launch log).
@@ -38,6 +41,16 @@ env:
   WAL_BEZEL: black
 
 # No executable patches or free-play override have been verified for Groove Coaster EX.
+
+options:
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the card saved in the GUI (Cards, NESiCA card) is inserted by itself.
+          Off: insert it with the card button (F4).
 
 # Control names (the GUI's mapping rows): one player, two boosters.
 controls:

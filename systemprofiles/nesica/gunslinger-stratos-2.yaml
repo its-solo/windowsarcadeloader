@@ -8,6 +8,9 @@ system: nesica
 name: Gunslinger Stratos 2
 
 env:
+  # the NESiCA card inserted by itself (the option), only with one saved in the GUI
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_AUTO_SAVED: "1"
   WAL_NESICA_GAME: gunslinger
   # Japanese text (Shift-JIS converted by the game)
   WAL_ANSI_CODEPAGE: "932"
@@ -26,6 +29,16 @@ input:
     BTN_LEFT: b7
     BTN_RIGHT: b3
     BTN_MIDDLE: b4
+
+options:
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the card saved in the GUI (Cards, NESiCA card) is inserted by itself.
+          Off: insert it with the card button (F4).
 
 # Control names (the GUI's mapping rows).
 controls:

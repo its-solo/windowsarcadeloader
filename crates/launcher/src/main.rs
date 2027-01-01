@@ -1133,6 +1133,10 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
     for (k, v) in &profile.env {
         wine.set_env(k, &screen_placeholders(v, screen, &profile.env));
     }
+    // a game whose automatic card is the GUI's only: none saved, the card button
+    if nesica_card::auto_needs_saved(&profile.env) && !matches!(nesica_card::load(&profile.root), Ok(Some(_))) {
+        wine.set_env(nesica_card::AUTO, "0");
+    }
     let bezel = user_bezel(profile, opts)?;
     let bezel_over = bezel.as_deref().is_some_and(bezels::clear_middle);
     if let Some(image) = bezel {

@@ -115,6 +115,14 @@ options:
         kind: bool
         description: >-
           A small red dot where the mouse, the pad or player 1's gun touches.
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the NESiCA card is inserted by itself.
+          Off: insert it with the card button (F4).
 
 # Control names (the GUI's mapping rows).
 controls:

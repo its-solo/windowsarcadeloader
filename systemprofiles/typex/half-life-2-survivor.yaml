@@ -56,7 +56,7 @@ env:
   # the default pool's allocations past 1 GB, as a card of that size would.
   DXVK_CONFIG: "d3d9.memoryTrackTest = True; d3d9.maxAvailableMemory = 1024"
   WAL_ANSI_CODEPAGE: "932"
-  WAL_ANSI_CODEPAGE_DLLS: engine.dll,client.dll,vgui2.dll,vguimatsurface.dll,vstdlib.dll,tier0.dll
+  WAL_ANSI_CODEPAGE_DLLS: engine.dll,client.dll,vgui2.dll,vguimatsurface.dll,vstdlib.dll,tier0.dll,GameUI.dll
   WAL_FONT_CODEPAGE: "932"
   WAL_TYPEX_JVS_DLLS: xioman.dll
   # XIO started before launcher.dll's HL2IO_Init: the original hl2.exe did, the dump's rebuilt
@@ -85,6 +85,8 @@ env:
   # NESYS card play with the GUI's NESiCA card when it has one (players saved in
   # WindowsLoader\nesys), else guest play
   WAL_NESICA_CARD: "1"
+  # that card always in the reader (the option); "0": put in with the card button
+  WAL_NESICA_CARD_AUTO: "1"
   # the test menu: its own XIO library, started by itself
   WAL_EXE_ENV: "testmode.exe: WAL_TYPEX_JVS_DLLS=xioman_testmode.dll, WAL_TYPEX_XIO_INIT="
   # mouse aim: the engine's mouse look, this many percent of a cursor pixel a mouse count
@@ -187,6 +189,15 @@ options:
         description: >-
           Games start without coins. Off: insert coins (2 a credit). Batocera: FREE PLAY in the
           game's advanced settings.
+  - title: NESYS card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the card saved in the GUI (Cards, NESiCA card) is always in the reader, and the game
+          goes straight to it. Off: insert it with the card button (F4), or press START to play
+          without a card. A new card is registered once in the game.
   - title: Graphics
     options:
       - key: WAL_HL2S_SIMPLE_WATER
