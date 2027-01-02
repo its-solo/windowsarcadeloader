@@ -3,11 +3,32 @@
 //! The game speaks a small framed protocol directly to COM2. A successful response is
 //! `55 status reserved length payload... xor`, where the xor of the complete frame is zero.
 //! Its startup probe accepts status zero and up to eight payload bytes.
+//!
+//! Each of the two card reels carries an RFID tag (1024 bytes) with its stock. To give a card the
+//! game reads the tag's record, then writes it back with one card less (`60`: a checksum at 0x80,
+//! the record at 0x40; `63`: the tag's new two byte key), before it runs the motor: a write left
+//! without an answer is its RFID error. It keeps the stock it knows of each reel (backup and
+//! `CounterInfo.Dat`) and refuses a reel whose stock went up: the tags are kept in the save
+//! folder, and a reel that runs low is replaced by a full one with another identity.
 
 use wal_payload_common::{log, serial};
-use std::sync::{Mutex, OnceLock};
+use std::hash::{BuildHasher, Hasher};
+use std::sync::Mutex;
 
 static REQUEST: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+/// The two reels' tags, one after the other (empty: not read yet).
+static TAGS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+const TAG_SIZE: usize = 1024;
+/// The tag's header (game, region, the reel's number) and its packed record.
+const HEADER: usize = 0x20;
+const RECORD: usize = 0x40;
+const PACKED_SIZE: usize = 64;
+const RECORD_SIZE: usize = 51;
+/// The stock's place in the record, the most the game accepts, and when a reel is replaced.
+const STOCK: usize = 0x13;
+const FULL_STOCK: u16 = 780;
+const LOW_STOCK: u16 = 100;
 
 pub(crate) fn init() {
     if !std::env::var("WAL_RINGWIDE_HAPPY_PLAYGROUND_CARD")
@@ -83,7 +104,7 @@ fn answer_frame(frame: &[u8]) -> Vec<u8> {
         return Vec::new();
     }
     let command = frame[1];
-    let supported = frame[0] == 0xaa && matches!(command, 0xb0 | 0xb2 | 0xb3 | 0xb4 | 0xb9 | 0xc0 | 0x67 | 0x61 | 0x64);
+    let supported = frame[0] == 0xaa && matches!(command, 0xb0 | 0xb2 | 0xb3 | 0xb4 | 0xb9 | 0xc0 | 0x60 | 0x61 | 0x63 | 0x64 | 0x67);
     log!("happy-playground: COM2 frame {:02X?}, supported={supported}", frame);
     let mut data = match command {
         0xb0 => b"WAL_1_1\0".to_vec(),
@@ -92,14 +113,30 @@ fn answer_frame(frame: &[u8]) -> Vec<u8> {
             let address = u16::from_be_bytes([frame[7], frame[8]]) as usize;
             let length = frame[12] as usize;
             let channel = frame[4];
-            let memory = counter_memory(channel);
-            let Some(data) = memory.get(address..address + length) else {
+            let tags = tags();
+            let Some(data) = tag_range(channel, address, length).map(|range| &tags[range]) else {
                 return Vec::new();
             };
             log!("happy-playground: memory read channel={channel} address={address:#x} length={length}");
             crypt(data, &frame[9..11])
         },
-        0x61 | 0x67 => return Vec::new(),
+        0x60 if frame.len() > 12 => {
+            let address = u16::from_be_bytes([frame[7], frame[8]]) as usize;
+            let data = crypt(&frame[11..frame.len() - 1], &frame[9..11]);
+            let channel = frame[4];
+            let mut tags = tags();
+            let Some(range) = tag_range(channel, address, data.len()) else {
+                return Vec::new();
+            };
+            tags[range].copy_from_slice(&data);
+            log!("happy-playground: memory write channel={channel} address={address:#x} length={}", data.len());
+            if address == RECORD {
+                log!("happy-playground: reel {channel}: {} card(s) left", stock(&data));
+                save_tags(&tags);
+            }
+            Vec::new()
+        }
+        0x60 | 0x61 | 0x67 => return Vec::new(),
         _ => Vec::new(),
     };
     if supported {
@@ -119,40 +156,89 @@ fn crypt(data: &[u8], key: &[u8]) -> Vec<u8> {
     out
 }
 
-// Experimental virtual counter image. Use the executable's own record encoder until
-// the record format is understood well enough to implement independently.
-fn counter_memory(channel: u8) -> &'static [u8] {
-    static IMAGES: [OnceLock<Vec<u8>>; 2] = [OnceLock::new(), OnceLock::new()];
-    let Some(image) = channel.checked_sub(1).and_then(|index| IMAGES.get(index as usize)) else {
-        return &[];
-    };
-    image.get_or_init(|| make_counter_memory(channel))
+fn tag_range(channel: u8, address: usize, length: usize) -> Option<std::ops::Range<usize>> {
+    let tag = usize::from(channel).checked_sub(1).filter(|&tag| tag < 2)? * TAG_SIZE;
+    (address + length <= TAG_SIZE).then(|| tag + address..tag + address + length)
 }
 
-fn make_counter_memory(channel: u8) -> Vec<u8> {
-    let mut memory = vec![0; 1024];
+fn tags_file() -> std::path::PathBuf {
+    std::path::Path::new(&crate::devices::save_dir()).join("CardReels.bin")
+}
+
+/// The reels' tags, from the save folder the first time (the game's settings are loaded then).
+fn tags() -> std::sync::MutexGuard<'static, Vec<u8>> {
+    let mut tags = TAGS.lock().unwrap();
+    if tags.is_empty() {
+        *tags = std::fs::read(tags_file()).ok().filter(|t| t.len() == 2 * TAG_SIZE).unwrap_or_else(|| vec![0; 2 * TAG_SIZE]);
+        for (tag, channel) in tags.chunks_mut(TAG_SIZE).zip(1u8..) {
+            let left = if tag[HEADER..].starts_with(b"BVG") { stock(&tag[RECORD..RECORD + PACKED_SIZE]) } else { 0 };
+            if !(LOW_STOCK..=FULL_STOCK).contains(&left) {
+                new_reel(tag, channel);
+            }
+            write_region(tag);
+            log!("happy-playground: reel {channel}: {} card(s)", stock(&tag[RECORD..RECORD + PACKED_SIZE]));
+        }
+        save_tags(&tags);
+    }
+    tags
+}
+
+fn save_tags(tags: &[u8]) {
+    let file = tags_file();
+    let new = file.with_extension("new");
+    if let Err(e) = std::fs::write(&new, tags).and_then(|()| std::fs::rename(&new, &file)) {
+        log!("happy-playground: {} not written: {e}", file.display());
+    }
+}
+
+/// The stock of a packed record, decoded by the game's own code.
+fn stock(packed: &[u8]) -> u16 {
     let base = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()) } as usize;
-    let mut record = [0u8; 51];
+    let unpack: unsafe extern "C" fn(*const u8, u32, *mut u8, *mut u8, u32) -> i32 =
+        unsafe { std::mem::transmute(base + 0x1ad2e5) };
+    // the game's buffers: each one byte longer than its data
+    let mut record = [0u8; RECORD_SIZE + 1];
+    let mut key = [0u8; 3];
+    unsafe { unpack(packed.as_ptr(), PACKED_SIZE as u32, record.as_mut_ptr(), key.as_mut_ptr(), 2) };
+    u16::from_le_bytes([record[STOCK], record[STOCK + 1]])
+}
+
+/// A full reel with an identity of its own: the game looks its stock up by the record's bytes
+/// 8 to 0x12 and the header's number (backup), and by the record's last 30 bytes
+/// (`CounterInfo.Dat`). Packed by the game's own record encoder.
+fn new_reel(tag: &mut [u8], channel: u8) {
+    let base = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()) } as usize;
+    let id = std::collections::hash_map::RandomState::new().build_hasher().finish().to_le_bytes();
+    let mut record = [0u8; RECORD_SIZE];
     record[8] = channel;
-    record[0x13..0x15].copy_from_slice(&100u16.to_le_bytes());
-    let mut auxiliary = [0u8; 3];
+    record[9..0x11].copy_from_slice(&id);
+    record[STOCK..STOCK + 2].copy_from_slice(&FULL_STOCK.to_le_bytes());
+    record[0x15] = channel;
+    record[0x16..0x1e].copy_from_slice(&id);
+    let mut key = [0u8; 3];
     let pack: unsafe extern "C" fn(*const u8, u32, *mut u8, *mut u8, u32) -> i32 =
         unsafe { std::mem::transmute(base + 0x1ad1b9) };
-    let result = unsafe { pack(record.as_ptr(), 51, memory[0x40..].as_mut_ptr(), auxiliary.as_mut_ptr(), 2) };
-    log!("happy-playground: packed experimental counter record result={result}");
-    memory[0x20..0x23].copy_from_slice(b"BVG");
-    // Region is selected by the game from its backup settings.
+    tag.fill(0);
+    // the packed record and the encoder's closing zero
+    let result = unsafe { pack(record.as_ptr(), RECORD_SIZE as u32, tag[RECORD..].as_mut_ptr(), key.as_mut_ptr(), 2) };
+    tag[HEADER..HEADER + 3].copy_from_slice(b"BVG");
+    tag[HEADER + 9] = channel;
+    tag[HEADER + 10..HEADER + 13].copy_from_slice(&id[..3]);
+    log!("happy-playground: reel {channel}: a new one (result {result})");
+}
+
+/// The header's region, the one the game selected in its settings.
+fn write_region(tag: &mut [u8]) {
+    let base = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()) } as usize;
     unsafe {
         let settings = std::ptr::read_unaligned((base + 0x253b81c) as *const usize);
         if settings != 0 {
             let region = std::ptr::read((settings + 0xa8) as *const u8) as usize;
             if region < 4 {
-                memory[0x23..0x26].copy_from_slice(std::slice::from_raw_parts((base + 0x2a3e44 + region * 3) as *const u8, 3));
+                tag[HEADER + 3..HEADER + 6].copy_from_slice(std::slice::from_raw_parts((base + 0x2a3e44 + region * 3) as *const u8, 3));
             }
         }
     }
-    memory[0x29] = channel;
-    memory
 }
 
 unsafe extern "C" fn counter_init() -> i32 {
