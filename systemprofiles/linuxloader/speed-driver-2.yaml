@@ -3,8 +3,13 @@
 # Run by the Linux loader (driving game, 640x480), its input and outputs through the launcher
 # (docs/LINUXLOADER-INTEGRATION.md).
 system: linuxloader
+four_three: true
 platform: igs
 name: Speed Driver 2
+
+env:
+  # the 4:3 picture kept, black bars on a wide screen (0: fills it; Batocera's KEEP ASPECT RATIO)
+  WAL_KEEP_ASPECT_RATIO: "1"
 
 linuxloader:
   # its own libraries: lib/ first (its libpcsclite.so.1, not the host's stub), beside the ELF, libso/, lib_extra/
@@ -12,8 +17,8 @@ linuxloader:
   library_path_last: ["{game}", "{game}/libso", "{game}/lib_extra"]
   ini:
     Display:
-      # its own shape kept (black bars on a wide screen)
-      KEEP_ASPECT_RATIO: 1
+      # its own shape kept unless KEEP ASPECT RATIO is off
+      KEEP_ASPECT_RATIO: "{WAL_KEEP_ASPECT_RATIO}"
 
 input:
   # the wheel and the pedals are analog: no d-pad from the stick
