@@ -362,6 +362,12 @@ pub fn start(
     if !pointers.is_empty() {
         watch(nodes, gone, tx);
     }
+    // the devices beyond the last player: listed (the Players window), never read (`player` is
+    // MAX_PLAYERS: no player)
+    for f in found.into_iter().flatten() {
+        let (path, name) = (f.nodes[0].0.clone(), f.nodes[0].1.name().unwrap_or("?").to_string());
+        pointers.push(Pointer { path, id: f.id, name, is_gun: f.is_gun, player: MAX_PLAYERS });
+    }
     pointers
 }
 
