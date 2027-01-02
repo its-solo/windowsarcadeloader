@@ -1399,9 +1399,10 @@ mod tests {
     fn every_game_names_its_buttons() {
         // no action button (frogger: its lever only), or inputs not known yet / not the virtual
         // stick's
-        const WITHOUT: [&str; 5] = [
+        const WITHOUT: [&str; 6] = [
             "alls/eiketsu-taisen",
             "arcadepc/mario-party-challenge-world",
+            "arcadepc/monopoly-hot-property",
             "globalvr/madden-nfl-season-2",
             "rawthrills/frogger",
             "unis/duo-drive",

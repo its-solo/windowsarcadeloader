@@ -71,6 +71,9 @@
 //! Robin Hood (`WAL_ARCADEPC_BOARD=robinhood`, x86 build): `robinhood.rs` emulates its serial
 //! board (keys, coins, tickets); its crossbow is the common DirectInput joystick.
 //!
+//! Monopoly Hot Property (`WAL_ARCADEPC_BOARD=monopolyhp`, x86 build): `monopolyhp.rs` is the
+//! cabinet shell it asks for its coins (TCP 127.0.0.1:7475), with coin and reset buttons.
+//!
 //! Shell Game (`WAL_ARCADEPC_BOARD=shellgame`, x86 build): `shellgame.rs` emulates its serial
 //! board (the three buttons, coins, tickets), the same engine as Robin Hood.
 //!
@@ -351,6 +354,8 @@ mod omatsuri;
 #[cfg(target_arch = "x86")]
 mod robinhood;
 #[cfg(target_arch = "x86")]
+mod monopolyhp;
+#[cfg(target_arch = "x86")]
 mod shellgame;
 mod topgun2_landscape;
 mod pads;
@@ -595,6 +600,11 @@ pub extern "system" fn DllMain(_module: HINSTANCE, reason: u32, reserved: *mut c
                 let exe = unsafe { GetModuleHandleW(std::ptr::null()) } as usize;
                 wal_payload_common::input_filter::init(exe, |_| false);
                 robinhood::init();
+            }
+            #[cfg(target_arch = "x86")]
+            _ if board.trim() == "monopolyhp" => {
+                pads::disconnect();
+                monopolyhp::init();
             }
             #[cfg(target_arch = "x86")]
             _ if board.trim() == "shellgame" => {

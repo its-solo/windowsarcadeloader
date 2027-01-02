@@ -1,0 +1,41 @@
+# Monopoly Hot Property (Channel 1 Games, 2005-2007, MonopolyHotProperty.exe, OpenGL, 32-bit) -
+# template, override values in userprofiles/arcadepc/monopoly-hot-property.yaml.
+# The cabinet's shell (Inde) keeps the coins: the game connects to it on 127.0.0.1:7475 and talks
+# in lines (GET_CREDIT, USE_CREDIT n, ADD_BANK n...). The payload is that shell (payload
+# monopolyhp.rs: coin adds a credit, the service / test button resets them); the dump's
+# inde_sim.exe (a fixed 4000 credits) is not run.
+system: arcadepc
+four_three: true
+name: Monopoly Hot Property
+
+# loaded at the executable's entry point (the game imports no DLL of ours)
+payload_loader: true
+dll_overrides:
+  xinput1_3: "n,b"
+
+# The attract movies are Indeo 5: the native codec (ir50_32.dll, copied to the dump) registered
+# as the VfW driver.
+files:
+  ir50_32.dll: "{dump}/ir50_32.dll"
+
+env:
+  WAL_ARCADEPC_BOARD: monopolyhp
+  WAL_VFW_CODECS: vidc.iv50=ir50_32.dll
+  # a touch screen game: the mouse cursor shown (the loader hides it by default)
+  WAL_HIDE_CURSOR: "0"
+  # credits from the coin button (on: always £40)
+  WAL_FREEPLAY: "0"
+
+options:
+  - title: Game
+    options:
+      - key: WAL_FREEPLAY
+        label: Free play
+        kind: bool
+        description: >-
+          The game always has credits. Off: the coin button adds 50p, service / test resets the credits.
+
+controls:
+  coin: Add 50p
+  service: Reset credits
+  test: Reset credits
