@@ -45,6 +45,8 @@ env:
   WAL_KEYBOARD_STATE_DISABLE: "1"
   # Windows: its videos by LAV Filters, not Microsoft's WMV decoder (crashed on a PC, issue #211)
   WAL_LAV_FIRST: "1"
+  # the payload's own test menu over the game (TEST or SERVICE opens it)
+  WAL_D3D9_OVERLAY: "1"
   # cabinets on other PCs (the GUI's Common options): off, alone
   WAL_LINK: "0"
 
@@ -86,3 +88,6 @@ controls:
   b2: Shift Down
   b3: View Change
   b4: Handbrake
+  # the test menu (TEST or SERVICE opens it): one entry
+  test: Test Menu
+  service: none

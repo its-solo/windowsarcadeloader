@@ -135,8 +135,23 @@ fn coin_report() -> [u8; 16] {
     r
 }
 
+/// SEGA Rally 3's board buttons and whether each is pressed (its test menu's input test).
+pub(crate) fn rally3_buttons() -> Vec<(&'static str, bool)> {
+    let stick = wal_payload_common::input(0);
+    let mut pressed = 0u8;
+    map().for_each_pressed(&stick, |b| pressed |= b);
+    RALLY3_NATIVES.iter().map(|&(name, bit)| (name, pressed & bit != 0)).collect()
+}
+
 /// The JOYSTICK report from player 1 (8 bytes; SEGA Rally 3's board: 15).
 fn report() -> [u8; 16] {
+    // SEGA Rally 3's test menu is open: the game sees a board at rest (wheel centered)
+    if rally3() && crate::rally3_menu::is_open() {
+        let mut r = [0u8; 16];
+        r[1] = 0x80;
+        r[2] = 0x80;
+        return r;
+    }
     let stick = wal_payload_common::input(0);
     let mut buttons = 0u8;
     map().for_each_pressed(&stick, |b| buttons |= b);
