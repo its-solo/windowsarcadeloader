@@ -80,13 +80,14 @@ body:
       description: What you did, what you expected and what happened instead
     validations:
       required: true
-  - type: textarea
+  - type: upload
     id: logs
     attributes:
       label: Log file
       description: |
-        Attach the game's log file `<game>.log` (drag and drop it here). It is rewritten at each launch, so attach it right after the failing run.
+        The game's log file `<game>.log`. It is rewritten at each launch, so attach it right after the failing run.
         - Batocera: `/userdata/system/logs/openarcadeloader/`
         - Windows and other Linux: the `logs` folder next to the `arcade-loader` executable
     validations:
       required: true
+      accept: ".log,.txt,.zip,.gz"
