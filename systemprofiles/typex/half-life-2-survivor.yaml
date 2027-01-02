@@ -34,13 +34,6 @@ native_map:
 # y looks up / down.
 args: [-window, -novid, -game, hl2mp, -ac, -width, "1360", -height, "768", +mlook]
 
-# The simple water option: the engine's cheap water, for the cards that draw its reflecting water
-# black (PR #150: an RTX 3090 in the canals; not seen on other cards).
-option_args:
-  WAL_HL2S_SIMPLE_WATER: [+r_waterforceexpensive, "0", +r_waterforcereflectentities, "0"]
-  # the sound crackle option: sound mixed 0.25 s ahead (PR #150: crackle on Windows)
-  WAL_HL2S_SOUND_BUFFER: [+snd_mixahead, "0.25"]
-
 # The engine lays its 2D screens out for its window's client size: at the screen's size (the
 # device's own or a screen-sized popup with WAL_D3D9_WINDOWED_SIZE) they sat in the top left
 # corner. A 1360x768 gamescope screen, scaled to the real one (as Cyber Diver's).
@@ -78,10 +71,6 @@ env:
   # numbers: "Available memory less than 128MB!!! -1" and a crash (an unpatched engine.dll). 1 GB
   # reported at most.
   WAL_MEMORY_LIMIT_MB: "1024"
-  # the simple water option (option_args above)
-  WAL_HL2S_SIMPLE_WATER: "0"
-  # the sound crackle option (option_args above)
-  WAL_HL2S_SOUND_BUFFER: "0"
   # NESYS card play with the GUI's NESiCA card when it has one (players saved in
   # WindowsLoader\nesys), else guest play
   WAL_NESICA_CARD: "1"
@@ -198,22 +187,6 @@ options:
           On: the card saved in the GUI (Cards, NESiCA card) is always in the reader, and the game
           goes straight to it. Off: insert it with the card button (F4), or press START to play
           without a card. A new card is registered once in the game.
-  - title: Graphics
-    options:
-      - key: WAL_HL2S_SIMPLE_WATER
-        label: Simple water
-        kind: bool
-        description: >-
-          Turn on if the water is black (seen on some graphics cards in the canal levels): the
-          game draws a simpler water, with fewer reflections.
-  - title: Sound
-    options:
-      - key: WAL_HL2S_SOUND_BUFFER
-        label: Fix sound crackle
-        kind: bool
-        description: >-
-          Turn on if the sound crackles: the game prepares its sound further ahead (0.25 s). The
-          sound may come slightly later.
 
 controls:
   lx: Move sideways

@@ -2374,15 +2374,12 @@ players saved before. A card always in leaves `GS_CARDLAST` by the game's own 10
 Player names: `GameUI.dll` is in `WAL_ANSI_CODEPAGE_DLLS` too (a katakana name was saved as
 "?????" under a western code page).
 
-Simple water (option, `WAL_HL2S_SIMPLE_WATER`, off): `+r_waterforceexpensive 0
-+r_waterforcereflectentities 0` on the command line, for black water reported on an RTX 3090 in
-the canals (PR #150; not reproduced on NVIDIA under Windows nor AMD under Linux). With the
-dump's own `config.cfg` (`"true"`, which the engine reads as 0) both are already 0 without the
-option (read in the live game, Linux): it only changes something where `dxsupport.cfg`'s 1 or
-another `config.cfg` applies. Fix sound crackle (option, `WAL_HL2S_SOUND_BUFFER`, off):
-`+snd_mixahead 0.25` instead of 0.1 (same report; the crackle not reproduced). These
-arguments come from the profile's `option_args`, usable by any game: `{NAME: [arguments]}`, added
-after `args` when the yes / no option `NAME` is `1`; off, the command line is unchanged.
+Black water in the canals (PR #150, an RTX 3090): gone after an NVIDIA driver update, no loader
+option for it. Sound crackle (same report, not reproduced): `+snd_mixahead 0.25` instead of 0.1
+did not help.
+
+A profile's `option_args`, usable by any game: `{NAME: [arguments]}`, added after `args` when the
+yes / no option `NAME` is `1`; off, the command line is unchanged.
 
 3D Cosplay Mahjong (issue #203): it gives all its DirectSound buffers the left + right channel
 mask, and native Windows refuses it for a mono sound (`E_INVALIDARG`; Wine takes it): the game

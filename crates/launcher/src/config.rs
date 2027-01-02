@@ -117,7 +117,7 @@ pub struct Profile {
     pub wip: bool,
     pub args: Vec<String>,
     /// More game arguments, after `args`, those of each yes / no option that is on (`"1"`):
-    /// `{WAL_SIMPLE_WATER: [+r_waterforceexpensive, "0"]}`.
+    /// `{WAL_MY_OPTION: [+argument, "0"]}`.
     #[serde(default)]
     pub option_args: BTreeMap<String, Vec<String>>,
     /// Windows executables to run from the game directory before the game starts.
