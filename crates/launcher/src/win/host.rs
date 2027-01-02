@@ -66,6 +66,8 @@ pub struct Wine {
     exe_imports: std::cell::RefCell<Vec<String>>,
     /// The executable's embedded manifest (its side-by-side dependencies).
     exe_manifest: std::cell::RefCell<String>,
+    /// The executable's folder in the dump.
+    exe_dir: std::cell::RefCell<PathBuf>,
     /// The `c_folders` (`BH2000_Shell`) and their run directory folders, for registry values
     /// ([`Self::import_registry`]).
     c_folders: std::cell::RefCell<Vec<(String, String)>>,
@@ -154,6 +156,7 @@ impl Wine {
             tricks: Default::default(),
             exe_imports: Default::default(),
             exe_manifest: Default::default(),
+            exe_dir: Default::default(),
             c_folders: Default::default(),
         };
         host.set_env("DXVK_LOG_LEVEL", "none");
@@ -456,6 +459,7 @@ impl Wine {
         let mut dlls = rundir_imports(exe);
         *self.exe_imports.borrow_mut() = dlls.clone();
         *self.exe_manifest.borrow_mut() = runtimes::embedded_manifest(exe);
+        *self.exe_dir.borrow_mut() = exe.parent().unwrap_or(Path::new("")).to_path_buf();
         if let Some(dir) = exe.parent()
             && let Ok(entries) = fs::read_dir(dir)
         {
@@ -668,7 +672,7 @@ impl Wine {
             self.set_env("WAL_DDRAW_SCALE", "1");
         }
         if !self.dry_run {
-            out.extend(self.runtimes.private_assemblies(&self.exe_manifest.borrow(), pe64));
+            out.extend(self.runtimes.private_assemblies(&self.exe_manifest.borrow(), &self.exe_dir.borrow(), pe64));
         }
         out
     }

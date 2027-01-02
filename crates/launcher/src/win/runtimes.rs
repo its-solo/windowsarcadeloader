@@ -491,16 +491,24 @@ impl Runtimes {
     /// redistributable installs it, the loader never does): private assemblies next to the
     /// executable (`<name>/<file>` from its folder, `main.rs`' `exe_relative`), their files from
     /// the redistributable's cabinet in `runtimes/<arch>/sxs/<name>-<version>`, the manifest at
-    /// the version asked.
-    pub fn private_assemblies(&self, manifest: &str, pe64: bool) -> Vec<(PathBuf, &'static str)> {
+    /// the version asked. Not those the dump has beside the executable (`exe_dir`) at that
+    /// version (`rundir::assembly_manifests`).
+    pub fn private_assemblies(&self, manifest: &str, exe_dir: &std::path::Path, pe64: bool) -> Vec<(PathBuf, &'static str)> {
         let arch = if pe64 { "x64" } else { "x86" };
         let mut out = Vec::new();
+        let store = sxs_store();
+        // the dump's: never replaced by the version one of its DLLs asks
+        let mut own: Vec<&str> = Vec::new();
         for (name, version, _) in manifest_dependencies(manifest) {
             let Some((name, tag, files)) = SXS_ASSEMBLIES.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(&name)) else { continue };
             if (is_vc80(name) && pe64) || out.iter().any(|(_, at): &(PathBuf, &str)| at.starts_with(&format!("{name}/"))) {
                 continue;
             }
-            if sxs_installed(&name.to_ascii_lowercase(), pe64) {
+            if own.contains(name) || sxs_installed(&store, &name.to_ascii_lowercase(), &version, pe64) {
+                continue;
+            }
+            if dump_assembly(exe_dir, name, &version) {
+                own.push(name);
                 continue;
             }
             let dir = self.dir.join(arch).join("sxs").join(format!("{name}-{version}"));
@@ -550,20 +558,39 @@ impl Runtimes {
     }
 }
 
-/// A side-by-side assembly in Windows' store (its own manifest or its publisher policy).
-fn sxs_installed(name: &str, pe64: bool) -> bool {
+/// The manifests' file names (lowercase) of Windows' side-by-side store.
+fn sxs_store() -> Vec<String> {
     let windir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()));
-    let arch = if pe64 { "amd64" } else { "x86" };
-    let policy = sxs_policy(name, arch);
-    let own = format!("{arch}_{name}_");
     fs::read_dir(windir.join("WinSxS").join("Manifests"))
-        .map(|d| {
-            d.flatten().any(|e| {
-                let f = e.file_name().to_string_lossy().to_ascii_lowercase();
-                f.starts_with(&own) || policy.as_ref().is_some_and(|p| f.starts_with(p))
-            })
-        })
-        .unwrap_or(false)
+        .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().to_ascii_lowercase()).collect())
+        .unwrap_or_default()
+}
+
+/// Windows' store (`store`: [`sxs_store`]) serves the assembly `name` (lowercase) at the version
+/// asked: that very version, or a publisher policy as new (it maps the versions up to its own).
+/// An older one does not: The Swarm asks 9.0.30729.9635, a PC with the public redistributable
+/// has 9.0.30729.6161 (error 14001).
+fn sxs_installed(store: &[String], name: &str, version: &str, pe64: bool) -> bool {
+    let arch = if pe64 { "amd64" } else { "x86" };
+    let numbers = |v: &str| v.split('.').map(|n| n.parse().unwrap_or(0)).collect::<Vec<u32>>();
+    let asked = numbers(version);
+    let own = format!("{arch}_{name}_");
+    let policy = sxs_policy(name, arch);
+    // `<prefix><public key token>_<version>_<language>_<hash>.manifest`
+    let of = |file: &str, prefix: &str| file.strip_prefix(prefix).and_then(|rest| rest.split('_').nth(1)).map(&numbers);
+    store.iter().any(|f| of(f, &own).is_some_and(|v| v == asked) || policy.as_ref().is_some_and(|p| of(f, p).is_some_and(|v| v >= asked)))
+}
+
+/// The dump's own private assembly `name` beside the executable (`<name>/<name>.manifest` or
+/// `<name>.manifest`) is the version asked: Windows takes no other.
+fn dump_assembly(exe_dir: &std::path::Path, name: &str, version: &str) -> bool {
+    let file = format!("{name}.manifest");
+    [exe_dir.join(&file), exe_dir.join(name).join(&file)].iter().any(|path| {
+        let Ok(data) = fs::read(path) else { return false };
+        let text = String::from_utf8_lossy(&data).replace('\'', "\"");
+        let tag = text.split("<assemblyIdentity").nth(1).and_then(|t| t.split('>').next());
+        tag.is_some_and(|t| t.contains(&format!("version=\"{version}\"")))
+    })
 }
 
 /// A Visual C++ assembly's file in the 2005 redistributable's cabinet (`mfc80.dll` ->
@@ -607,9 +634,14 @@ fn assembly_manifest(name: &str, version: &str, pe64: bool, files: &[&str]) -> S
     )
 }
 
-/// The manifest embedded in an executable (`RT_MANIFEST`, plain UTF-8 text in the file).
+/// The manifest embedded in an executable: its `RT_MANIFEST` resource, else (no readable
+/// resources) the first manifest text in the file. The Swarm's repacked executable holds an
+/// older manifest too, which Windows does not read.
 pub fn embedded_manifest(exe: &std::path::Path) -> String {
     let Ok(data) = fs::read(exe) else { return String::new() };
+    if let Some(m) = resource_manifest(&data) {
+        return String::from_utf8_lossy(m).into_owned();
+    }
     let find = |hay: &[u8], needle: &[u8], from: usize| hay.get(from..).and_then(|h| h.windows(needle.len()).position(|w| w == needle)).map(|p| p + from);
     let mut from = 0;
     while let Some(start) = find(&data, b"<assembly", from) {
@@ -622,6 +654,43 @@ pub fn embedded_manifest(exe: &std::path::Path) -> String {
         from = start + 9;
     }
     String::new()
+}
+
+/// The first `RT_MANIFEST` (24) resource of a PE file.
+fn resource_manifest(data: &[u8]) -> Option<&[u8]> {
+    let u16_at = |o: usize| Some(u16::from_le_bytes(data.get(o..o.checked_add(2)?)?.try_into().ok()?) as usize);
+    let u32_at = |o: usize| Some(u32::from_le_bytes(data.get(o..o.checked_add(4)?)?.try_into().ok()?) as usize);
+    let pe = u32_at(0x3c)?;
+    if data.get(pe..pe.checked_add(4)?)? != b"PE\0\0" {
+        return None;
+    }
+    let optional = pe + 24;
+    // the data directories, entry 2: resources (32-bit, 64-bit optional header)
+    let directories = optional + if u16_at(optional)? == 0x20b { 112 } else { 96 };
+    let sections = optional + u16_at(pe + 20)?;
+    let count = u16_at(pe + 6)?;
+    let offset = |rva: usize| {
+        (0..count).find_map(|i| {
+            let s = sections + 40 * i;
+            let (address, raw_size, raw) = (u32_at(s + 12)?, u32_at(s + 16)?, u32_at(s + 20)?);
+            (rva >= address && rva - address < raw_size).then(|| rva - address + raw)
+        })
+    };
+    let root = offset(u32_at(directories + 16)?)?;
+    // a directory's entries: (id, offset from the root, high bit: a folder)
+    let entries = |dir: usize| -> Option<Vec<(usize, usize)>> {
+        let n = u16_at(dir + 12)? + u16_at(dir + 14)?;
+        (0..n).map(|i| Some((u32_at(dir + 16 + 8 * i)?, u32_at(dir + 20 + 8 * i)?))).collect()
+    };
+    let mut at = entries(root)?.into_iter().find(|(id, _)| *id == 24)?.1;
+    // its name, its language: the first of each
+    for _ in 0..2 {
+        if at & 0x8000_0000 != 0 {
+            at = entries(root + (at & 0x7fff_ffff))?.first()?.1;
+        }
+    }
+    let (start, size) = (offset(u32_at(root + at)?)?, u32_at(root + at + 4)?);
+    data.get(start..start.checked_add(size)?)
 }
 
 #[cfg(test)]
@@ -657,6 +726,63 @@ mod assembly_tests {
         let deps = manifest_dependencies(&format!("{MANIFEST}\n{dll}"));
         assert_eq!(deps.len(), 3);
         assert_eq!(deps[2].0, "Microsoft.VC80.MFC");
+    }
+
+    #[test]
+    fn store_version_as_new_as_asked() {
+        let store = |v: &str| vec![format!("x86_policy.9.0.microsoft.vc90.crt_1fc8b3b9a1e18e3b_{v}_none_f47d68aef657a52e.manifest")];
+        let served = |v: &str, asked: &str| sxs_installed(&store(v), "microsoft.vc90.crt", asked, false);
+        assert!(served("9.0.30729.6161", "9.0.21022.8"));
+        assert!(served("9.0.30729.9635", "9.0.30729.9635"));
+        // The Swarm on a PC with the public redistributable (issue #223)
+        assert!(!served("9.0.30729.6161", "9.0.30729.9635"));
+        assert!(!sxs_installed(&store("9.0.30729.9635"), "microsoft.vc90.crt", "9.0.21022.8", true));
+        let own = vec!["x86_microsoft.vc90.crt_1fc8b3b9a1e18e3b_9.0.30729.6161_none_50934f2ebcb7eb57.manifest".to_string()];
+        assert!(sxs_installed(&own, "microsoft.vc90.crt", "9.0.30729.6161", false));
+        assert!(!sxs_installed(&own, "microsoft.vc90.crt", "9.0.21022.8", false));
+    }
+
+    #[test]
+    fn dump_assembly_at_the_asked_version() {
+        let dir = std::env::temp_dir().join(format!("wal-sxs-{}", std::process::id()));
+        let folder = dir.join("Microsoft.VC90.CRT");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("Microsoft.VC90.CRT.manifest"), assembly_manifest("Microsoft.VC90.CRT", "9.0.30729.9635", false, &[])).unwrap();
+        assert!(dump_assembly(&dir, "Microsoft.VC90.CRT", "9.0.30729.9635"));
+        assert!(!dump_assembly(&dir, "Microsoft.VC90.CRT", "9.0.21022.8"));
+        assert!(!dump_assembly(&dir, "Microsoft.VC80.CRT", "9.0.30729.9635"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn resource_manifest_before_an_older_text() {
+        // an old manifest's text in the first section, the resource in the second
+        let mut d = vec![0u8; 0x600];
+        let put = |d: &mut Vec<u8>, o: usize, v: u32| d[o..o + 4].copy_from_slice(&v.to_le_bytes());
+        put(&mut d, 0x3c, 0x40);
+        d[0x40..0x44].copy_from_slice(b"PE\0\0");
+        d[0x46] = 2;
+        d[0x54] = 0xe0;
+        d[0x58..0x5a].copy_from_slice(&0x10bu16.to_le_bytes());
+        put(&mut d, 0x58 + 96 + 16, 0x2000);
+        for (i, (rva, raw)) in [(0x1000, 0x200), (0x2000, 0x400)].into_iter().enumerate() {
+            let s = 0x58 + 0xe0 + 40 * i;
+            put(&mut d, s + 12, rva);
+            put(&mut d, s + 16, 0x200);
+            put(&mut d, s + 20, raw);
+        }
+        let (old, new) = (b"<assembly><assemblyIdentity old/></assembly>", b"<assembly><assemblyIdentity new/></assembly>");
+        d[0x200..0x200 + old.len()].copy_from_slice(old);
+        for (dir, id, to) in [(0, 24, 0x8000_0018u32), (0x18, 1, 0x8000_0030), (0x30, 1033, 0x48)] {
+            d[0x400 + dir + 14] = 1;
+            put(&mut d, 0x400 + dir + 16, id);
+            put(&mut d, 0x400 + dir + 20, to);
+        }
+        put(&mut d, 0x448, 0x2100);
+        put(&mut d, 0x44c, new.len() as u32);
+        d[0x500..0x500 + new.len()].copy_from_slice(new);
+        assert_eq!(resource_manifest(&d), Some(&new[..]));
+        assert_eq!(resource_manifest(&d[..0x420]), None);
     }
 
     #[test]

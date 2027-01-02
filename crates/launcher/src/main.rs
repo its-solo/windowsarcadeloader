@@ -963,6 +963,18 @@ fn run(profile: &Profile, opts: &RunOptions, script: Option<script::Script>) -> 
     }
     hide.extend(system.hidden().iter().map(|s| s.to_string()));
     hide.extend(windows_mod_loaders(&profile.dll_overrides, cfg!(windows)));
+    // Windows: the dump's private runtimes, except those just supplied (a game run in its image
+    // has its real folders)
+    if cfg!(windows) && opts.in_image.is_none() {
+        let exe_dir = exe.parent().unwrap_or(Path::new(""));
+        for name in rundir::assembly_manifests(exe_dir) {
+            let at = exe_relative(&name, &exe_subdir);
+            let hidden = hide.iter().any(|h| name.split('/').any(|part| part.eq_ignore_ascii_case(h)));
+            if !hidden && !payloads.iter().any(|(_, n)| n.eq_ignore_ascii_case(at)) {
+                payloads.push((exe_dir.join(&name), at));
+            }
+        }
+    }
     if matches!(graphics, Graphics::Wine | Graphics::D7vk) {
         // dgVoodoo shipped with the game would take precedence
         hide.extend(["ddraw.dll".into(), "d3dimm.dll".into()]);
