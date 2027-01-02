@@ -1313,7 +1313,7 @@ impl App {
                 let (min, max) = (opt.min.unwrap_or(0), opt.max.unwrap_or(i32::MAX));
                 let mut value: i32 = current.parse().unwrap_or(min).clamp(min, max);
                 let changed = if let (Some(min), Some(max)) = (opt.min, opt.max) {
-                    ui.add_sized([180.0, 0.0], egui::Slider::new(&mut value, min..=max)).changed()
+                    ui.add_sized([180.0, ui.spacing().interact_size.y], egui::Slider::new(&mut value, min..=max)).changed()
                 } else {
                     ui.add(egui::DragValue::new(&mut value)).changed()
                 };
