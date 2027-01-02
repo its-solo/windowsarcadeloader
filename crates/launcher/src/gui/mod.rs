@@ -42,6 +42,31 @@ use capture::InputEvent;
 
 /// `userprofiles/` file of the games' dumps: `<system>/<game>: <folder or SquashFS image>`.
 const GAMEDIRS: &str = "gamedirs.yaml";
+/// The window's size.
+const WINDOW: [f32; 2] = [1100.0, 720.0];
+/// The interface's smallest scale on a small screen: its texts still readable.
+const MIN_ZOOM: f32 = 0.75;
+
+/// The interface's scale on a screen smaller than the window, `None` on the others.
+fn small_screen_zoom(monitor: egui::Vec2) -> Option<f32> {
+    let fit = (monitor.x / WINDOW[0]).min(monitor.y / WINDOW[1]);
+    (fit > 0.0 && fit < 1.0).then(|| fit.max(MIN_ZOOM))
+}
+
+#[cfg(test)]
+mod small_screen_tests {
+    use eframe::egui;
+
+    #[test]
+    fn smaller_on_a_small_screen_only() {
+        let zoom = |w, h| super::small_screen_zoom(egui::vec2(w, h));
+        assert_eq!(zoom(640.0, 480.0), Some(super::MIN_ZOOM));
+        assert_eq!(zoom(1920.0, 1080.0), None);
+        assert_eq!(zoom(1280.0, 720.0), None);
+        assert_eq!(zoom(0.0, 0.0), None);
+    }
+}
+
 const LOG_LINES: usize = 400;
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -52,7 +77,7 @@ pub fn run(root: &Path) -> Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title(&title)
             .with_app_id("windows-arcade-loader")
-            .with_inner_size([1100.0, 720.0]),
+            .with_inner_size(WINDOW),
         ..Default::default()
     };
     eframe::run_native(
@@ -211,6 +236,8 @@ struct Running {
 
 struct App {
     root: PathBuf,
+    /// The window fitted to a small screen ([`App::fit_screen`]), or the screen large enough.
+    screen_fitted: bool,
     games: Vec<Game>,
     filter: String,
     /// Only the games whose dump folder is set and holds their `.windowsloader` file, saved in
@@ -311,6 +338,19 @@ struct App {
 }
 
 impl App {
+    /// A screen smaller than the window (a 640x480 CRT, issue #215): the window full
+    /// screen, its interface smaller. Once, when the screen's size is known.
+    fn fit_screen(&mut self, ctx: &egui::Context) {
+        if self.screen_fitted {
+            return;
+        }
+        let Some(monitor) = ctx.input(|i| i.viewport().monitor_size) else { return };
+        self.screen_fitted = true;
+        let Some(zoom) = small_screen_zoom(monitor) else { return };
+        ctx.set_zoom_factor(ctx.zoom_factor() * zoom);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+    }
+
     fn new(root: PathBuf, inputs: Receiver<InputEvent>, ctx: egui::Context) -> App {
         let mut status = String::new();
         let mut games = Vec::new();
@@ -386,6 +426,7 @@ impl App {
         let eamuse = eamuse_saved.clone().unwrap_or_else(|| eamuse_card::Card { card_id: eamuse_card::DEFAULT_ID.into(), ..Default::default() });
         App {
             root,
+            screen_fitted: false,
             games,
             filter: String::new(),
             installed_only,
@@ -1473,7 +1514,7 @@ impl App {
             .game
             .as_ref()
             .is_some_and(|sel| sel.profile.options.iter().any(|g| !g.options.is_empty()));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let tabs = [
                 (Tab::Keyboard, "⌨ Keyboard"),
                 (Tab::Gamepad, "🎮 Gamepad"),
@@ -1596,7 +1637,7 @@ impl App {
                     None => ui.weak("not set"),
                 };
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let start = path.as_ref().and_then(|d| d.parent()).map(Path::to_path_buf);
                 if ui.button("📂 Choose folder…").clicked() {
                     let mut dialog = rfd::FileDialog::new().set_title(format!("Game folder of {name}"));
@@ -2827,6 +2868,7 @@ fn option_hover(opt: &GameOption) -> String {
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.fit_screen(ctx);
         self.poll_inputs();
         self.poll_running(ctx);
         self.poll_exe_check(ctx);
@@ -2939,7 +2981,9 @@ impl eframe::App for App {
         self.exit_combo_window(ui.ctx());
         self.card_window(ui.ctx());
         self.eamuse_window(ui.ctx());
-        egui::Panel::left("games").resizable(true).default_size(320.0).show(ui, |ui| self.game_list(ui));
+        // (narrower on a small screen: the game's page needs the width)
+        let list = if ui.ctx().zoom_factor() < 1.0 { 200.0 } else { 320.0 };
+        egui::Panel::left("games").resizable(true).default_size(list).show(ui, |ui| self.game_list(ui));
         egui::CentralPanel::default().show(ui, |ui| match self.selected {
             Some(i) => self.game_page(ui, i),
             None => {

@@ -553,6 +553,11 @@ unsafe extern "system" fn enum_display_settings_w(device: *const u16, index: u32
 /// neither trapped in nor moved by a game whose input is the launcher's.
 fn native_desktop() {
     if crate::registry::under_wine() {
+        // (on a small screen its picture's client size all the same: RenderWare makes no picture
+        // larger than its window, Chase H.Q. 2 crashed at 640x480)
+        if crate::screenshot::small_screen() {
+            hook_game("GetClientRect", get_client_rect as *const () as usize, &ORIG_CLIENT_RECT);
+        }
         return;
     }
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DisableProcessWindowsGhosting() };

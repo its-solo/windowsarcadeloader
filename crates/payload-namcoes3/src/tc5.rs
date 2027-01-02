@@ -245,7 +245,8 @@ fn gun_reply(cmd: u8) -> Vec<u8> {
                     _ => {}
                 });
                 let unit = |a: Axis| (stick.axis(a) as f32 + 32768.0) / 65535.0;
-                (unit(Axis::LeftX), unit(Axis::LeftY), trigger, offscreen)
+                let y = aim_in_picture(unit(Axis::LeftY), game_size(), screen());
+                (unit(Axis::LeftX), y, trigger, offscreen)
             });
             let (x, y) = camera(x, y);
             let (x, y) = ((x * 1023.0).round() as u16, (y * 1023.0).round() as u16);
@@ -318,10 +319,73 @@ unsafe extern "system" fn co_create_instance(
     unsafe { real(clsid, outer, context, iid, out) }
 }
 
+/// The screen's size.
+fn screen() -> (i32, i32) {
+    unsafe extern "system" {
+        fn GetSystemMetrics(index: i32) -> i32;
+    }
+    unsafe { (GetSystemMetrics(0), GetSystemMetrics(1)) }
+}
+
+/// The size the game draws at. The Sinden frame's picture fills the frame: the screen's.
+fn game_size() -> (i32, i32) {
+    if wal_payload_common::border::config().is_some() { screen() } else { size_for(screen()) }
+}
+
+/// The screen's size; on a 4:3 or small one a 16:9 picture of 1280x720 at least, which Direct3D
+/// scales down (the game's screens are laid out for 16:9: cut at 640x480, issue #215).
+fn size_for((w, h): (i32, i32)) -> (i32, i32) {
+    if w <= 0 || h <= 0 || (w >= 1280 && w * 2 >= h * 3) {
+        return (w, h);
+    }
+    let w = w.max(1280);
+    (w, w * 9 / 16)
+}
+
+/// A gun's height on the screen (0 top, 1 bottom) in the picture of `size`, centered on it with
+/// black bars above and below.
+fn aim_in_picture(y: f32, size: (i32, i32), screen: (i32, i32)) -> f32 {
+    if size == screen || size.0 <= 0 || screen.1 <= 0 {
+        return y;
+    }
+    let height = (screen.0 as f32 * size.1 as f32 / size.0 as f32 / screen.1 as f32).min(1.0);
+    ((y - (1.0 - height) / 2.0) / height).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::{aim_in_picture, on_screen, size_for};
+
+    #[test]
+    fn window_restored_over_the_picture() {
+        assert_eq!(on_screen((1280, 720), (640, 480)), [0, 60, 640, 420]);
+        assert_eq!(on_screen((1600, 900), (1600, 1200)), [0, 150, 1600, 1050]);
+    }
+
+    #[test]
+    fn sixteen_nine_on_a_small_or_4_3_screen() {
+        assert_eq!(size_for((640, 480)), (1280, 720));
+        assert_eq!(size_for((854, 480)), (1280, 720));
+        assert_eq!(size_for((1600, 1200)), (1600, 900));
+        for s in [(1280, 720), (1280, 800), (1360, 768), (1920, 1080), (1920, 1200), (2560, 1080)] {
+            assert_eq!(size_for(s), s);
+        }
+    }
+
+    #[test]
+    fn aim_between_the_black_bars() {
+        let y = |y| aim_in_picture(y, (1280, 720), (640, 480));
+        assert!((y(0.5) - 0.5).abs() < 1e-5);
+        assert!(y(0.125).abs() < 1e-5 && (y(0.875) - 1.0).abs() < 1e-5);
+        assert_eq!(y(0.05), 0.0);
+        assert_eq!(aim_in_picture(0.05, (1920, 1080), (1920, 1080)), 0.05);
+    }
+}
+
 /// UE3 keeps the window's last size as `ResX` / `ResY` in the user's
 /// `My Games\UnrealEngine3\TimeCrisisGame\Config\TimeCrisisSystemSettings.ini` and starts at it
 /// (`-NOINI` does not apply): a window once minimized (160x31) made a 160x120 game. Set to the
-/// screen size at each start, before the engine reads it.
+/// game's size ([`game_size`]) at each start, before the engine reads it.
 fn reset_saved_resolution() {
     let Ok(profile) = std::env::var("USERPROFILE") else {
         return;
@@ -332,10 +396,7 @@ fn reset_saved_resolution() {
     let Ok(text) = std::fs::read_to_string(&path) else {
         return;
     };
-    unsafe extern "system" {
-        fn GetSystemMetrics(index: i32) -> i32;
-    }
-    let (w, h) = unsafe { (GetSystemMetrics(0), GetSystemMetrics(1)) };
+    let (w, h) = game_size();
     let fixed: String = text
         .lines()
         .map(|l| {
@@ -377,6 +438,7 @@ fn frameless(base: usize) {
 
 static SYSTEM_PARAMETERS_INFO_W: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static GET_MONITOR_INFO_W: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static SET_WINDOW_PLACEMENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// The windowed engine fits its window in the desktop's work area: with the taskbar a
 /// 2453x1380 game on a 2560x1440 screen (seen with the earlier build; both import the same
@@ -385,6 +447,7 @@ fn whole_work_area(base: usize) {
     for (name, f, slot) in [
         ("SystemParametersInfoW", system_parameters_info_w as *const () as usize, &SYSTEM_PARAMETERS_INFO_W),
         ("GetMonitorInfoW", get_monitor_info_w as *const () as usize, &GET_MONITOR_INFO_W),
+        ("SetWindowPlacement", set_window_placement as *const () as usize, &SET_WINDOW_PLACEMENT),
     ] {
         match unsafe { wal_payload_common::iat::hook_module(base, "user32.dll", name, f) } {
             Some(o) => slot.store(o, Ordering::Relaxed),
@@ -395,16 +458,14 @@ fn whole_work_area(base: usize) {
 
 unsafe extern "system" fn system_parameters_info_w(action: u32, param: u32, out: *mut c_void, ini: u32) -> i32 {
     const SPI_GETWORKAREA: u32 = 0x30;
-    unsafe extern "system" {
-        fn GetSystemMetrics(index: i32) -> i32;
-    }
     if action == SPI_GETWORKAREA && !out.is_null() {
         let rect = out as *mut i32;
+        let (w, h) = game_size();
         unsafe {
             *rect = 0;
             *rect.add(1) = 0;
-            *rect.add(2) = GetSystemMetrics(0);
-            *rect.add(3) = GetSystemMetrics(1);
+            *rect.add(2) = w;
+            *rect.add(3) = h;
         }
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| log!("tc5: work area answered as the whole screen"));
@@ -415,6 +476,39 @@ unsafe extern "system" fn system_parameters_info_w(action: u32, param: u32, out:
     unsafe { real(action, param, out, ini) }
 }
 
+/// The rectangle (left, top, right, bottom) of a picture of `size` on the screen: its aspect kept,
+/// as wide as the screen.
+fn on_screen(size: (i32, i32), screen: (i32, i32)) -> [i32; 4] {
+    let height = (screen.0 * size.1 / size.0.max(1)).min(screen.1);
+    let top = (screen.1 - height) / 2;
+    [0, top, screen.0, top + height]
+}
+
+/// `WINDOWPLACEMENT`: rcNormalPosition (+28). The engine restores its window at its picture's size
+/// with it, after the loader placed it: on a smaller screen only the picture's top left corner
+/// was seen (native Windows at 640x480, issue #215). Its window stays where the picture goes.
+unsafe extern "system" fn set_window_placement(hwnd: *mut c_void, placement: *const u8) -> i32 {
+    type F = unsafe extern "system" fn(*mut c_void, *const u8) -> i32;
+    let real: F = unsafe { std::mem::transmute(SET_WINDOW_PLACEMENT.load(Ordering::Relaxed)) };
+    let (size, screen) = (game_size(), screen());
+    if placement.is_null() || size == screen {
+        return unsafe { real(hwnd, placement) };
+    }
+    let mut own = [0u32; 11];
+    unsafe { std::ptr::copy_nonoverlapping(placement, own.as_mut_ptr().cast(), 44) };
+    let asked = [own[7] as i32, own[8] as i32, own[9] as i32, own[10] as i32];
+    if (asked[2] - asked[0], asked[3] - asked[1]) != size {
+        return unsafe { real(hwnd, placement) };
+    }
+    let rect = on_screen(size, screen);
+    for (o, r) in own[7..].iter_mut().zip(rect) {
+        *o = r as u32;
+    }
+    static LOGGED: std::sync::Once = std::sync::Once::new();
+    LOGGED.call_once(|| log!("tc5: window restored at {rect:?} for {asked:?}"));
+    unsafe { real(hwnd, own.as_ptr().cast()) }
+}
+
 /// `MONITORINFO`: cbSize, rcMonitor (+4), rcWork (+20): the work area is the monitor.
 unsafe extern "system" fn get_monitor_info_w(monitor: *mut c_void, info: *mut u8) -> i32 {
     type F = unsafe extern "system" fn(*mut c_void, *mut u8) -> i32;
@@ -422,6 +516,13 @@ unsafe extern "system" fn get_monitor_info_w(monitor: *mut c_void, info: *mut u8
     let r = unsafe { real(monitor, info) };
     if r != 0 && !info.is_null() {
         unsafe { std::ptr::copy(info.add(4), info.add(20), 16) };
+        let (w, h) = game_size();
+        if (w, h) != screen() {
+            // (rcMonitor, rcWork: the game's screen, its window fitted in it)
+            for at in [4, 20] {
+                unsafe { std::ptr::write_unaligned(info.add(at).cast::<[i32; 4]>(), [0, 0, w, h]) };
+            }
+        }
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| log!("tc5: monitor work area answered as the whole monitor"));
     }
@@ -891,13 +992,14 @@ unsafe extern "system" fn create_process_w(app: *const u16, cmd: *mut u16, pa: u
         let len = (0..).take_while(|&i| unsafe { *cmd.add(i) } != 0).count();
         let text = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(cmd, len) });
         if text.to_ascii_lowercase().contains("timecrisisgame") {
-            // the screen's size: the engine's settings file is shared by the dumps, and a
+            // the game's size: the engine's settings file is shared by the dumps, and a
             // dump whose settings version differs writes its defaults again (1920x1080) after
             // `reset_saved_resolution`; the command line's ResX= / ResY= come after the file
-            unsafe extern "system" {
-                fn GetSystemMetrics(index: i32) -> i32;
+            let (w, h) = game_size();
+            if (w, h) != screen() && std::env::var_os("WAL_D3D_BORDERLESS").is_none() {
+                // the picture scaled to the screen, its aspect kept (the game's environment)
+                unsafe { std::env::set_var("WAL_D3D_BORDERLESS", "1") };
             }
-            let (w, h) = unsafe { (GetSystemMetrics(0), GetSystemMetrics(1)) };
             let args = match language_args() {
                 Some(l) => format!("{l} ResX={w} ResY={h}"),
                 None => format!("ResX={w} ResY={h}"),
@@ -928,6 +1030,10 @@ fn side() -> u8 {
 pub(crate) fn attach(exe: &str, base: usize) {
     if exe.eq_ignore_ascii_case(LAUNCHER) {
         let _ = std::fs::remove_file(test_switch_file());
+        // its status window, moved off the screen once the game runs, is not the game's: made
+        // screen-sized at every move (`WAL_WINDOW_SIZE`, the Windows launcher's default) it stayed
+        // on top of the game, a black screen (issue #215)
+        wal_payload_common::window::keep_own_sizes();
         crate::lla::status_window(base);
         match unsafe {
             wal_payload_common::iat::hook_module(
