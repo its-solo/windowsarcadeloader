@@ -296,7 +296,7 @@ impl<'a> Hub<'a> {
             if found.is_empty() {
                 eprintln!("input: no lightgun or mouse found");
             }
-            for (i, p) in found.iter().enumerate() {
+            for (i, p) in found.iter().enumerate().filter(|(_, p)| p.player < MAX_PLAYERS) {
                 let kind = if p.is_gun { "lightgun" } else { "mouse" };
                 eprintln!("input: {kind} '{}' [{}] ({}) -> player {}", p.name, p.id, p.path.display(), p.player + 1);
                 devices.insert(DevKey::Pointer(i), DeviceState::new(p.player, m.clone()));
