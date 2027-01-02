@@ -234,6 +234,7 @@ fn nesica(exe: usize) {
         log!("magiciansdead: NESiCA off (guest play)");
         return;
     }
+    online(exe);
     // cmp byte [rcx+0x44], 0; mov rbx, rcx; jne open -> jmp open
     let at = (exe + 0x75f405) as *const [u8; 9];
     match unsafe { at.read_unaligned() } {
@@ -247,6 +248,27 @@ fn nesica(exe: usize) {
         }
     }
     crate::magiciansdead_server::start();
+}
+
+/// The game's "NESiCA is online" test (+0x642AD0: the four bytes +0x3B to +0x3E of its network
+/// state all set), always true: an unmodified executable stays offline, "NESiCA mode not
+/// available" and guest play only (issue #185). Some dumps' executables are already patched so.
+fn online(exe: usize) {
+    let code = unsafe { ((exe + 0x642ad0) as *const [u8; 30]).read_unaligned() };
+    // ...; je no; cmp byte [rcx+0x3e], 0; je no; cmp byte [rcx+0x3d], 0; je no; mov al, 1; ret; no: xor al, al; ret
+    const TAIL: [u8; 20] = [0x74, 0x0f, 0x80, 0x79, 0x3e, 0, 0x74, 9, 0x80, 0x79, 0x3d, 0, 0x74, 3, 0xb0, 1, 0xc3, 0x32, 0xc0, 0xc3];
+    // mov dword [rcx+0x3b], 0x01010101; mov al, 1; ret
+    const SET: [u8; 10] = [0xc7, 0x41, 0x3b, 1, 1, 1, 1, 0xb0, 1, 0xc3];
+    match code[..10] {
+        _ if code[10..] != TAIL => log!("magiciansdead: unknown executable at +0x642ad0 ({code:02x?}): NESiCA's online state left as it is"),
+        _ if code[..10] == SET => log!("magiciansdead: NESiCA online (the dump's executable)"),
+        // cmp byte [rcx+..], 0; je no; cmp byte [rcx+..], 0
+        [0x80, 0x79, _, 0, 0x74, 0x15, 0x80, 0x79, _, 0] => {
+            wal_payload_common::patches::apply_list("642ad0:C7413B01010101B001C3");
+            log!("magiciansdead: NESiCA online");
+        }
+        _ => log!("magiciansdead: unknown executable at +0x642ad0 ({code:02x?}): NESiCA's online state left as it is"),
+    }
 }
 
 // ---- one module for MAGIDEIO.dll and Leap.dll ----

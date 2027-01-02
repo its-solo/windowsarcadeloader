@@ -184,6 +184,10 @@ pub struct Hub<'a> {
     ramped: [[i16; Axis::COUNT]; MAX_PLAYERS],
     /// The gamepad pointer (`input.pad_pointer`).
     pointer: Option<PadPointer>,
+    /// The pointers that are lightguns (`DevKey::Pointer`), and who aims of a player's mouse and
+    /// gamepads.
+    lightguns: HashSet<usize>,
+    mouse_or_stick: [MouseOrStick; MAX_PLAYERS],
     /// The finger on a gamepad's touchpad: (joystick, place).
     pad_touch: Option<(u32, (u16, u16))>,
     last_frame: Instant,
@@ -269,6 +273,7 @@ impl<'a> Hub<'a> {
             None
         };
 
+        let mut lightguns = HashSet::new();
         let pointers = if config.input.guns_enabled {
             let m = mapping::compile(&config.input.gun, mapping::parse_gun_source).context("input.gun")?;
             let (tx, rx) = channel();
@@ -284,16 +289,21 @@ impl<'a> Hub<'a> {
                 config.input.mouse_screen,
                 config.input.mouse_wrap,
                 config.input.guns_grab,
+                config.input.gun_smoothing,
                 &priority,
+                false,
                 tx,
             );
             if found.is_empty() {
                 eprintln!("input: no lightgun or mouse found");
             }
-            for (i, p) in found.iter().enumerate() {
+            for (i, p) in found.iter().enumerate().filter(|(_, p)| p.player < MAX_PLAYERS) {
                 let kind = if p.is_gun { "lightgun" } else { "mouse" };
                 eprintln!("input: {kind} '{}' [{}] ({}) -> player {}", p.name, p.id, p.path.display(), p.player + 1);
                 devices.insert(DevKey::Pointer(i), DeviceState::new(p.player, m.clone()));
+                if p.is_gun {
+                    lightguns.insert(i);
+                }
             }
             Some(rx)
         } else {
@@ -357,6 +367,8 @@ impl<'a> Hub<'a> {
             border_aim: HashMap::new(),
             ramped: [[0; Axis::COUNT]; MAX_PLAYERS],
             pointer: pointer_axes.map(|axes| PadPointer::new(axes, config.input.pad_pointer_ms)),
+            lightguns,
+            mouse_or_stick: Default::default(),
             last_frame: Instant::now(),
             pad_touch: None,
             verbose: false,
@@ -605,18 +617,45 @@ impl<'a> Hub<'a> {
         // each device's contribution, the keyboards of each player merged then ramped
         let mut sticks = Vec::new();
         let mut keyboards = [None::<StickState>; MAX_PLAYERS];
-        // the axes each player's gun or mouse aims with
+        // the axes each player's gun or mouse aims with, left out of the gamepads; the ones a
+        // gamepad's stick aims with, left out of the mouse
         let mut aimed = [0u32; MAX_PLAYERS];
+        let mut stick_aimed = [0u32; MAX_PLAYERS];
         if gun_game(&self.config.input) && self.pointer.is_none() {
+            let mut guns = [false; MAX_PLAYERS];
             for (key, dev) in &self.devices {
-                if let (DevKey::Pointer(_), Some(axes)) = (key, aimed.get_mut(dev.player)) {
+                if let (DevKey::Pointer(i), Some(axes)) = (key, aimed.get_mut(dev.player)) {
                     *axes |= gun_aim(&dev.mapping);
+                    guns[dev.player] |= self.lightguns.contains(i);
+                }
+            }
+            for player in 0..MAX_PLAYERS {
+                if aimed[player] == 0 || guns[player] {
+                    continue;
+                }
+                let of = |mouse: bool| {
+                    self.devices
+                        .iter()
+                        .filter(move |(k, d)| d.player == player && if mouse { matches!(k, DevKey::Pointer(_)) } else { matches!(k, DevKey::Sdl(_) | DevKey::Virtual(_)) })
+                        .map(|(_, d)| (player, d.contribution(deadzone)))
+                };
+                let [mouse, stick] = [true, false].map(|m| {
+                    let p = mapping::merge_sticks(of(m), deadzone, false).players[player];
+                    [p.axis(Axis::LeftX), p.axis(Axis::LeftY)]
+                });
+                if !self.mouse_or_stick[player].mouse_aims(mouse, stick, deadzone) {
+                    stick_aimed[player] = std::mem::take(&mut aimed[player]);
                 }
             }
         }
         for (key, dev) in &self.devices {
             let mut c = dev.contribution(deadzone);
-            if let (DevKey::Sdl(_) | DevKey::Virtual(_), Some(axes)) = (key, aimed.get(dev.player)) {
+            let left_out = match key {
+                DevKey::Sdl(_) | DevKey::Virtual(_) => aimed.get(dev.player),
+                DevKey::Pointer(_) => stick_aimed.get(dev.player),
+                DevKey::Keyboard(_) => None,
+            };
+            if let Some(axes) = left_out {
                 without_axes(&mut c, *axes);
             }
             match (key, keyboards.get_mut(dev.player)) {
@@ -973,6 +1012,36 @@ fn gun_aim(mapping: &Mapping) -> u32 {
     if axes & (1 << Axis::LeftX as u32 | 1 << Axis::LeftY as u32) != 0 { axes } else { 0 }
 }
 
+/// Who aims for a player with a mouse (not a lightgun, which always aims alone) and a gamepad:
+/// the last one used. A wireless keyboard's touchpad, never touched, leaves the stick alone
+/// (issue #220).
+#[derive(Default)]
+struct MouseOrStick {
+    mouse: bool,
+    /// The mouse's place when the stick took the aim.
+    from: [i16; 2],
+    /// The stick was past the dead zone: it takes the aim when pushed there, not when it rests
+    /// off its center.
+    pushed: bool,
+}
+
+impl MouseOrStick {
+    /// The motion giving the aim to the mouse: 2 % of the screen, more than a knock on the desk.
+    const MOVED: i32 = 65536 / 50;
+
+    /// The mouse's and the stick's place this frame: the mouse aims, else the stick.
+    fn mouse_aims(&mut self, mouse: [i16; 2], stick: [i16; 2], deadzone: i16) -> bool {
+        let pushed = stick.iter().any(|v| v.unsigned_abs() > deadzone.unsigned_abs());
+        if pushed && !self.pushed {
+            (self.mouse, self.from) = (false, mouse);
+        } else if mouse.iter().zip(self.from).any(|(m, f)| (*m as i32 - f as i32).abs() > Self::MOVED) {
+            self.mouse = true;
+        }
+        self.pushed = pushed;
+        self.mouse
+    }
+}
+
 /// The axes (bits) a player's gun aims with taken out of a gamepad's contribution: a stick off
 /// its center must not win over a gun aiming nearer the center.
 fn without_axes(c: &mut StickState, axes: u32) {
@@ -1217,6 +1286,30 @@ mod tests {
         // a touch screen next to the sticks, a gun not aiming
         assert_eq!(aim("rx", "ry"), 0);
         assert_eq!(aim("none", "none"), 0);
+    }
+
+    #[test]
+    fn mouse_or_stick_last_used_aims() {
+        let mut a = MouseOrStick::default();
+        // a touchpad never touched: the stick aims, in its dead zone too
+        for stick in [[0, 0], [3000, 0], [30000, -20000], [0, 0]] {
+            assert!(!a.mouse_aims([0, 0], stick, 12000));
+        }
+        // a knock on the desk, then the mouse moved (slowly)
+        assert!(!a.mouse_aims([500, 0], [0, 0], 12000));
+        assert!(!a.mouse_aims([1000, 0], [0, 0], 12000));
+        assert!(a.mouse_aims([1500, 0], [0, 0], 12000));
+        // back near the center, the stick drifting: still the mouse
+        assert!(a.mouse_aims([0, 0], [7000, 0], 12000));
+        // the stick pushed, held and released, the mouse left off the center
+        assert!(!a.mouse_aims([20000, 0], [-20000, 0], 12000));
+        assert!(!a.mouse_aims([20000, 0], [-30000, 0], 12000));
+        assert!(!a.mouse_aims([20000, 0], [0, 0], 12000));
+        // a stick at rest far off its center does not keep the aim
+        let mut a = MouseOrStick::default();
+        a.mouse_aims([0, 0], [20000, 0], 12000);
+        assert!(a.mouse_aims([5000, 0], [20000, 0], 12000));
+        assert!(a.mouse_aims([5000, 0], [20000, 0], 12000));
     }
 
     #[test]

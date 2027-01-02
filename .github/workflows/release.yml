@@ -198,6 +198,9 @@ jobs:
         with:
           path: linux-full-cache
           key: ${{ steps.prefixes-key.outputs.key }}
+          # v0.57's: its prefixes kept, updated for the runner's fixes (two of the verbs' files are
+          # on the Internet Archive only, which refuses downloads at times)
+          restore-keys: linux-prefixes-v1-d382eaf0ea0bdb99
 
       - name: Linux prefixes
         if: steps.prefixes.outputs.cache-hit != 'true'

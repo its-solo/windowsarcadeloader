@@ -781,7 +781,7 @@ unsafe fn generic_scale(hdc: *mut c_void) {
     if fixed == 0 && !inside {
         return;
     }
-    let stretch = std::env::var("WAL_KEEP_ASPECT_RATIO").is_ok_and(|v| v.trim() == "0") && w * 3 != h * 4;
+    let stretch = std::env::var("WAL_KEEP_ASPECT_RATIO").is_ok_and(|v| v.trim() == "0") && (w * 3 != h * 4 || crate::screenshot::stretch_43());
     unsafe { blit_scaled(gl, w, h, ww, wh, stretch) };
 }
 

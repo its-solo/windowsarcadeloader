@@ -26,7 +26,7 @@ use anyhow::{Context, Result};
 use eframe::egui;
 use serde_yaml_ng::Value;
 
-use crate::config::{self, DUMP_EXT, Dump, dump_ext, is_dump_ext, GameOption, Layers, MapTable, OptionKind, Profile, USER_PROFILES};
+use crate::config::{self, DUMP_EXT, Dump, dump_ext, is_dump_ext, GameOption, Layers, MapTable, OptionKind, Profile, SETTINGS, USER_PROFILES};
 use crate::squashfs::{self, DumpFile};
 use crate::mapping::RawKey;
 use crate::eamuse_card;
@@ -42,8 +42,31 @@ use capture::InputEvent;
 
 /// `userprofiles/` file of the games' dumps: `<system>/<game>: <folder or SquashFS image>`.
 const GAMEDIRS: &str = "gamedirs.yaml";
-/// `userprofiles/` file of the GUI's global settings ([`Settings`]).
-const SETTINGS: &str = "settings.yaml";
+/// The window's size.
+const WINDOW: [f32; 2] = [1100.0, 720.0];
+/// The interface's smallest scale on a small screen: its texts still readable.
+const MIN_ZOOM: f32 = 0.75;
+
+/// The interface's scale on a screen smaller than the window, `None` on the others.
+fn small_screen_zoom(monitor: egui::Vec2) -> Option<f32> {
+    let fit = (monitor.x / WINDOW[0]).min(monitor.y / WINDOW[1]);
+    (fit > 0.0 && fit < 1.0).then(|| fit.max(MIN_ZOOM))
+}
+
+#[cfg(test)]
+mod small_screen_tests {
+    use eframe::egui;
+
+    #[test]
+    fn smaller_on_a_small_screen_only() {
+        let zoom = |w, h| super::small_screen_zoom(egui::vec2(w, h));
+        assert_eq!(zoom(640.0, 480.0), Some(super::MIN_ZOOM));
+        assert_eq!(zoom(1920.0, 1080.0), None);
+        assert_eq!(zoom(1280.0, 720.0), None);
+        assert_eq!(zoom(0.0, 0.0), None);
+    }
+}
+
 const LOG_LINES: usize = 400;
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -54,7 +77,7 @@ pub fn run(root: &Path) -> Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title(&title)
             .with_app_id("windows-arcade-loader")
-            .with_inner_size([1100.0, 720.0]),
+            .with_inner_size(WINDOW),
         ..Default::default()
     };
     eframe::run_native(
@@ -213,6 +236,8 @@ struct Running {
 
 struct App {
     root: PathBuf,
+    /// The window fitted to a small screen ([`App::fit_screen`]), or the screen large enough.
+    screen_fitted: bool,
     games: Vec<Game>,
     filter: String,
     /// Only the games whose dump folder is set and holds their `.windowsloader` file, saved in
@@ -231,6 +256,9 @@ struct App {
     debug_logs: bool,
     /// Every game launched without its bezel artwork (`--no-bezel`), saved in [`SETTINGS`].
     no_bezel: bool,
+    /// The 4:3 games stretched to the screen unless their own option says otherwise
+    /// ([`config::stretch_43_setting`]), saved in [`SETTINGS`].
+    stretch_43: bool,
     selected: Option<usize>,
     game: Option<Selected>,
     gamedirs: BTreeMap<String, PathBuf>,
@@ -313,6 +341,19 @@ struct App {
 }
 
 impl App {
+    /// A screen smaller than the window (a 640x480 CRT, issue #215): the window full
+    /// screen, its interface smaller. Once, when the screen's size is known.
+    fn fit_screen(&mut self, ctx: &egui::Context) {
+        if self.screen_fitted {
+            return;
+        }
+        let Some(monitor) = ctx.input(|i| i.viewport().monitor_size) else { return };
+        self.screen_fitted = true;
+        let Some(zoom) = small_screen_zoom(monitor) else { return };
+        ctx.set_zoom_factor(ctx.zoom_factor() * zoom);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+    }
+
     fn new(root: PathBuf, inputs: Receiver<InputEvent>, ctx: egui::Context) -> App {
         let mut status = String::new();
         let mut games = Vec::new();
@@ -349,7 +390,7 @@ impl App {
         };
         drop(profiles);
         games.sort_by_key(|g| g.name.to_lowercase());
-        let Settings { no_bezel, installed_only, favourites_only, favourites, mut platforms, versions } = read_settings(&root);
+        let Settings { no_bezel, stretch_43, installed_only, favourites_only, favourites, mut platforms, versions } = read_settings(&root);
         // one no game has any more would hide every game, unlisted
         platforms.retain(|p| games.iter().any(|g| g.platform == *p));
         let gamedirs = read_gamedirs(&root).unwrap_or_else(|e| {
@@ -388,6 +429,7 @@ impl App {
         let eamuse = eamuse_saved.clone().unwrap_or_else(|| eamuse_card::Card { card_id: eamuse_card::DEFAULT_ID.into(), ..Default::default() });
         App {
             root,
+            screen_fitted: false,
             games,
             filter: String::new(),
             installed_only,
@@ -397,6 +439,7 @@ impl App {
             versions,
             debug_logs: false,
             no_bezel,
+            stretch_43,
             selected: None,
             game: None,
             gamedirs,
@@ -733,6 +776,7 @@ impl App {
             (Device::Gun, InputEvent::GunOffscreen { offscreen: true, .. }) if c.row.kind != RowKind::Analog => {
                 Some(Captured::GunOffscreen)
             }
+            (Device::Gun, InputEvent::GunWheel { dir }) if c.row.kind != RowKind::Analog => Some(Captured::GunWheel(*dir)),
             // aiming: the axis moved far from where it was
             (Device::Gun, InputEvent::GunAxis { index, axis, value }) if c.row.kind == RowKind::Analog => {
                 let rest = c.gun_rest.get(*index).map_or(0, |p| p[*axis as usize & 1]);
@@ -1225,7 +1269,7 @@ impl App {
         let mut reset_all = false;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let mut first = true;
-            for group in &options {
+            for (group_index, group) in options.iter().enumerate() {
                 if group.options.is_empty() {
                     continue;
                 }
@@ -1236,9 +1280,10 @@ impl App {
                 if let Some(title) = &group.title {
                     ui.strong(title);
                 }
-                egui::Grid::new("game-options").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                egui::Grid::new(("game-options", group_index)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                     for opt in &group.options {
-                        let label = ui.label(opt.label.as_deref().unwrap_or(&opt.key));
+                        // The label in a row as tall as the controls, so it sits level with them.
+                        let label = ui.horizontal(|ui| ui.label(opt.label.as_deref().unwrap_or(&opt.key))).inner;
                         label.on_hover_text(option_hover(opt));
                         ui.horizontal(|ui| {
                             self.option_control(ui, opt);
@@ -1277,7 +1322,7 @@ impl App {
                 let (min, max) = (opt.min.unwrap_or(0), opt.max.unwrap_or(i32::MAX));
                 let mut value: i32 = current.parse().unwrap_or(min).clamp(min, max);
                 let changed = if let (Some(min), Some(max)) = (opt.min, opt.max) {
-                    ui.add_sized([180.0, 0.0], egui::Slider::new(&mut value, min..=max)).changed()
+                    ui.add_sized([180.0, ui.spacing().interact_size.y], egui::Slider::new(&mut value, min..=max)).changed()
                 } else {
                     ui.add(egui::DragValue::new(&mut value)).changed()
                 };
@@ -1314,6 +1359,7 @@ impl App {
     fn save_settings(&mut self) {
         let settings = Settings {
             no_bezel: self.no_bezel,
+            stretch_43: self.stretch_43,
             installed_only: self.installed_only,
             favourites_only: self.favourites_only,
             favourites: self.favourites.clone(),
@@ -1324,6 +1370,15 @@ impl App {
             Ok(()) => format!("saved {}", self.root.join(USER_PROFILES).join(SETTINGS).display()),
             Err(e) => format!("{e:#}"),
         };
+    }
+
+    /// The open game's profile read again (a global setting changed its defaults).
+    fn reload_game(&mut self) {
+        let Some(sel) = &mut self.game else { return };
+        match Layers::load(&sel.layers.id, &self.root).and_then(|layers| Ok((layers.profile(&self.root)?, layers))) {
+            Ok((profile, layers)) => (sel.profile, sel.layers) = (profile, layers),
+            Err(e) => self.status = format!("{e:#}"),
+        }
     }
 
     /// Stars the game, or removes its star.
@@ -1470,7 +1525,7 @@ impl App {
             .game
             .as_ref()
             .is_some_and(|sel| sel.profile.options.iter().any(|g| !g.options.is_empty()));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let tabs = [
                 (Tab::Keyboard, "⌨ Keyboard"),
                 (Tab::Gamepad, "🎮 Gamepad"),
@@ -1593,7 +1648,7 @@ impl App {
                     None => ui.weak("not set"),
                 };
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let start = path.as_ref().and_then(|d| d.parent()).map(Path::to_path_buf);
                 if ui.button("📂 Choose folder…").clicked() {
                     let mut dialog = rfd::FileDialog::new().set_title(format!("Game folder of {name}"));
@@ -2497,9 +2552,11 @@ impl App {
         let mut open = true;
         egui::Window::new("🎫 NESiCA card").open(&mut open).default_width(460.0).show(ctx, |ui| {
             ui.label(
-                "The card every NESiCA game reads (inserted with the card input, F4, or by the game \
-                 itself when its profile says so). Each game keeps its own progress on it. A new \
-                 card id starts over in every game.",
+                "The card of every NESiCA game and of Half-Life 2: Survivor. The games with the \
+                 option \"Insert the card automatically\" insert it by themselves when it is saved \
+                 here; else insert it with the card button, F4. Each game registers a new card \
+                 once, in the game, and keeps its own progress on it. A new card id starts over in \
+                 every game.",
             );
             ui.add_space(8.0);
             egui::Grid::new("card").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
@@ -2864,6 +2921,7 @@ fn option_hover(opt: &GameOption) -> String {
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.fit_screen(ctx);
         self.poll_inputs();
         self.poll_running(ctx);
         self.poll_exe_check(ctx);
@@ -2922,6 +2980,18 @@ impl eframe::App for App {
                     ui.toggle_value(&mut self.show_eamuse, "🎫 e-Amusement card")
                         .on_hover_text("your player card in every Konami game: card id and PIN");
                 });
+                ui.separator();
+                if ui
+                    .checkbox(&mut self.stretch_43, "Stretch 4:3 games")
+                    .on_hover_text(
+                        "Every 4:3 game the loader can stretch: its picture over the whole screen, no black bars \
+                         (saved). A game's own \"Keep aspect ratio\", in its Options tab, wins.",
+                    )
+                    .changed()
+                {
+                    self.save_settings();
+                    self.reload_game();
+                }
             });
         });
         // Esc (window focused, no game running, no input awaited) quits, as Exit
@@ -2964,7 +3034,9 @@ impl eframe::App for App {
         self.exit_combo_window(ui.ctx());
         self.card_window(ui.ctx());
         self.eamuse_window(ui.ctx());
-        egui::Panel::left("games").resizable(true).default_size(320.0).show(ui, |ui| self.game_list(ui));
+        // (narrower on a small screen: the game's page needs the width)
+        let list = if ui.ctx().zoom_factor() < 1.0 { 200.0 } else { 320.0 };
+        egui::Panel::left("games").resizable(true).default_size(list).show(ui, |ui| self.game_list(ui));
         egui::CentralPanel::default().show(ui, |ui| match self.selected {
             Some(i) => self.game_page(ui, i),
             None => {
@@ -2991,6 +3063,8 @@ fn star_button(ui: &mut egui::Ui, favourite: bool, size: f32) -> egui::Response 
 struct Settings {
     #[serde(default)]
     no_bezel: bool,
+    #[serde(default)]
+    stretch_43: bool,
     #[serde(default)]
     installed_only: bool,
     #[serde(default)]

@@ -4,6 +4,7 @@
 # A kart racing game: a wheel, two pedals, boost, item and camera buttons. The payload is the
 # cabinet's input library (bin\s_input.dll), loaded by each of the game's programs (docs §6.3i).
 system: arcadepc
+four_three: true
 name: Senninha GP
 
 # the game's input library: the payload, in place of the dump's community one
@@ -21,6 +22,9 @@ env:
   # "Can't open video device"); its device made windowed scales the 800x600 picture over the
   # screen (4:3)
   WAL_WINDOW_SIZE: none
+  # Windows: the videos drawn in the game's picture: the engine replaces the renderer Windows chose
+  # only when it has one input pin (a VMR-9 has four: the video in its own small window, #212)
+  WAL_DSHOW_VIDEO_RENDERER: "1"
 
 input:
   stick_as_dpad: false

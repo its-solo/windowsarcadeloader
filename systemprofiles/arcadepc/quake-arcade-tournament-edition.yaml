@@ -8,6 +8,7 @@
 # trackball and buttons) is off; the payload plays its arcade keys and the mouse look from the
 # virtual sticks and shows the attract movies' window (docs §6.3i).
 system: arcadepc
+four_three: true
 name: Quake Arcade Tournament Edition
 
 # loaded at the executable's entry point (the game imports no DLL of ours)

@@ -47,6 +47,19 @@ input:
       KEY_DOWN: brake
       KEY_PAGEUP: up
       KEY_PAGEDOWN: down
+      # the cabinet's keypad (player accounts): the number pad, * and Enter (#)
+      KEY_KP0: kp0
+      KEY_KP1: kp1
+      KEY_KP2: kp2
+      KEY_KP3: kp3
+      KEY_KP4: kp4
+      KEY_KP5: kp5
+      KEY_KP6: kp6
+      KEY_KP7: kp7
+      KEY_KP8: kp8
+      KEY_KP9: kp9
+      KEY_KPASTERISK: kpstar
+      KEY_KPENTER: kphash
 
 # the virtual sticks' inputs -> the Linux loader's actions: the Raw Thrills panel (rtIo.c's
 # cbIoInputs): the wheel and pedals on analogue 1 to 3, view BUTTON_2, tunes BUTTON_3, the
@@ -74,3 +87,15 @@ controls:
   down: Volume down
   left: none
   right: none
+  kp0: Keypad 0
+  kp1: Keypad 1
+  kp2: Keypad 2
+  kp3: Keypad 3
+  kp4: Keypad 4
+  kp5: Keypad 5
+  kp6: Keypad 6
+  kp7: Keypad 7
+  kp8: Keypad 8
+  kp9: Keypad 9
+  kpstar: 'Keypad *'
+  kphash: 'Keypad #'

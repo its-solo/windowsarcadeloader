@@ -66,6 +66,8 @@ pub struct Wine {
     exe_imports: std::cell::RefCell<Vec<String>>,
     /// The executable's embedded manifest (its side-by-side dependencies).
     exe_manifest: std::cell::RefCell<String>,
+    /// The executable's folder in the dump.
+    exe_dir: std::cell::RefCell<PathBuf>,
     /// The `c_folders` (`BH2000_Shell`) and their run directory folders, for registry values
     /// ([`Self::import_registry`]).
     c_folders: std::cell::RefCell<Vec<(String, String)>>,
@@ -76,6 +78,28 @@ pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 fn rundir_imports(path: &Path) -> Vec<String> {
     crate::rundir::pe_imports(path)
+}
+
+/// The executable imports another graphics API than DirectDraw: Direct3D 8 to 11, OpenGL, or a
+/// library over OpenGL (Initial D Arcade Stage 6 / 7 / 8 import `cggl.dll` alone: taken for
+/// DirectDraw games, the payload's start stopped in its DirectDraw hooks on some PCs, issue #211).
+fn draws_without_ddraw(imports: &[String]) -> bool {
+    const APIS: [&str; 8] =
+        ["d3d8.dll", "d3d9.dll", "d3d10.dll", "d3d11.dll", "dxgi.dll", "opengl32.dll", "cggl.dll", "glut32.dll"];
+    imports.iter().any(|d| APIS.iter().any(|a| d.eq_ignore_ascii_case(a)))
+}
+
+#[cfg(test)]
+mod other_api_tests {
+    use super::draws_without_ddraw;
+
+    #[test]
+    fn opengl_through_cg() {
+        let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert!(draws_without_ddraw(&list(&["kernel32.dll", "cg.dll", "cgGL.dll"])));
+        assert!(draws_without_ddraw(&list(&["OPENGL32.dll"])));
+        assert!(!draws_without_ddraw(&list(&["kernel32.dll", "ddraw.dll"])));
+    }
 }
 
 /// `dir` first in `path` (`;`-separated), once.
@@ -132,6 +156,7 @@ impl Wine {
             tricks: Default::default(),
             exe_imports: Default::default(),
             exe_manifest: Default::default(),
+            exe_dir: Default::default(),
             c_folders: Default::default(),
         };
         host.set_env("DXVK_LOG_LEVEL", "none");
@@ -434,6 +459,7 @@ impl Wine {
         let mut dlls = rundir_imports(exe);
         *self.exe_imports.borrow_mut() = dlls.clone();
         *self.exe_manifest.borrow_mut() = runtimes::embedded_manifest(exe);
+        *self.exe_dir.borrow_mut() = exe.parent().unwrap_or(Path::new("")).to_path_buf();
         if let Some(dir) = exe.parent()
             && let Ok(entries) = fs::read_dir(dir)
         {
@@ -641,14 +667,12 @@ impl Wine {
         // Windows' DirectDraw does not scale: a game's picture copied to the primary surface
         // (its display mode refused) is scaled onto the screen by the payload (border_ddraw.rs)
         // (not for a game drawing with another API: Direct3D 8/9/11, OpenGL)
-        let other_api = self.exe_imports.borrow().iter().any(|d| {
-            ["d3d8.dll", "d3d9.dll", "d3d10.dll", "d3d11.dll", "dxgi.dll", "opengl32.dll"].iter().any(|a| d.eq_ignore_ascii_case(a))
-        });
+        let other_api = draws_without_ddraw(&self.exe_imports.borrow());
         if windows_ddraw && !other_api && !pe64 && !self.dry_run {
             self.set_env("WAL_DDRAW_SCALE", "1");
         }
         if !self.dry_run {
-            out.extend(self.runtimes.private_assemblies(&self.exe_manifest.borrow(), pe64));
+            out.extend(self.runtimes.private_assemblies(&self.exe_manifest.borrow(), &self.exe_dir.borrow(), pe64));
         }
         out
     }

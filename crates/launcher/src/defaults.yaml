@@ -101,6 +101,11 @@ reshade: true
 # The game can run split screen (two linked instances, one per player, on one PC: its payload
 # links cabinets): the common option WAL_SPLITSCREEN below applies to it.
 splitscreen: false
+# A 4:3 game whose picture the loader can stretch to the screen: the common option Keep aspect
+# ratio (WAL_KEEP_ASPECT_RATIO), on by default, off with the GUI's "Stretch 4:3 games" setting.
+four_three: false
+# The same on native Windows; false: stretched on Linux only (gamescope).
+four_three_windows: true
 # A game drawing the split screen itself, in one instance: the settings merged over its profile
 # when WAL_SPLITSCREEN is on (Gundam: Spirits of Zeon's 2 player mode).
 splitscreen_own: {}
@@ -490,6 +495,9 @@ input:
   guns_mice: 0
   # Mouse motion: a virtual screen of this many pixels spans the whole axis.
   mouse_screen: [1920, 1080]
+  # Windows: a Sinden gun's aim steadied while it is held almost still, fast moves followed
+  # without lag (false: the gun's positions as they come).
+  gun_smoothing: true
   # The mouse position wraps around that virtual screen instead of stopping at its edges: a
   # trackball's counters (x/y wrap from 32767 to -32768), for the games reading a trackball.
   mouse_wrap: false

@@ -98,3 +98,11 @@ options:
           English: the game's own English pictures and movies (tutorials, menus) and an
           English translation of its texts (test menu, messages). Original: the cabinet's
           Japanese.
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the NESiCA card is inserted by itself.
+          Off: insert it with the card button (F4).

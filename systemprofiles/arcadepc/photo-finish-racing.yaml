@@ -5,6 +5,7 @@
 # payload gives them from the virtual sticks (the real keyboard and mouse filtered) and emulates
 # its relay board (docs §6.3i).
 system: arcadepc
+four_three: true
 name: Photo Finish Racing
 
 # loaded at the executable's entry point (the game imports no DLL of ours)

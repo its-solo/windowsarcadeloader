@@ -343,9 +343,11 @@ fn controller_select_init() {
     }
 }
 
-/// Where the PIN screen's start and end continue.
+/// Where the PIN screens' starts and ends continue: the login's, a new card's registration.
 static PIN_START: AtomicUsize = AtomicUsize::new(0);
 static PIN_END: AtomicUsize = AtomicUsize::new(0);
+static NEW_PIN_START: AtomicUsize = AtomicUsize::new(0);
+static NEW_PIN_END: AtomicUsize = AtomicUsize::new(0);
 /// The PIN screens shown so far (odd: one is up).
 static PIN_SCREENS: AtomicUsize = AtomicUsize::new(0);
 
@@ -355,27 +357,53 @@ fn pin_button(digit: usize) -> (f32, f32) {
     (0.109 + 0.098 * col as f32, 0.346 + 0.078 * row as f32)
 }
 
-/// The PIN screen (ICCardPasswordCheck scene, rva 0x2c740 its start, 0x2c800 its end): the
-/// card's PIN is touched on its keypad. The player's numpad (`kp0`..`kp9`) touches the digits;
-/// a configured card's PIN (`WAL_KONAMI_CARD_PIN`) is touched by itself.
+type Scene = unsafe extern "C" fn(usize, usize, usize, usize) -> usize;
+
+/// The login's PIN screen (ICCardPasswordCheck scene, rva 0x2c740 its start, 0x2c800 its end):
+/// the card's PIN is touched on its keypad. The player's numpad (`kp0`..`kp9`) touches the
+/// digits; a configured card's PIN (`WAL_KONAMI_CARD_PIN`) is touched by itself.
 unsafe extern "C" fn pin_start(a: usize, b: usize, c: usize, d: usize) -> usize {
-    let original: unsafe extern "C" fn(usize, usize, usize, usize) -> usize = unsafe { std::mem::transmute(PIN_START.load(Ordering::Relaxed)) };
-    let screen = PIN_SCREENS.fetch_add(1, Ordering::Relaxed) + 1;
-    std::thread::spawn(move || pin_keypad(screen));
+    let original: Scene = unsafe { std::mem::transmute(PIN_START.load(Ordering::Relaxed)) };
+    pin_screen_opened(1);
     unsafe { original(a, b, c, d) }
 }
 
 unsafe extern "C" fn pin_end(a: usize, b: usize, c: usize, d: usize) -> usize {
-    let original: unsafe extern "C" fn(usize, usize, usize, usize) -> usize = unsafe { std::mem::transmute(PIN_END.load(Ordering::Relaxed)) };
-    if PIN_SCREENS.load(Ordering::Relaxed) % 2 == 1 {
-        PIN_SCREENS.fetch_add(1, Ordering::Relaxed);
-    }
+    let original: Scene = unsafe { std::mem::transmute(PIN_END.load(Ordering::Relaxed)) };
+    pin_screen_closed();
     unsafe { original(a, b, c, d) }
 }
 
+/// A new card's registration (ICCardPasswordEntry scene, rva 0x2c600 its start, 0x2c6d0 its
+/// end): the same keypad, the PIN chosen then typed again.
+unsafe extern "C" fn new_pin_start(a: usize, b: usize, c: usize, d: usize) -> usize {
+    let original: Scene = unsafe { std::mem::transmute(NEW_PIN_START.load(Ordering::Relaxed)) };
+    pin_screen_opened(2);
+    unsafe { original(a, b, c, d) }
+}
+
+unsafe extern "C" fn new_pin_end(a: usize, b: usize, c: usize, d: usize) -> usize {
+    let original: Scene = unsafe { std::mem::transmute(NEW_PIN_END.load(Ordering::Relaxed)) };
+    pin_screen_closed();
+    unsafe { original(a, b, c, d) }
+}
+
+/// A PIN screen opens: its keypad is touched, a configured PIN `times` times.
+fn pin_screen_opened(times: usize) {
+    let screen = PIN_SCREENS.fetch_add(1, Ordering::Relaxed) + 1;
+    log!("winning eleven: {} PIN screen, typed on the numpad", if times == 2 { "new card's" } else { "card's" });
+    std::thread::spawn(move || pin_keypad(screen, times));
+}
+
+fn pin_screen_closed() {
+    if PIN_SCREENS.load(Ordering::Relaxed) % 2 == 1 {
+        PIN_SCREENS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// The keypad's touches while PIN screen `screen` is up: the numpad's digit held, else the
-/// configured PIN's digits from 1.5 s on (each touched 150 ms, 300 ms apart).
-fn pin_keypad(screen: usize) {
+/// configured PIN's digits, `times` times, from 1.5 s on (each touched 150 ms, 300 ms apart).
+fn pin_keypad(screen: usize, times: usize) {
     use std::time::{Duration, Instant};
     let pin: Vec<usize> = std::env::var("WAL_KONAMI_CARD_PIN")
         .unwrap_or_default()
@@ -384,14 +412,15 @@ fn pin_keypad(screen: usize) {
         .filter(u8::is_ascii_digit)
         .map(|b| (b - b'0') as usize)
         .collect();
-    let pin = if pin.len() == 4 { pin } else { Vec::new() };
+    let pin = if pin.len() == 4 { pin.repeat(times) } else { Vec::new() };
+    let typing = 300 * pin.len() as u128;
     let start = Instant::now();
     let mut typed = false;
     while PIN_SCREENS.load(Ordering::Relaxed) == screen {
         let stick = wal_payload_common::input(0);
         let key = (0..10).find(|&d| stick.pressed(wal_protocol::button::KP0 << d));
         let since = start.elapsed().as_millis().saturating_sub(1500);
-        let auto = (!pin.is_empty() && start.elapsed() >= Duration::from_millis(1500) && since < 300 * 4).then(|| {
+        let auto = (!pin.is_empty() && start.elapsed() >= Duration::from_millis(1500) && since < typing).then(|| {
             let slot = since / 150;
             (slot % 2 == 0).then(|| pin[(slot / 2) as usize])
         });
@@ -406,7 +435,7 @@ fn pin_keypad(screen: usize) {
             }
             (None, None) => crate::touchpanel::set_auto_touch(None),
         }
-        if !typed && since >= 300 * 4 && !pin.is_empty() {
+        if !typed && since >= typing && !pin.is_empty() {
             typed = true;
             log!("winning eleven: card PIN touched on the PIN screen");
         }
@@ -416,19 +445,23 @@ fn pin_keypad(screen: usize) {
 }
 
 fn pin_screen_init() {
-    // push -1; push 0x99b33b
-    let start = [0x6a, 0xff, 0x68, 0x3b, 0xb3, 0x99, 0x00];
-    // sub esp, 0x6b0
-    let end = [0x81, 0xec, 0xb0, 0x06, 0x00, 0x00];
+    // push -1; push 0x99b33b / sub esp, 0x6b0
+    let (start, end) = ([0x6a, 0xff, 0x68, 0x3b, 0xb3, 0x99, 0x00], [0x81, 0xec, 0xb0, 0x06, 0x00, 0x00]);
+    pin_screen_hook("card's", (0x2c740, &start, pin_start, &PIN_START), (0x2c800, &end, pin_end, &PIN_END));
+    // push -1; push 0x99b31b / push ecx; mov ecx, [0x100c1b4]
+    let (start, end) = ([0x6a, 0xff, 0x68, 0x1b, 0xb3, 0x99, 0x00], [0x51, 0x8b, 0x0d, 0xb4, 0xc1, 0x00, 0x01]);
+    pin_screen_hook("new card's", (0x2c600, &start, new_pin_start, &NEW_PIN_START), (0x2c6d0, &end, new_pin_end, &NEW_PIN_END));
+}
+
+/// Hooks a PIN screen's start and end: (rva, first bytes, hook, where it continues).
+fn pin_screen_hook(name: &str, start: (usize, &[u8], Scene, &AtomicUsize), end: (usize, &[u8], Scene, &AtomicUsize)) {
     // the end first: the start's hook needs it
-    let Some(e) = (unsafe { detour(0x2c800, &end, pin_end as *const () as usize) }) else {
-        log!("winning eleven: PIN screen code differs, its keypad only by touch");
-        return;
-    };
-    PIN_END.store(e, Ordering::Relaxed);
-    match unsafe { detour(0x2c740, &start, pin_start as *const () as usize) } {
-        Some(s) => PIN_START.store(s, Ordering::Relaxed),
-        None => log!("winning eleven: PIN screen code differs, its keypad only by touch"),
+    for (rva, head, hook, original) in [end, start] {
+        let Some(t) = (unsafe { detour(rva, head, hook as *const () as usize) }) else {
+            log!("winning eleven: {name} PIN screen code differs, its keypad only by touch");
+            return;
+        };
+        original.store(t, Ordering::Relaxed);
     }
 }
 

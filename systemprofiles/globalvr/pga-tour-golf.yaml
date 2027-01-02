@@ -7,6 +7,9 @@
 # its ShellControl.ocx) starts the game, TW2002.exe, for each play; no cabinet database yet
 # (Championship Edition II and III's .NET classes).
 system: globalvr
+four_three: true
+# its frontend cannot be stretched on native Windows
+four_three_windows: false
 name: PGA TOUR Golf
 
 # the shell's start page

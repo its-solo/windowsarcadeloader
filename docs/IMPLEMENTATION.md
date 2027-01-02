@@ -100,6 +100,7 @@ One per player, `MAX_PLAYERS = 4`:
 | system | `start coin service test` | bits 12-15 |
 | card | `card` (toggles the player's card in card readers) | bit 16 |
 | card keypad | `kp0`..`kp9` (e-Amusement readers' keypad: the card's PIN; Konami profiles map the numpad) | bits 17-26 |
+| cabinet keypad `*`, `#` | `kpstar`, `kphash` (Raw Thrills player accounts: number pad `*`, Enter) | bits 27-28 |
 | sticks | `lx ly rx ry` | i16, centered 0, +y = down |
 | pedals | `accel brake` | i16, 0 released .. 32767 pressed |
 
@@ -292,11 +293,13 @@ those profiles add `tricks: [d3dcompiler_47]`.
   use for left / right. Games with their own left / right (menus, shift lever) are left alone.
 * Lightgun games (`guns_enabled` without `mouse_wrap`): steering wheels are not opened
   (`gun_game`), unless `input.devices` maps the device or the profile has an `input.wheel` table
-  (After Dark, Night Hunter: the cabinet's wheel, a wheel's steering = `left` / `right`). A player with a gun or a mouse
+  (After Dark, Night Hunter: the cabinet's wheel, a wheel's steering = `left` / `right`). A player with a gun
   aiming on `lx` / `ly` aims with it alone (`gun_aim`): these axes are left out of the player's
   gamepads (a stick or wheel at rest off its center made a dead zone in the middle of the
   screen, issues #172, #135). Buttons and other axes stay; a player without a gun or mouse aims
-  with the stick. Not in the games with a `pad_pointer` nor where the gun drives other axes.
+  with the stick. With a mouse, not a gun, the last one used aims (`MouseOrStick`): the stick until
+  the mouse moves, again when it is pushed past the dead zone (a wireless keyboard's touchpad is
+  player 1's mouse: it took the stick's aim away, issue #220). Not in the games with a `pad_pointer` nor where the gun drives other axes.
 * `Hub` (input.rs):
   * SDL3 runs on the main thread (`wait_event_timeout` 4 ms). `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1`
     is required: the game window has the focus.
@@ -752,7 +755,10 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   does a keyboard's mouse part when it is the only pointer; a keyboard's macro node never plays:
   `players::keyboard_mouse_plays`, issue #154). Absolute reports (0..65535) aim directly, with
   the off-screen debounce; relative ones move over `mouse_screen`; `mouse_wrap` trackball.
-  `guns_grab` has no Windows equivalent.
+  `guns_grab` has no Windows equivalent. A Sinden held almost still wanders some 10 pixels from
+  one report to the next: its aim is steadied (`aim_filter.rs`, a "one euro" filter; the crosshair
+  and the shots alike; `input.gun_smoothing: false` in the profile turns it off), and a border lost
+  for one or two reports (0, 0) keeps the last aim.
 * `fsutil.rs`: run directory links: folders are junctions (symlinks when the dump is on a
   network share, which Windows' junctions do not reach: Developer Mode or administrator, else the
   launcher stops and says so, issue #69), files symlinks (Developer Mode or
@@ -784,7 +790,10 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   (not with `WAL_DESKTOP_SIZE`); a profile's values win (`WAL_WINDOW_SIZE: none`). The desktop
   keeps its mode: fullscreen d3d8/d3d9 devices and DXGI swap chains are made windowed at the
   game's own size, their window a borderless popup over the picture's rectangle of the screen
-  (`cover_aspect`), black strip windows around it (`bezel::black_strips`), Direct3D stretching
+  (`cover_aspect`), black strip windows around it (`bezel::black_strips`, with the Sinden frame
+  too: the desktop and the mouse pointer showed beside a 4:3 window; a Direct3D 9 game's window
+  covers the whole screen with that frame, its picture in the letterbox inside: two real guns
+  kept jumping some 85 pixels with the frame around the 4:3 picture only), Direct3D stretching
   the whole back buffer to the whole window. Aspect kept (`borderless_aspect`: the back
   buffer's, unless `WAL_KEEP_ASPECT_RATIO=0` and not 4:3; the profile's `WAL_D3D9_ASPECT` wins:
   the whole screen, its letterbox in the present). Not a present to a part of a screen-sized
@@ -801,6 +810,10 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   framebuffer blit, aspect rule as above); not with `WAL_GL_CORNER` (`glview.rs` scales the same
   corner: twice, SiN, KanColle Arcade and Quake showed its lower left part magnified). DXGI and OpenGL: compile-checked only (no local dump).
   Fallback per profile: `WAL_NO_MODE_CHANGE: "0"` and `WAL_WINDOW_SIZE: none`.
+  On a screen smaller than 1280x720 (a 640x480 CRT, issue #215) Direct3D 9 games are also listed
+  the arcade modes the monitor lacks (800x600 to 1920x1080, `screenshot.rs`, `small_screen_modes`),
+  their picture scaled down: Chase H.Q. 2 looks for its 800x600 mode, and without it drew a 640x480
+  part of its picture. The GUI is full screen there, its interface smaller (`fit_screen`).
 * Native Windows details (payload, off under Wine): a fullscreen device made windowed with a 16
   or 24-bit back buffer gets X8R8G8B8 (a window on a 32-bit desktop presents no other);
   `DisableProcessWindowsGhosting` (a game loading without reading its messages keeps its
@@ -847,6 +860,12 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   * `WAL_DSHOW_ASF_READER=1`: `RenderFile` of ASF files through the WM ASF Reader (Windows'
     topology). Kept as an option; with Wine's reader the WMA Lossless audio stream of KOF's movies
     is never delivered and playback stalls.
+  * `WAL_LAV_FIRST=1` (native Windows): `RenderFile` and `Render` use LAV Filters before Windows'
+    decoders, LAV Video decoding WMV itself (it hands it to Microsoft's `wmvdecod.dll` by
+    default). On for SEGA Rally 3, whose 18 preloaded WMV videos crashed in that decoder on a
+    Windows 10 PC (issue #211); without it the game loads `wmvdecod.dll`, with it never.
+  * `WAL_DSHOW_VIDEO_RENDERER=1` (Senninha GP): `RenderFile` with the classic Video Renderer (one
+    input pin) already in the graph, which its connections try first; taken out again when unused.
   * `WAL_DSHOW_TRACE=1`: logs FindFilterByName and IGraphBuilder::Connect calls.
   GE-Proton 11 has no GStreamer backend: winedmo (FFmpeg) is the only media path; its
   `demuxer_destroy` faults during probing are caught by Wine.
@@ -1011,7 +1030,8 @@ static). Same dumps, profiles, payloads and run loop; the platform modules are s
   menu bars are removed too (`SetMenu` after creation, the game's `SetMenu` dropped): Thrill
   Drive 4's window showed the DirectX sample framework's File menu above the picture.
   `WAL_HIDE_CURSOR=1`: `LoadCursorA/W` return no cursor and `SetCursor` sets none (Battle
-  Gear 4's window class showed the arrow over the game).
+  Gear 4's window class showed the arrow over the game). A window whose class has no cursor
+  gets a transparent one: Windows keeps the last cursor over it (Action Deka, issue #206).
   Always on: `ShowWindow` minimize requests of DXVK's d3d9 (also behind its d3d8) and wined3d
   are dropped. They minimize a fullscreen window when it is deactivated: a game started while
   another fullscreen window (a terminal) kept the focus was minimized at once, out of the
@@ -1387,7 +1407,10 @@ Engine 3, Direct3D 9, image base 0x140000000). Profile `nesica/figure-heads-ace`
 * **Free play**: the store settings' `bFreeToPlay`, set each time the game loads or resets them.
 * **NESiCA card**: read by the title by itself, so `WAL_NESICA_CARD_TAKE_OFF`: on the reader from
   a press, taken off at the logout (else the attract mode never shows). `WAL_NESICA_CARD_AUTO` is
-  set by the profile: the launcher sets it only with a card saved in the GUI.
+  set by the profile: the launcher sets it only with a card saved in the GUI. The option
+  "Insert the card automatically" is in the profile of every game that reads it (the Type X3
+  readers, Love Live!, Densha de GO!!, the NESiCA 2 games); with `WAL_NESICA_CARD_AUTO_SAVED: "1"`
+  it needs a card saved in the GUI (none: the launcher passes 0, the card button).
 * **Servers** (the payload's, on the loopback, given by the profile's arguments; every body
   AES-128-CBC, key `1234512345123451`, zero padding, `base64(IV):base64(text)`):
   * the API (`-APIAC=127.0.0.1:37714`): `POST /v1/...` forms answered with JSON (`res` 0). The
@@ -2089,6 +2112,9 @@ income mode 0x20, and (Million Arthur) HTTP posts 0x1B; later 0x4 game start, 0x
   check (+0x75F3F0) takes a card only in the test menu's NESiCA acceptance hours, by the PC's
   clock (8:00 to 6:00 by default): "Unable to use NESiCA at this time" between 6 and 8 in the
   morning (issue #185). `WAL_MAGICIANS_NESICA=1` (default): always open (+0x75F40C).
+  The dump's executable also forces the game's "NESiCA is online" test true (+0x642AD0: the
+  bytes +0x3B to +0x3E of its network state all set). With the original test the game stays
+  offline with our NESYS (same message, no card request): the payload writes the same patch.
 * NESiCA: NESYS card select data type 0. `WAL_NESYS_REGISTER=1` (`nesys.rs`): a card without the
   `card_<id>_registered` marker is unregistered (status 23), the reissue test answers no reissue
   (27), the game asks "register this NESiCA?" and sends a card insert (the marker written). The
@@ -2330,7 +2356,15 @@ wal-loader); its NESYS client is `Plugins\NESYSUtil\NESiCAUtilLib.dll` on the pa
 * The dump's root is the folder holding `WindowsNoEditor`. A `.windowsloader` written inside it
   put `UIO_AMIC.dll` in a folder the game does not read: no input (issue #58). The launcher takes
   the root from the executable index (`exe_index::root_above`: the known path, size and MD5), as
-  the GUI does when such a folder is chosen.
+  the GUI does when such a folder is chosen. The other way round, the game in a folder of the
+  dump (`game\WindowsNoEditor` beside `Patch`, issue #175): `exe_index::root_below`, for the games
+  whose payload has its place in the dump (`payload_install` with a folder); the `c_folders` the
+  root lacks are linked from the folder around it (`rundir::link_outer`).
+* Native Windows without Developer Mode, the dump on another drive: programs, DLLs and small files
+  are copied into the run directory. Another version of the dump at the same path kept the old
+  copies, the old executable was started (issue #175: known MD5, "unknown executable" from the
+  payload). `fsutil::stale_copy`: a program or DLL of another size or date is replaced, another
+  file only when nothing wrote to it since its copy (the saves stay).
 * Native Windows: the first start saves a 1280x720 window in `GameUserSettings.ini`; with it the
   next starts made a second `UnrealWindow` during the loading screen and froze (main and loading
   threads waiting for the renderer, `UIO_AMIC_Open` never called: no input, issue #58). The
@@ -2429,7 +2463,9 @@ launcher): the real keyboard and mouse messages are filtered in the late-loaded 
 (`input_filter::messages_late`), the engine's DirectInput is the fake one (`WAL_DINPUT_DISABLE`
 with `WAL_DINPUT_LATE`), player 1's left stick posts the engine's movement keys W / S / A / D
 past half way, b1 / b2 its MOUSE1 / MOUSE2 (fire, alt fire), b3 / b4 / b5 Ctrl / Space / R
-(duck, jump, reload), all marked for the filter. Aim is the engine's mouse look: it recenters
+(duck, jump, reload), b8 Shift (run), b6 / b7 one mouse wheel notch a press (previous / next
+weapon), all marked for the filter. The profile puts b5-b8 on JVS buttons 13-16, which the game
+never reads (none would hide them in the GUI's controls). Aim is the engine's mouse look: it recenters
 the cursor (`SetCursorPos`) and polls it (`GetCursorPos`, in tier0.dll, a static import of
 launcher.dll the late hooks miss: hooked at `NesysIncomeOpen`); the polls answer the recentered
 point plus the launcher's mouse motion (a wrapping counter on the pedal axes,
@@ -2487,16 +2523,37 @@ and copies the record to `g_Global`. A player is `WindowsLoader\nesys\<card>.bin
 Verified headless: a new card through the NESYS card check, registration screens, terms,
 name entry and job select (saved), the card read again as the known player (loaded), a match.
 Online battles (cabinet matching) stay unanswered (a CPU match after the matching wait).
+Card button (option "Insert the card automatically", `WAL_NESICA_CARD_AUTO`, default on; off:
+issue #217): the reader stays empty until the card input, and the game behaves as an online
+cabinet: attract, then START's "game start" screen with both the card slot and START (play
+without a card). The card button puts the card in (the GUI's, else the NESiCA default
+7020392010281502), the game gives it back with `NesysCard_Eject`. `NesysCard_GetState` is
+replaced: 5 card read, 0 reader empty (the original asks xioman.dll's reader once the number at
++0x4C6 is empty). Without a GUI card and with the option on: offline guest play, as before.
+End of a session (progress saved, card given back): the GameStart panel's result is a card
+session (`GameUI.dll`+0x155BFB, 1) only with a player id at `g_Global`+0xBCDC, which the lobby
+server gives: at 0 the card is played as a guest, without `GS_BATTLE_RESULT_LEVELUP` (which calls
+`UpdateUser`) and `GS_CARDLAST` (which calls `NesysCard_Eject`). The payload sets with each loaded
+player the id (the card's last 8 digits), the plays left on the card (record +0x20: 99; 0 is a
+used up card) and the first difficulty of each mission (+0x5F8, +0x5FB, +0x5FE), also for the
+players saved before. A card always in leaves `GS_CARDLAST` by the game's own 10 s limit
+(+0x4C6 set).
+Player names: `GameUI.dll` is in `WAL_ANSI_CODEPAGE_DLLS` too (a katakana name was saved as
+"?????" under a western code page).
 
-Simple water (option, `WAL_HL2S_SIMPLE_WATER`, off): `+r_waterforceexpensive 0
-+r_waterforcereflectentities 0` on the command line, for black water reported on an RTX 3090 in
-the canals (PR #150; not reproduced on NVIDIA under Windows nor AMD under Linux). With the
-dump's own `config.cfg` (`"true"`, which the engine reads as 0) both are already 0 without the
-option (read in the live game, Linux): it only changes something where `dxsupport.cfg`'s 1 or
-another `config.cfg` applies. Fix sound crackle (option, `WAL_HL2S_SOUND_BUFFER`, off):
-`+snd_mixahead 0.25` instead of 0.1 (same report; the crackle not reproduced). These
-arguments come from the profile's `option_args`, usable by any game: `{NAME: [arguments]}`, added
-after `args` when the yes / no option `NAME` is `1`; off, the command line is unchanged.
+Black water in the canals (PR #150, an RTX 3090): gone after an NVIDIA driver update, no loader
+option for it. Sound crackle (same report, not reproduced): `+snd_mixahead 0.25` instead of 0.1
+did not help.
+
+A profile's `option_args`, usable by any game: `{NAME: [arguments]}`, added after `args` when the
+yes / no option `NAME` is `1`; off, the command line is unchanged.
+
+3D Cosplay Mahjong (issue #203): it gives all its DirectSound buffers the left + right channel
+mask, and native Windows refuses it for a mono sound (`E_INVALIDARG`; Wine takes it): the game
+crashed on the missing buffer (game.exe+0x575c) when one of its 6 mono sounds (of 418) played.
+payload-common's `dsound_speakers.rs` makes the mask fit the channels, for every game on native
+Windows. Free play: `WAL_FREEPLAY`, through the registry's `CoinCredit` (0: free, 1: a coin a
+credit), an option of its profile.
 
 Type X / X2 games (and NESiCA games built on Type X I/O like 3D Cosplay Mahjong) talk to a
 JVS I/O board on `COM2` and import no driver DLL, so the payload is injected by
@@ -3400,6 +3457,16 @@ Time Crisis 5 code. Unlike Lost Land Adventure the game, not the launcher, owns 
   launcher payload sets `WAL_WINDOW_POPUP=1` and `WAL_WINDOW_SIZE=screen` in its environment
   after its own window setup: the game it starts inherits them (a borderless window the size of
   the screen, minimize requests dropped), the launcher's windows keep their sizes.
+  The game draws at the screen's size; on a 4:3 screen or one smaller than 1280x720 (a 640x480
+  CRT, issue #215) at a 16:9 size, 1280x720 at least (`game_size`), scaled down with black bars:
+  its screens are laid out for 16:9, their top was cut. The gun's height is converted to the
+  picture. With the Sinden frame: the screen's size.
+  The engine restores its window at the picture's size with `SetWindowPlacement`, after the
+  loader placed it: answered with the picture's place on the screen (native Windows showed its top
+  left corner only). On native Windows `WAL_WINDOW_SIZE=screen` is in the launcher's environment
+  too: its status window, made screen-sized at every move, stayed on top of the game (a black
+  screen at 640x480, the game playing behind it; not at 1920x1080): `keep_own_sizes`, as in Lost
+  Land Adventure.
 - **I/O board: USIO on USB (`usio.rs`).** The game links the USIO library statically
   (0x140001c00-0x140003800): SetupDi enumeration of the interface
   {E54BF304-66A3-476F-A456-C6DDAB8C7078} (bananatools' `usio_guid`), `CreateFileW`, WinUSB (one
@@ -4006,6 +4073,34 @@ recovered from the descriptor embedded in the executable) and its `.xtal` script
 - **Free play.** The I/O manager's copy of the setting (0x7a0db5, `movzx edx, byte [ecx+4]`)
   is the common option; the setting itself ([[0x11f0b64]]+4) is kept at it for the test menu.
 
+#### Wangan Midnight Maximum Tune 5 to 6RR: card vending machine
+
+`vendor.rs` (64-bit `payload-namcoes3`), on by default (`WAL_NAMCOES3_CARD_VENDOR=0`: off, the
+game then answers that a card can't be purchased). The same code in the six versions; addresses
+of 6's `wmn6r.exe`.
+
+- **Setting.** `setting.lua`'s `mIcCardVender`, written on both drives at each start. The boot
+  check (0x69f860) makes the dispenser for the cabinet types 1, 3 and 4 (the dongle serial's
+  sixth digit); 3 and 4, ours, have a card reader on it.
+- **Serial port.** The dispenser ("STR400", 0x8b8730) is on the JVS board's serial port, not a
+  COM one: Namco commands `70 16 format speed` (set up, the reply is the report alone),
+  `70 05 n data` (send) and `70 15 offset max` (receive from the host's position, FF: empty the
+  port), the game library's 0x1c680 (requests) and 0x1c820 (replies).
+- **Dispenser.** Frames `02 command length(2) data sum 03`. `32` status: `'1' sensors state '0'`,
+  sensors 20 at rest, 08 cards in the stacker, 04 a card on the reader, state '1' ready, '2'
+  moving, '3' a card held; `30` reset; `41` carries a card to the reader, where it is held; `34`
+  ejects: '2' lets the held card go (at the end of the game; any other state than '3': "invalid
+  eject status", the game stops), '1' and '0' take one from the stacker.
+- **Its reader.** The second Banapass reader: `bngrw.dll` reader 1 (6, 6R, 6RR), the PN532 one on
+  COM2 (5, 5DX, 5DX+). It has a new card (`Card::generate`) from the carry to the eject, at the
+  end of the game.
+- **Server.** The card must be a new one: a `LoadUserResponse` with field 4 (the card's account
+  number) is "fatal: used card" (0x642b8b), error E2304. The built-in server leaves it out for
+  the card being sold (`wal_namcoes3srv::wmmt5::selling`).
+- **The player's card.** Once a car is made on it (or at the eject), the card bought is the card
+  button's (`F:\banapass.txt`); every card is kept in `F:\banapass_cards.txt`.
+  `WAL_NAMCOES3_CARD_TRACE=1` logs the dispenser's replies.
+
 #### Taiko no Tatsujin Nijiro Version
 
 64-bit (`taiko.rs`): Direct3D 12, 2020, `Taiko.exe` 12.00 (ALL.Net SBWY, game code S121, the
@@ -4470,9 +4565,14 @@ System `europar` (also `segaeuropa-r`), payload `wal_europar.dll` installed as `
   table) is redirected to `XInputGetState` in the game's import table, and `LoadLibraryA` of
   `inpout32.dll` returns the payload. Its board (`WAL_EUROPAR_BOARD=rally3`, `0x57b2f0`): the
   HID device whose attributes read vendor 0x1043 product 0, 15-byte reports (`0x57b640`):
-  byte 1 wheel, 3 brake, 4 gas, 6 buttons 0x01 start, 0x02 handbrake, 0x04 view, 0x08 shift
+  byte 1 wheel, 3 brake, 4 gas, 6 buttons 0x01 start, 0x02 view, 0x04 handbrake, 0x08 shift
   up, 0x10 shift down. Force feedback (`WAL_EUROPAR_FFB_FORMAT=rally3`, `0x5c8600`): port
   0x1020, low nibble `16 - |force| * 15` (0 none), bit 0x10 a positive force (to the right).
+  The game has no test or service menu (the cabinet's GameShell had them, absent from the
+  package; its only command line option is `/h=<shell window>`): `rally3_menu.rs` draws one
+  over the game (`WAL_D3D9_OVERLAY=1`): TEST opens it (settings, input test of the wheel,
+  pedals and board buttons as the game gets them, the game sees a board at rest), SERVICE too
+  (a credit: COIN).
   Credits: no GameShell window; `WAL_EUROPAR_CREDITS=0x741748` (the credit count of the
   object at `0x741738`, a game starts when it is above 0 unless free play) gets one per coin;
   free play from `config.ini` `[Credit] Freeplay` (`WAL_EUROPAR_FREEPLAY`). Resolution
@@ -4886,7 +4986,15 @@ Otomedius), and drives the rest itself: a Cypress EZ-USB I/O board and a 3D sens
   b4 special, left / right steering.
 - **Stage 4** (IPO) locked until 1-3 are cleared: `WAL_KONAMI_UNLOCK_FINAL=1` (GUI option,
   default on) clears the select's lock flag (`sete cl` -> `mov cl, 0` at 0x4b76ff).
-- Text in Shift-JIS: `WAL_ANSI_CODEPAGE` / `WAL_FONT_CODEPAGE` 932.
+- Text in Shift-JIS: `WAL_ANSI_CODEPAGE` / `WAL_FONT_CODEPAGE` 932. The game's font texts (test
+  menu, notices, the ranking's names) are cut in characters by its static C runtime, whose lead
+  bytes come from `GetACP`: answered 932 too (`codepage::report_acp`; drawn byte by byte on a
+  western system, issue #206).
+- **e-Amusement notice**: a box over the middle of the attract mode while the network is not
+  online (table at 0x5692c8, 0x4b8 bytes per status: 2 offline mode; 5 local mode, e-Amusement
+  OFF in the test menu, has one too). Never made: `je` -> `jmp` at 0x495679.
+- **Coins**: `bms_credit_coin_throw`'s count is a byte (so in the real libbms), the game leaves
+  garbage above it: one coin gave millions of credits.
 
 #### Hyper Sports 2011 Remake (KC2)
 
@@ -4948,6 +5056,15 @@ and return -1 done (true), 0 failed (false).
   one per pull; off the screen, the shot reloads (`offscreen`, the pointer out of the window).
   The game's 5-point calibration (test menu, `Data/TestDat/gun.1`) is skipped: the calibrated
   branch of the gun read (`jne` at 0x4d1303) is removed, the position is the screen's.
+- **Mouse cursor** (`WAL_HIDE_CURSOR`): the window procedure answers `WM_SETCURSOR` (0x4cfeae)
+  itself, setting a cursor only after a change of its mouse object, never leaving it to the
+  window class's (the transparent one): an arrow already there stayed over the game on
+  Windows. Patched: `SetCursor(NULL)` at each `WM_SETCURSOR`.
+- **Ranking names** (Shift-JIS, ＫＮＭ & ＳＨＡ by default): cut in characters by the static C
+  runtime with the system's code page, then drawn with `GetGlyphOutlineW`: garbled on a western
+  system. `WAL_ANSI_CODEPAGE=932`, `GetACP` answering it too (`codepage::report_acp`).
+  The western regions' font has no Japanese character (Windows draws boxes, Wine another
+  font's): a full-width one is drawn as the same font's plain one, the others in MS Gothic.
 - **Window size**: windowed, the game takes its window's client size as its view
   (`GetClientRect`, 0x406c00; full screen, the configured 640x480) and casts the shots in it.
   The Sinden frame forces the window to the screen: a 1920x1080 view drawn into the 640x480
@@ -4957,7 +5074,8 @@ and return -1 done (true), 0 failed (false).
   guns' aim, over the screen, is mapped onto that picture (`screenshot::picture_rect`, the
   crosshair's), off it is off the screen.
 - **Coins**: `shaiolib_COIN_count` (coins inserted) then `COIN_consume`; the credits are the
-  BM-System's (`bms_credit_coin_throw`). The dump's settings are FREE PLAY.
+  BM-System's (`bms_credit_coin_throw`). The dump's settings (`Data/TestDat/setting.1`) are FREE
+  PLAY, and 5 coins a credit once free play is off (the value at 0x14, 4, is the coins less one).
 - **Security plug**: the boot asks `shaiolib_SECURE_check_no_error` for each region's plug id
   (`GNGHLJAA` Japan, `GNGHLAAA` Asia, `GKGHLEAA` Europe, `GKGHLUAA` USA, `GKGHLKAA` Korea,
   `GKGHLABA`): the one of `WAL_KONAMI_REGION` (default E) answers. The SYSINFO ids are hex
@@ -4975,6 +5093,28 @@ and return -1 done (true), 0 failed (false).
   picture assembly resent a rejected picture for ever. Fixed in the runner (protonge branch
   `winedmo-mpeg-movie-restart`, patches 0099-0101; quartz.dll, winedmo.dll, winedmo.so). The
   dump's `clvsd.ax` (CyberLink decoder, its `FixSilentHillCodec.bat`) is not needed.
+- **Movie sounds** (`Data/Sound/EVENT/*.pcm`, 6 channel WAVs, played beside the movies through
+  DirectSound): the game's "6CH_PLAY_PATCH" (0x431496) plays every 6 channel buffer with
+  `DSBPLAY_LOCHARDWARE`. Windows has had no hardware buffers since Vista: `Play` fails
+  (0x88780032) and the movies are silent (issue #198); Wine ignores the flag. The payload removes
+  it (`shg.rs` `play_six_channels`). Checked on Windows 11 with the game's own buffer and flags:
+  0x2a refused, 0x28 plays.
+- **e-Amusement cards** (`shg_card.rs`, kept on this PC; `WAL_KONAMI_EAMUSE=1`, off by default):
+  the game asks the BM-System for the cards (`bms_cardmng_*`) and the players' data
+  (`bms_playerdata_*`); both are answered from `Data/TestDat/cards/<card id>/`, in the game's save
+  folder (`pin.txt`, `GAMEDATA.bin`: the game's 1720 byte block), and two players' pair data
+  (`PAIRDATA`, player 5) from `<id>-<id>/`. `bms_ea3_get_status` is 3 (online) for this game, the
+  rankings none.
+  - The option makes the game's "e-Amusement on" (0x4d86d0) true. The setting itself (+0x34 of
+    the settings at 0x6fb6c0) must not change after the boot: 5-3501-0000 "An e-AMUSEMENT setting
+    was changed", a stop until the restart.
+  - `shaiolib_CARD_status`: a card there (i32), its id at 12 (16 hex digits), a touch of 2 s.
+    `shaiolib_10Key_status`: 12 bytes (0-9 then two more keys), 0x80 held, 0x01 changed; one
+    keypad for both players, each PIN asked in turn.
+  - An inquiry's result: 0 known, 2 wrong PIN, 3 a new card (registered on screen, the PIN entered
+    twice; the game refuses four same digits), 4 not usable, 5 expired; its two words `[1, 0]` a
+    card with this game's data, `[0, 1]` without.
+  - The data is saved at the game over, after the name entry (a second player's at their own).
 
 #### Gashaaaan (F24)
 
@@ -5136,7 +5276,9 @@ used. spice2x supports the later Winning Eleven 2012/2014 (KCK, NCK) with the sa
     `bindmodel`; the next ones load them.
 - **Cards.** The reader is the old slot one (`ac_io_icca_req_uid`), no keypad: the card's PIN
   is touched on the screen (ICCardPasswordCheck scene, rva 0x2c740 its start, 0x2c800 its
-  end; 20 s). The payload touches its keypad buttons for the player's numpad (`kp0`..`kp9`)
+  end; 20 s). A card the server does not know (no PIN set in the GUI) is registered first:
+  ICCardPasswordEntry (rva 0x2c600, 0x2c6d0), the same keypad, the PIN chosen and typed again
+  (issue #210). The payload touches their keypad buttons for the player's numpad (`kp0`..`kp9`)
   and, with a configured card (`WAL_KONAMI_CARD_PIN`), the PIN by itself 1.5 s after the
   screen opens (`touchpanel::set_auto_touch`). Then `authpass`, a new card's `bindmodel`, the
   data load, the e-AMUSEMENT PASS notice, ICCardSucceed; a new player names a team (stick,
@@ -8370,9 +8512,12 @@ engine plugin the game's scripts call (cdecl, by name):
   `GS_XSocket_CS.dll`'s `x_connect_to_sever` returns at once (one cabinet, no server).
 - **Free play.** `config.ini` `[Config]` `gamemode` (1 free: FREE MODE on the screens) set from
   `WAL_FREEPLAY` at start, the file's other bytes kept (GBK comments, CRLF).
+- **Videos.** The three boot logos (WMV), played by the engine as Senninha GP's: a renderer with
+  more than one input pin (a VMR-9) left them in Windows' own "ActiveMovie Window" (issue #213),
+  `WAL_DSHOW_VIDEO_RENDERER=1`. Reproduced on Windows 11 with a VMR-9 forced, fixed there.
 - Verified headless (2026-11-10): attract, coins (CREDIT counter), free mode, start, mode /
   team / mission select with the handlebar, a race (throttle to 260 km/h, steering, the item
-  prompt). The boot's WMV logos show black; the test menu not reached yet. User 100%
+  prompt). The boot's WMV logos play; the test menu not reached yet. User 100%
   (2026-11-10). Pads: the triggers are the throttle lever (r2 forward, l2 back); keyboard:
   Left / Right handlebar, Up / Down throttle (ramped 0.3 s).
 
@@ -8405,6 +8550,18 @@ dump's is a community one, with its source in `src/`): the payload is installed 
   (credits) for `part=1` (plays): the screens show JOGO LIVRE. `WAL_FREEPLAY` sets it at start
   (off: back to 1 for 0 when it was free); the engine reads the file before it loads its plugins,
   so when the payload changes it the menus are started again (once).
+- **Videos.** The engine plays them with `RenderFile`, looks for the renderer Windows chose (a
+  filter with exactly one input pin, no output) and connects its own `TextureRenderer` (RGB24) in
+  its place. A renderer with more pins (a VMR-9 has four) is not found: the video stays in
+  Windows' own "ActiveMovie Window" over the game (issue #212).
+  `WAL_DSHOW_VIDEO_RENDERER=1` puts the classic one-pin Video Renderer in the graph first.
+- **Plugins' relocations.** `DLLrank.dll`, `DLLconfiguracao.dll` and `DLLStatis.dll` list each of
+  their relocations twice: where Windows cannot load them at their preferred base they crash and
+  the menus stay on "carregando!". The engine's `LoadLibraryA` loads corrected copies, written in
+  the run directory's `bin\wal\`.
+- Verified on a Windows 11 PC (2027-01-01): attract with its videos in the game's 4:3 picture; a
+  VMR-9 forced into the graph gives the reporter's 816x639 "ActiveMovie Window". Races untested
+  there.
 - `A6_DLLAPI` (the engine's plugin entry) is shared with Pop Moto's library (lib.rs): Pop Moto's
   script patches only on its board.
 - Verified headless (2026-11-10): attract, coins (CRÉDITOS), free play (JOGO LIVRE), pilot and
@@ -8664,7 +8821,13 @@ community coin-op mod (a patched `Assembly-CSharp.dll`, `CoinOp.dll`, its launch
   (X reload, Y weapon, A jump, B interact, RT shoot, LT aim) and the stick clicks it uses on the
   free shoulders (R1 knife = R3, L1 run = L3). The game moves with the left stick only: the d-pad
   is also the left stick at full tilt. START is never sent (native `start` is the payload's): no
-  pause menu; the game over screen also takes A / B.
+  pause menu.
+- **Game over** (issue #205). The screen asks for START, which never reaches the game:
+  `Gameover_Script.Update` is replaced as well, either player's start, A or B (after the
+  screen's own 0.3 s) calls its `EndGame` (the title scene). START is not sent on the pad there:
+  that screen is also the game's paused state, where START resumes.
+  Verified headless (2027-01-01): two rounds in a row (title, game, game over, START, title,
+  next game), 1 player and split screen (left by player 2's start).
 - **Mouse.** The launcher's mouse is player 1's "gun", its position a wrapping counter on
   `accel` / `brake`; its speed (over at least 10 ms: Unity and the game both poll) is added to
   the right stick (`WAL_AFTERLIFE_MOUSE_SPEED` pixels a second = full tilt). The real keyboard
@@ -13227,6 +13390,26 @@ apm3 (`Credit_isFreePlay`), Konami (`freeplay.rs`, coin.xml, ARK settings, Bishi
 terminal. The GUI shows it in the Common options of these systems' games
 (`config::FREEPLAY_SYSTEMS`); Batocera's FREE PLAY (`wal_freeplay`) writes it.
 
+### 6.6b Stretched 4:3 games (`four_three`, `WAL_KEEP_ASPECT_RATIO`)
+
+A 4:3 game keeps its shape on a wide screen. `four_three: true` in a profile marks one whose
+picture the loader can stretch (checked game by game on a 16:9 screen): it gets the common option
+"Keep aspect ratio" (`WAL_KEEP_ASPECT_RATIO`). Its default is on, or off with the GUI's global
+"Stretch 4:3 games" setting (`stretch_43` in `userprofiles/settings.yaml`, `Layers::load`); the
+game's own user profile, then a frontend's `--profile`, win over it. Off, the launcher
+(`Profile::stretch_four_three`) sets `WAL_STRETCH_43=1`, which lifts the payloads' "a 4:3 picture is
+always kept" (`borderless_aspect`, `glscale.rs`, gamescope's `fit` scaler), turns an `aspect` window
+into a `picture` one and, where the profile sizes nothing, sets `WAL_D3D_BORDERLESS` on Linux too
+(Wine's own fullscreen scaling keeps the aspect). A frontend's option off does nothing to a 4:3 game
+without the mark. Issue #194.
+
+`four_three_windows: false`: marked on Linux only, where gamescope stretches the whole picture. The
+Global VR frontends of Beach Head, PGA TOUR Golf and Need for Speed Underground are pages and panels
+scaled alike on both axes on native Windows (`beachhead.rs` `shell_zoom`, `frontend_fit.rs`): over
+the whole screen they stood at its left edge. A desktop of the game's own stretched over the screen
+(`WAL_DESKTOP_STRETCH`) has no shape (`desktop::shape`): with a Sinden frame too, the picture then
+fills the frame (Silent Hill, Harikiri stayed 4:3 in it).
+
 ### 6.7 Common volume option (`WAL_VOLUME`)
 
 `WAL_VOLUME` (0 to 100 percent; `defaults.yaml`: `100`) is the game's sound level, for every
@@ -13237,6 +13420,21 @@ session (DirectSound and the DirectShow renderer on it, XAudio2, WASAPI) before 
 leaves the process: the stream's volume in the sound server stays at 100%. A profile sets its
 default (After Dark: 60); the GUI shows it in every game's Common options
 (`config::VOLUME_ENV`).
+
+### 6.7b Common vsync option (`WAL_VSYNC`)
+
+`WAL_VSYNC=1` (`defaults.yaml`: `0`, as the game asks), native Windows only: each frame shown on
+a refresh of the screen, without tearing (issue #47). payload-common's `vsync.rs` sets the
+interval of the DXGI presents (`dxgi_size.rs`: 1, the tearing flag removed), of the Direct3D
+9 and full screen Direct3D 8 devices (`screenshot.rs`: 1; a windowed Direct3D 8 device takes none,
+the desktop's compositor shows it; the frame limit always paces windowed devices of both) and of the OpenGL contexts (`gl_fps.rs`). On a screen at
+the frame limit's rate (60 Hz) the screen paces the game and the limit is off (both at once drift
+against each other and drop frames); on another (120, 144, 165 Hz) the limit stays, each frame
+shown on the next refresh (a frame every 2 refreshes at 120 Hz came unevenly on Windows). The
+frames are counted: too fast (vsync off in the graphics driver), the limit paces them again. Not DirectDraw games, nor the split screen (its compositor presents).
+The Linux loader's games: `[Display] VSYNC` of its configuration (its `graphics/vsync.c`, the
+same rules with its `FPS_TARGET`). `force`: under Wine too, for tests. The Windows GUI shows it
+in every game's Common options (`config::VSYNC_ENV`).
 
 ### 6.8 Cabinet link across PCs (`WAL_LINK`, payload-common `link.rs`)
 
@@ -13345,21 +13543,6 @@ that reads the cabinets' count at its start, before the others have joined, also
   loads (`link::hook_module_when_loaded`, its `GetProcAddress` of the PC's cards' functions too:
   else it bound every card of the PC). Verified with two instances: "2-PLAYERS CAN COMPETE" in
   the attract, the start pressed together: the head-to-head rule, YOU 0-0 RIVAL, the rival marked,
-### 6.7b Common vsync option (`WAL_VSYNC`)
-
-`WAL_VSYNC=1` (`defaults.yaml`: `0`, as the game asks), native Windows only: each frame shown on
-a refresh of the screen, without tearing (issue #47). payload-common's `vsync.rs` sets the
-interval of the DXGI presents (`dxgi_size.rs`: 1, the tearing flag removed), of the Direct3D
-9 and full screen Direct3D 8 devices (`screenshot.rs`: 1; a windowed Direct3D 8 device takes none,
-the desktop's compositor shows it; the frame limit always paces windowed devices of both) and of the OpenGL contexts (`gl_fps.rs`). On a screen at
-the frame limit's rate (60 Hz) the screen paces the game and the limit is off (both at once drift
-against each other and drop frames); on another (120, 144, 165 Hz) the limit stays, each frame
-shown on the next refresh (a frame every 2 refreshes at 120 Hz came unevenly on Windows). The
-frames are counted: too fast (vsync off in the graphics driver), the limit paces them again. Not DirectDraw games, nor the split screen (its compositor presents).
-The Linux loader's games: `[Display] VSYNC` of its configuration (its `graphics/vsync.c`, the
-same rules with its `FPS_TARGET`). `force`: under Wine too, for tests. The Windows GUI shows it
-in every game's Common options (`config::VSYNC_ENV`).
-
   the same clock.
 * **D1GP Arcade** (typex, `d1gplink.rs`): Microsoft's DirectPlay, 2 cabinets, UDP 55555, the
   client finding the host by a broadcast. Alone the profile's patches keep its link task from
@@ -13741,6 +13924,10 @@ simpler than hooks (registry values written at load, files in the run dir).
   `warn+module` shows missing host libraries (e.g. `ELFCLASS64` = a 64-bit lib picked for a
   32-bit `i386-unix` module → missing lib32 package or use `wow64`).
 * Imports/exports of game files and payloads: `winedump -j import|export <file>`.
+* `WAL_HIGH_MEMORY=1` (payload-common `high_memory.rs`, 64-bit games): the free addresses below
+  4 GB reserved at the start, the game's memory above. For a 64-bit game that crashes on some PCs
+  only, reading an address under 4 GB (`0x444c70`) that is a real one without its upper half: a
+  pointer kept on 32 bits, right or not with the PC's memory layout, fails on every PC with it.
 
 ### Regression test (`tools/regression.py`)
 
@@ -13866,7 +14053,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `wangan-midnight-maximum-tune-5` | Wangan Midnight Maximum Tune 5 | namcoes3 | works (user: game works; headless: cards, new player, car, race, save) | cabinet link across PCs (§6.8); `hasp_windows_x64_109906.dll` payload (§6.3c), JVS on COM3, emulated terminal, Banapass cards on COM4, built-in game server (wm5srv) |
 | `wangan-midnight-maximum-tune-5dx` | Wangan Midnight Maximum Tune 5DX | namcoes3 | works (user), full screen; cards and game server | cabinet link across PCs (§6.8); as `wangan-midnight-maximum-tune-5` with the 5DX version table and server schema |
 | `wangan-midnight-maximum-tune-5dxp` | Wangan Midnight Maximum Tune 5DX+ | namcoes3 | works (user), English; cards and game server | cabinet link across PCs (§6.8); as 5DX: the 5DX+ version table and server schema |
-| `wangan-midnight-maximum-tune-6` | Wangan Midnight Maximum Tune 6 | namcoes3 | works (user: 100%), cards and game server | cabinet link across PCs (§6.8); as 5DX+: the WMMT6 version table, `bngrw.dll` card hooks, Wm6 server schema |
+| `wangan-midnight-maximum-tune-6` | Wangan Midnight Maximum Tune 6 | namcoes3 | works (user: 100%), cards and game server | cabinet link across PCs (§6.8); as 5DX+: the WMMT6 version table, `bngrw.dll` card hooks, Wm6 server schema; 5 to 6RR: the stage effect library's pointers on 32 bits made 64-bit (`wmmt5_pointers.rs`, crash at a race's loading when its files are above 4 GB, issue #227) |
 | `wangan-midnight-maximum-tune-6r` | Wangan Midnight Maximum Tune 6R | namcoes3 | works (user: 100%) | cabinet link across PCs (§6.8); as WMMT6: the 6R version table, newer IAuth, nbamUsbFinder serial |
 | `wangan-midnight-maximum-tune-6rr` | Wangan Midnight Maximum Tune 6RR | namcoes3 | works (user: 100%) | cabinet link across PCs (§6.8); as 6R: the 6RR dongle serial, cabinet link group 0, Wm6RR server schema |
 | `farcry-paradise-lost` | Far Cry Paradise Lost | globalvr | works (user: 100%) | dump built from the game's install disc (unshield), original executable: HASP4 dongle answered in memory (`hasp.rs`), W: drive, USBIO board and gun watchdog patches (`WAL_PATCHES`), operator keys only (`keyboard.rs`); the game's own `msvcr71` / `msvcp71` (Wine's clamps the level dependency CRCs: missing models, statue enemies), initial `systemcfg.lua` |
@@ -14112,7 +14299,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `initial-d-arcade-stage-6` | Initial D Arcade Stage 6 AA | ringedge | works (user: full screen, inputs, cards, offline); force feedback not felt on a wheel | OpenGL Cg shader fix (`WAL_RINGEDGE_CG_FIX`), drive board on COM1, IC card emulated |
 | `initial-d-arcade-stage-7` | Initial D Arcade Stage 7 AAX | ringedge | works (full screen, cards, offline) | as Initial D 6: shader cache writes redirected, IC card chip emulated |
 | `initial-d-arcade-stage-8` | Initial D Arcade Stage 8 Infinity | ringedge | works (full screen, cards, offline) | as Initial D 7, zeroed heap |
-| `pleasant-goat-and-big-big-wolf-happy-happy-playground` | Pleasant Goat and Big Big Wolf Happy Happy Playground | ringedge | title, attract, coins, touch start and game choice verified headless; sound, payout not verified | JVS dispenser-ready switch (`WAL_TYPEX_JVS_LAYOUT=happy-playground`), board EEPROM and keychip region 04 / model 02; the cabinet's two screens composed upright and stacked (`WAL_D3D9_SCREENS`: its 1024x1536 picture, the bottom touch screen drawn upside down as its monitor is mounted); the bottom screen's MicroTouch panel alone (`WAL_RINGEDGE_MICROTOUCH=,COM3`: an empty entry for the top screen, without one), touched where the pointer is on it (the game's touch library is Gacchu Guts': the point sent in the upside-down panel's frame); the touch pointer (crosshair) on, no desktop cursor |
+| `pleasant-goat-and-big-big-wolf-happy-happy-playground` | Pleasant Goat and Big Big Wolf Happy Happy Playground | ringedge | works: a game up to its card verified headless | JVS dispenser-ready switch (`WAL_TYPEX_JVS_LAYOUT=happy-playground`), board EEPROM and keychip region 04 / model 02; the cabinet's two screens composed upright and stacked (`WAL_D3D9_SCREENS`: its 1024x1536 picture, the bottom touch screen drawn upside down as its monitor is mounted); the bottom screen's MicroTouch panel alone (`WAL_RINGEDGE_MICROTOUCH=,COM3`: an empty entry for the top screen, without one), touched where the pointer is on it (the game's touch library is Gacchu Guts': the point sent in the upside-down panel's frame); the touch pointer (crosshair) on, no desktop cursor; the card dispenser on COM2 (`WAL_RINGWIDE_HAPPY_PLAYGROUND_CARD`, `happy_playground.rs`): two card reels with an RFID tag each (game and region at 0x20, the packed stock record at 0x40, its checksum at 0x80), read at boot and before each card, then written back with one card less (`60` writes memory, `63` sets the tag's key) before the motor runs: a write without an answer is error 6304 "RFID decrement error" (issue #225). The game refuses a reel whose stock went up since it last saw it (its backup, and `CounterInfo.Dat` by the record's last 30 bytes): the tags are kept in `sv/CardReels.bin`, and at launch a reel under 100 cards is replaced by a full one (780) with another identity |
 | `puyo-puyo-quest-arcade` | Puyo Puyo!! Quest Arcade | ringedge | user 100% (2026-11-13, desktop); headless: coins, login, map | RingEdge 2 |
 | `transformers-shadows-rising` | Transformers: Shadows Rising | segashell | works (user: 100%), test menu (user) | Sega Amusements Shell PC (§6.3e), 2 lightguns, lever on right/middle click, free play; native 1280x720 (option: 1920x1080), vsync and 60 fps limit; test menu: the Shell's `Shell.exe` on TEST (straight into its test menu, inputs written in its memory, exit back to the game), gun calibration saved in `ShellData.ini` (read by the game) |
 | `revolt` | Re-Volt (Tsunami cabinet) | tsunami | works (user: 100%): the cabinet's shell `Tsunami\TVTSHELL.EXE` (dump `games/arcadepc/revolt`), its console then `ReVolt.exe -coinop`; coin then the gas pedal starts a race; wheel, pedals and cabinet buttons through the TsuInput object (GetJoyInfo) | wal-loader, `TsuInput` + `TsuMotion` (idle motion seat) COM objects emulated in the payload, Wine DirectDraw, Wine DirectInput with host joysticks hidden, dump's `tsunet.dll` registered in-proc + adapter-walk patched; `tvtopcon.rs`: the cabinet software (shell, console `tvtopcon.exe`, `Launch.exe`) — Re-Volt registered in `Software\Tsunami\Apps` (profile's `launch.reg`), hardware version and null motion driver (`mdi_null.dll`) set, the console's adapter walk, license and boot waits patched, its programs started through `wal-loader`, its display mode changes kept to the operator console and undone (a 16-bit desktop hid the car bodies), the shell's reboot ending it; a dump whose `.windowsloader` is `ReVolt.exe` runs `-launchGame` (profile `args`) |
@@ -14428,7 +14615,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `seawolf` | Sea Wolf: The Next Mission | arcadepc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | gun game; image `arcadepc/Seawolf The Next Mission.squashfs`: `seawolf` (`.linuxloader`) |
 | `mj4-rev-g` | SEGA Network Taisen Mahjong MJ4 | lindbergh | not tested: no image on the roms share yet | mahjong game (touchscreen; no image on the roms share yet |
 | `mj4-evo` | SEGA Network Taisen Mahjong MJ4 Evolution | lindbergh | not tested: no image on the roms share yet | mahjong game (touchscreen; no image on the roms share yet |
-| `srtv` | SEGA Race TV | lindbergh | not tested: no image on the roms share yet | driving game; no image on the roms share yet |
+| `srtv` | SEGA Race TV | lindbergh | attract mode on Windows (2027-01-01), not tested on Linux | driving game; Windows needed Intel's math functions, gettid and its LAN address in the Linux loader (issue #211) |
 | `skycurser` | Skycurser | arcadepc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | panel game; image `arcadepc/Skycurser.squashfs`: `runner` (`.linuxloader`) |
 | `space-invaders-frenzy` | Space Invaders Frenzy | rawthrills | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | gun game; image `rawthrills/Space Invaders Frenzy.squashfs`: `game_dump.exec` (`.linuxloader`) |
 | `speed-driver` | Speed Driver | igspc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | driving game; image `igspc/Speed Driver.squashfs`: `game/sdlinux` (`.linuxloader`) |

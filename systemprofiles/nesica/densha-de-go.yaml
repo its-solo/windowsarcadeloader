@@ -24,6 +24,9 @@ c_folders:
   DDGo: TG4AC/Binaries/Win64/WindowsLoader/DDGo
 
 env:
+  # the NESiCA card inserted by itself (the option), only with one saved in the GUI
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_AUTO_SAVED: "1"
   WAL_NESICA_GAME: densha
   WAL_WINDOW_POPUP: "1"
   # a panel or another window never takes the focus or pushes the window down
@@ -96,6 +99,14 @@ options:
           zuiki: a ZUIKI MasCon (should work, not tested: we have none), each notch its own position. ry / -ry: the right stick, its
           travel over the 15 positions. Empty: Up / Down or the right stick move it one
           position per push, again while held.
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the card saved in the GUI (Cards, NESiCA card) is inserted by itself.
+          Off: insert it with the card button (F4).
 
 # the pad's touchpad is the touch panel: the finger moves the pointer, pressed it taps
 input:

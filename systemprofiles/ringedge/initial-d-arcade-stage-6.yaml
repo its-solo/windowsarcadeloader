@@ -9,6 +9,11 @@ name: Initial D Arcade Stage 6 AA
 readonly_sections:
   id6_dump_.exe: [.rdata]
 
+# the cabinet's window size, 1360x768: a dump's own initialD.ini may ask for another one
+# (800x480 full screen), a small picture then repeated over the screen
+files:
+  initialD.ini: systemprofiles/ringedge/files/initial-d-arcade-stage-6/initialD.ini
+
 # Cabinet: wheel, gas and brake pedals (JVS analog channels 0-2), shifter (player 2's JVS
 # switches: up / down shift up / down), VIEW CHANGE (button 1), menu selection (directions).
 # Virtual stick: wheel lx, pedals accel/brake, b1 SHIFT UP, b2 SHIFT DOWN, b3 VIEW CHANGE,

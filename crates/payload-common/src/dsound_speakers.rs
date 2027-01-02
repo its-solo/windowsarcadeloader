@@ -12,6 +12,11 @@
 //! Maximum Impact Regulation A, issue #15) put the user's level, and `WAL_VOLUME`'s, back to
 //! 100 %. Full volume asked by a game that never lowered it is left out; a game lowering it
 //! (a fade, its own volume setting) has it applied as before from then on.
+//!
+//! A buffer whose `WAVEFORMATEXTENSIBLE` names more speakers than it has channels is refused by
+//! Windows (`E_INVALIDARG`; Wine takes it): 3D Cosplay Mahjong gives left + right to all its
+//! sounds, and crashed on the missing buffer at its first mono one (6 of 418, issue #203). The
+//! mask is made to fit the channels ([`fitting_mask`]).
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -104,9 +109,87 @@ unsafe fn swap(vtable: *mut usize, index: usize, f: usize, orig: &AtomicUsize) {
     }
 }
 
+/// The speakers named by `mask` for a sound of `channels` channels, when they are too many: the
+/// front centre for a mono sound (played on both sides, as without a mask), else the first ones.
+fn fitting_mask(channels: u16, mask: u32) -> Option<u32> {
+    const FRONT_CENTER: u32 = 0x4;
+    if channels == 0 || mask.count_ones() <= channels as u32 {
+        return None;
+    }
+    if channels == 1 {
+        return Some(FRONT_CENTER);
+    }
+    let mut fitted = mask;
+    while fitted.count_ones() > channels as u32 {
+        fitted &= !(1 << fitted.ilog2());
+    }
+    Some(fitted)
+}
+
+/// `DSBUFFERDESC` (32 bits) in u32s: dwSize, dwFlags, dwBufferBytes, dwReserved, lpwfxFormat,
+/// guid3DAlgorithm (not in the older, 20 bytes one).
+const DESC_WORDS: usize = 9;
+const DESC_FORMAT: usize = 4;
+/// `WAVEFORMATEXTENSIBLE`'s size; its dwChannelMask's offset.
+const EXTENSIBLE_SIZE: usize = 40;
+const CHANNEL_MASK: usize = 20;
+
+/// Copies of a buffer's description and format, the channel mask fitting the channels.
+struct Fitted {
+    desc: [u32; DESC_WORDS],
+    /// the structure, zeros after it
+    format: [u8; 64],
+}
+
+impl Fitted {
+    /// `None`: nothing to correct.
+    unsafe fn new(desc: *const u32) -> Option<Fitted> {
+        const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
+        const CB_SIZE: usize = 16;
+        if !cfg!(target_pointer_width = "32") || desc.is_null() {
+            return None;
+        }
+        unsafe {
+            let words = *desc as usize / 4;
+            if !(DESC_FORMAT + 1..=DESC_WORDS).contains(&words) {
+                return None;
+            }
+            let from = *desc.add(DESC_FORMAT) as usize as *const u8;
+            if from.is_null() || from.cast::<u16>().read_unaligned() != WAVE_FORMAT_EXTENSIBLE {
+                return None;
+            }
+            if (from.add(CB_SIZE).cast::<u16>().read_unaligned() as usize) < EXTENSIBLE_SIZE - CB_SIZE - 2 {
+                return None;
+            }
+            let channels = from.add(2).cast::<u16>().read_unaligned();
+            let mask = from.add(CHANNEL_MASK).cast::<u32>().read_unaligned();
+            let fitted = fitting_mask(channels, mask)?;
+            static LOGGED: AtomicBool = AtomicBool::new(false);
+            if !LOGGED.swap(true, Ordering::Relaxed) {
+                log!("dsound: a {channels} channel sound for the speakers {mask:#x}, refused by Windows: {fitted:#x}");
+            }
+            let mut copy = Fitted { desc: [0; DESC_WORDS], format: [0; 64] };
+            std::ptr::copy_nonoverlapping(desc, copy.desc.as_mut_ptr(), words);
+            std::ptr::copy_nonoverlapping(from, copy.format.as_mut_ptr(), EXTENSIBLE_SIZE);
+            // the structure's own cbSize: nothing is read after it
+            copy.format[CB_SIZE..CB_SIZE + 2].copy_from_slice(&((EXTENSIBLE_SIZE - CB_SIZE - 2) as u16).to_le_bytes());
+            copy.format[CHANNEL_MASK..CHANNEL_MASK + 4].copy_from_slice(&fitted.to_le_bytes());
+            Some(copy)
+        }
+    }
+}
+
 unsafe extern "system" fn create_buffer(this: P, desc: *const u32, out: *mut P, outer: P) -> i32 {
     let orig: unsafe extern "system" fn(P, *const u32, *mut P, P) -> i32 = unsafe { std::mem::transmute(ORIG_CREATE_BUFFER.load(Ordering::Relaxed)) };
-    let hr = unsafe { orig(this, desc, out, outer) };
+    let fitted = unsafe { Fitted::new(desc) };
+    let hr = match &fitted {
+        Some(f) => {
+            let mut copy = f.desc;
+            copy[DESC_FORMAT] = f.format.as_ptr() as usize as u32;
+            unsafe { orig(this, copy.as_ptr(), out, outer) }
+        }
+        None => unsafe { orig(this, desc, out, outer) },
+    };
     // DSBUFFERDESC { dwSize, dwFlags, dwBufferBytes, dwReserved, lpwfxFormat }
     let (flags, bytes) = if desc.is_null() { (0, 0) } else { unsafe { (*desc.add(1), *desc.add(2)) } };
     if trace() {
@@ -309,5 +392,46 @@ mod primary_volume_tests {
             }
         }
         let _ = crate::volume::set_session_level(1.0);
+    }
+
+    #[test]
+    fn channel_masks_fitting_the_channels() {
+        // 3D Cosplay Mahjong's mono sounds: left + right
+        assert_eq!(fitting_mask(1, 3), Some(4));
+        assert_eq!(fitting_mask(2, 0x3F), Some(3));
+        for (channels, mask) in [(1, 0), (1, 4), (1, 1), (2, 3), (2, 4), (6, 0x3F), (0, 3)] {
+            assert_eq!(fitting_mask(channels, mask), None, "{channels} {mask:#x}");
+        }
+    }
+
+    /// 3D Cosplay Mahjong's buffers through the game's patched object (native Windows refused the
+    /// mono one).
+    #[cfg(target_pointer_width = "32")]
+    #[test]
+    fn mono_buffer_for_two_speakers() {
+        use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+        unsafe {
+            let dsound = LoadLibraryW(windows_sys::w!("dsound.dll"));
+            let real = GetProcAddress(dsound, c"DirectSoundCreate8".as_ptr().cast()).unwrap() as usize;
+            ORIG_CREATE8.store(real, Ordering::Relaxed);
+            let mut ds: P = std::ptr::null_mut();
+            if create8(std::ptr::null(), &mut ds, std::ptr::null_mut()) < 0 {
+                eprintln!("no sound card: passed over");
+                return;
+            }
+            let vtable = *(ds as *const *const usize);
+            let level: unsafe extern "system" fn(P, P, u32) -> i32 = std::mem::transmute(*vtable.add(6));
+            assert!(level(ds, windows_sys::Win32::UI::WindowsAndMessaging::GetDesktopWindow(), 2) >= 0);
+            let make: unsafe extern "system" fn(P, *const u32, *mut P, P) -> i32 = std::mem::transmute(*vtable.add(3));
+            for channels in [1u32, 2] {
+                // WAVEFORMATEXTENSIBLE: 16 bits, 44100 Hz, the game's cbSize (40), left + right, PCM
+                let format: [u32; 10] = [0xFFFE | channels << 16, 44100, 88200 * channels, 2 * channels | 16 << 16, 40 | 16 << 16, 3, 1, 0x0010_0000, 0xAA00_0080, 0x719B_3800];
+                let desc: [u32; DESC_WORDS] = [36, 0x181C8, 176400 * channels, 0, format.as_ptr() as usize as u32, 0, 0, 0, 0];
+                let mut buffer: P = std::ptr::null_mut();
+                let hr = make(ds, desc.as_ptr(), &mut buffer, std::ptr::null_mut());
+                assert!(hr >= 0 && !buffer.is_null(), "{channels} channels: {hr:#x}");
+                assert_eq!(format[5], 3, "the game's own format untouched");
+            }
+        }
     }
 }

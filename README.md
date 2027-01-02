@@ -39,7 +39,7 @@ Gaelco...) start from the same launcher, GUI and images, without Wine.
   games boot, keep their players' cards and progress; cabinet link across PCs of the network.
 * **Force feedback and outputs**: wheel force feedback, rumble, gun recoil, lamps and LEDs sent
   over the network (MAME's output protocol, for MAMEHooker, BackForceFeeder...).
-* **Display**: any desktop resolution, 4:3 games kept 4:3, bezels, shader chain (FSR, CRT,
+* **Display**: any desktop resolution, 4:3 games kept 4:3 (or stretched: one setting, or per game), bezels, shader chain (FSR, CRT,
   scanlines), frame rate limit, screen rotation.
 * **Packaging**: read-only SquashFS game images with a writable overlay; saves kept outside the
   dump; Batocera integration.
@@ -784,10 +784,10 @@ as EmulationStation does (120 s), checked for attract mode at full screen or its
 | `sega-racing-classic` | SEGA Racing Classic | ringedge | works (user: 100%); cabinet link across PCs | runs: attract mode / title screen | attract mode (2026-12-16) | cabinet link | lamps (JVS), drive board | not in the test |  |
 | `sonic-sega-all-stars-racing` | Sonic & Sega All-Stars Racing | ringedge | works (user: 100%); cabinet link across PCs | runs: attract mode / title screen | attract mode (2026-12-16) | cabinet link | lamps (JVS), drive board | not in the test |  |
 | `melty-blood-actress-again-current-code-ringwide` | Melty Blood Actress Again Current Code (RingWide) | ringedge | works (user: 100%), 4:3 | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
-| `initial-d-arcade-stage-6` | Initial D Arcade Stage 6 AA | ringedge | works (user: full screen, inputs, cards, offline); force feedback not felt on a wheel | runs: steering calibration screen (don't touch the wheel) | attract mode (2026-12-16) |  | lamps (JVS), drive board | not in the test |  |
+| `initial-d-arcade-stage-6` | Initial D Arcade Stage 6 AA | ringedge | works (user: full screen, inputs, cards, offline); force feedback not felt on a wheel | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS), drive board | not in the test |  |
 | `initial-d-arcade-stage-7` | Initial D Arcade Stage 7 AAX | ringedge | works (full screen, cards, offline) | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS), drive board | not in the test |  |
 | `initial-d-arcade-stage-8` | Initial D Arcade Stage 8 Infinity | ringedge | works (full screen, cards, offline) | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS), drive board | not in the test |  |
-| `pleasant-goat-and-big-big-wolf-happy-happy-playground` | Pleasant Goat and Big Big Wolf Happy Happy Playground | ringedge | title, attract, coins, touch start and game choice verified headless; sound, payout not verified | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
+| `pleasant-goat-and-big-big-wolf-happy-happy-playground` | Pleasant Goat and Big Big Wolf Happy Happy Playground | ringedge | works: a game up to its card verified headless | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
 | `puyo-puyo-quest-arcade` | Puyo Puyo!! Quest Arcade | ringedge | user 100% (2026-11-13, desktop); headless: coins, login, map | runs: attract mode / title screen | attract mode (2026-12-16) |  | lamps (JVS) | not in the test |  |
 | `transformers-shadows-rising` | Transformers: Shadows Rising | segashell | works (user: 100%), test menu (user) | runs: attract mode (loads ~2 min) | attract mode (GPU memory watchdog raised to 12 GB) (2026-12-16) |  | lamps, recoil, damage | not in the test |  |
 | `revolt` | Re-Volt (Tsunami cabinet) | tsunami | works (user: 100%): the cabinet's shell `Tsunami\TVTSHELL.EXE` (dump `games/arcadepc/revolt`), its console then `ReVolt.exe -coinop`; coin then the gas pedal starts a race; wheel, pedals and cabinet buttons through the TsuInput object (GetJoyInfo) | runs: menus and races | attract mode (2026-12-15) |  |  | not in the test |  |
@@ -896,6 +896,7 @@ as EmulationStation does (120 s), checked for attract mode at full screen or its
 | `michael-jackson-scramble-training` | Michael Jackson's Scramble Training | arcadepc | headless OK (2026-12-06), 4 seats (of the ride's 8) | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
 | `ps-attack` | P's Attack | arcadepc | headless tests (2026-12-11): free play (first boot and saved settings), both players start, aim (the operator menu's gun check), shoot, off-screen reload, coins, operator menu, 2 guns | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
 | `mario-party-challenge-world` | Mario Party Challenge World | arcadepc | works (user: 100%, 2026-12-22), 1, 2 or 4 seats in one window | works (user: 100%, 2026-12-22) | not tested yet | cabinet link |  | not in the test |  |
+| `monopoly-hot-property` | Monopoly Hot Property | arcadepc | headless OK (2027-01-02): coins, free play, a play to its game over, rules, attract movie; played with the mouse (the touch screen) | attract mode, coins, a play, "Stretch 4:3" (2027-01-02) | not tested yet |  |  | not in the test |  |
 | `monster-eye-5d` | Monster Eye 5D | arcadepc | in progress: playable from a rebuilt dump (the original is partly encrypted), 2 guns, free play | not tested | not tested yet |  |  | not in the test |  |
 | `burning-striker` | Burning Striker | arcadepc | user 100% (2026-11-09), 2 players (stick, 3 buttons) | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
 | `come-on-baby` | Come on Baby! | arcadepc | user 100% (2026-11-14), 2 players (stick, 2 buttons, start) | runs: attract mode / title screen | attract mode (2026-12-15) |  |  | not in the test |  |
@@ -1103,7 +1104,7 @@ as EmulationStation does (120 s), checked for attract mode at full screen or its
 | `seawolf` | Sea Wolf: The Next Mission | arcadepc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | not tested | attract mode (2026-12-20, Batocera box) |  |  | not in the test |  |
 | `mj4-rev-g` | SEGA Network Taisen Mahjong MJ4 | lindbergh | not tested: no image on the roms share yet | not tested | no image to test |  |  | not in the test |  |
 | `mj4-evo` | SEGA Network Taisen Mahjong MJ4 Evolution | lindbergh | not tested: no image on the roms share yet | not tested | no image to test |  |  | not in the test |  |
-| `srtv` | SEGA Race TV | lindbergh | not tested: no image on the roms share yet | not tested | no image to test |  |  | not in the test |  |
+| `srtv` | SEGA Race TV | lindbergh | attract mode on Windows (2027-01-01), not tested on Linux | runs: attract mode / title screen | no image to test |  |  | not in the test |  |
 | `skycurser` | Skycurser | arcadepc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | not tested | attract mode (2026-12-20, Batocera box) |  |  | not in the test |  |
 | `space-invaders-frenzy` | Space Invaders Frenzy | rawthrills | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | not tested | attract mode (2026-12-20, Batocera box) |  |  | not in the test |  |
 | `speed-driver` | Speed Driver | igspc | boots to attract mode on the Batocera box (2026-12-20, EmulationStation launch); play not tested | not tested | attract mode (4:3 kept) (2026-12-20, Batocera box) |  |  | not in the test |  |

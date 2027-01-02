@@ -2,6 +2,10 @@ name: Feature request
 description: A new game, device or option
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **One issue = one game.** Do not ask for several games in the same issue: open a separate issue for each game.
   - type: textarea
     id: description
     attributes:

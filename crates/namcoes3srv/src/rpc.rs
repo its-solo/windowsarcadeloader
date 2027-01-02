@@ -369,6 +369,21 @@ fn user(req: &Message, field: u32, chip_field: u32, create: bool) -> Option<(u64
     Some((id, user))
 }
 
+/// The card the cabinet is selling (on its vending machine's reader), what to do once a car is
+/// on it.
+static SELLING: std::sync::Mutex<Option<(String, fn())>> = std::sync::Mutex::new(None);
+
+/// See [`crate::wmmt5::selling`].
+pub(crate) fn selling(card: Option<(String, fn())>) {
+    *SELLING.lock().unwrap() = card;
+}
+
+/// Whether `user`'s card is the one being sold, then what to do with a car on it.
+fn being_sold(user: &Message) -> Option<fn()> {
+    let code = user.string(3)?;
+    SELLING.lock().unwrap().as_ref().filter(|(c, _)| *c == code).map(|(_, f)| *f)
+}
+
 /// LoadUserResponse: the card's user and cars (a new card: a new user without car).
 fn load_user(req: &Message) -> Writer {
     let Some((id, user)) = user(req, 2, 1, true) else {
@@ -390,8 +405,12 @@ fn load_user(req: &Message) -> Writer {
     let car_ids = user.uints(7);
     let mut res = Writer::new()
         .uint(1, ERR_SUCCESS)
-        .string(3, &user.string(3).unwrap_or_default())
-        .uint(4, 1)
+        .string(3, &user.string(3).unwrap_or_default());
+    // the card's account number: a card just sold has none (the game stops otherwise, E2304)
+    if being_sold(&user).is_none() {
+        res = res.uint(4, 1);
+    }
+    res = res
         .uint(6, id)
         .uint(7, user.uint(4).unwrap_or(0))
         .uint(8, user.uint(9).unwrap_or(0));
@@ -422,7 +441,11 @@ fn load_user(req: &Message) -> Writer {
 fn load_user_6(req: &Message, id: u64, user: &Message) -> Writer {
     let max = req.uint(8).unwrap_or(u64::MAX) as usize;
     let car_ids = user.uints(7);
-    let mut res = Writer::new().uint(1, ERR_SUCCESS).string(3, &user.string(3).unwrap_or_default()).uint(4, 1).uint(6, id).uint(10, car_ids.len() as u64);
+    let mut res = Writer::new().uint(1, ERR_SUCCESS).string(3, &user.string(3).unwrap_or_default());
+    if being_sold(user).is_none() {
+        res = res.uint(4, 1);
+    }
+    res = res.uint(6, id).uint(10, car_ids.len() as u64);
     let cars: Vec<Message> = car_ids.iter().take(max).filter_map(|c| store::load("cars", *c)).collect();
     for car in &cars {
         res = res.bytes(11, car.bytes(2).unwrap_or_default());
@@ -517,6 +540,9 @@ fn create_car(req: &Message) -> Writer {
     let mut record = Message::parse(&record.0).unwrap_or_default();
     record.0.sort_by_key(|(f, _)| *f);
     store::save("cars", car_id, &record);
+    if let Some(car_made) = being_sold(&user) {
+        car_made();
+    }
     let mut order = vec![car_id];
     order.extend(user.uints(7));
     user.0.retain(|(f, _)| *f != 7);

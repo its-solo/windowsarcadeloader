@@ -99,7 +99,7 @@ fn touch_thread(callback: TouchCallback, context: usize) {
     });
 }
 
-unsafe extern "system" fn wait_touch(_reader: u32, _timeout: i32, _flags: u32, callback: Option<TouchCallback>, context: *mut c_void) -> i32 {
+unsafe extern "system" fn wait_touch(reader: u32, _timeout: i32, _flags: u32, callback: Option<TouchCallback>, context: *mut c_void) -> i32 {
     if CALLBACK_MODE.load(Ordering::Relaxed) {
         if std::env::var("WAL_NAMCOES3_CARD_TRACE").is_ok_and(|v| v == "1") {
             log!("bngrw: tap request (callback {})", callback.is_some());
@@ -109,7 +109,8 @@ unsafe extern "system" fn wait_touch(_reader: u32, _timeout: i32, _flags: u32, c
         }
         return 1;
     }
-    let card = CARD.lock().unwrap().filter(|(_, until)| Instant::now() < *until).map(|(c, _)| c);
+    // reader 1: the card vending machine's (`vendor.rs`)
+    let card = if reader == 1 { crate::vendor::carried() } else { CARD.lock().unwrap().filter(|(_, until)| Instant::now() < *until).map(|(c, _)| c) };
     let Some(card) = card else { return -1 };
     if context.is_null() {
         return -1;
@@ -117,7 +118,7 @@ unsafe extern "system" fn wait_touch(_reader: u32, _timeout: i32, _flags: u32, c
     static LOGGED: Mutex<Option<Instant>> = Mutex::new(None);
     let mut logged = LOGGED.lock().unwrap();
     if logged.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) {
-        log!("bngrw: card {} on the reader", card.access_code);
+        log!("bngrw: card {} on reader {reader}", card.access_code);
         *logged = Some(Instant::now());
     }
     drop(logged);

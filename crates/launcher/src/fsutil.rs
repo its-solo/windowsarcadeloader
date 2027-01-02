@@ -10,10 +10,54 @@
 //! Mode). A hard link cannot be told from the game's own files by its type: [`is_link`] takes a
 //! file with several names for a link (a file the game creates has one).
 
+use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+#[cfg(any(windows, test))]
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result};
+
+/// The dump folder of a Unity game's own log (`-logFile Y:\SDEC\log\output_log.txt`, on a
+/// cabinet drive of the profile). `None`: no such argument, or a log beside the game.
+fn log_folder(args: &[String], drives: &BTreeMap<String, PathBuf>, game_root: &Path) -> Option<PathBuf> {
+    let file = &args[args.iter().position(|a| a.eq_ignore_ascii_case("-logFile"))? + 1..].first()?.replace('\\', "/");
+    let (letter, path) = file.split_once(":/")?;
+    let (folder, _) = path.rsplit_once('/')?;
+    let plain = Path::new(folder).components().all(|c| matches!(c, std::path::Component::Normal(_)));
+    let (_, drive) = drives.iter().find(|(l, _)| l.trim_end_matches(':').eq_ignore_ascii_case(letter))?;
+    plain.then(|| game_root.join(drive).join(folder))
+}
+
+/// The folder of the game's own log made when the dump does not have it (an empty folder, lost by
+/// many copies): Unity's player ends at its first line when it cannot open the log (Chrono
+/// Regalia, exit code 0xc0000409 on Windows, issue #218).
+pub fn make_log_folder(args: &[String], drives: &BTreeMap<String, PathBuf>, game_root: &Path) -> Result<()> {
+    if let Some(folder) = log_folder(args, drives, game_root).filter(|f| !f.is_dir()) {
+        fs::create_dir_all(&folder).with_context(|| format!("creating the game's log folder {}", folder.display()))?;
+        eprintln!("launcher: the game's log folder made: {}", folder.display());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod log_folder_tests {
+    use super::*;
+
+    #[test]
+    fn folder_on_a_cabinet_drive() {
+        let args = |v: &[&str]| v.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let drives = BTreeMap::from([("y".to_string(), PathBuf::from("AppData"))]);
+        let of = |v: &[&str]| log_folder(&args(v), &drives, Path::new("dump"));
+        assert_eq!(of(&["-c", "a.json", "-logFile", r"Y:\SDEC\log\out.txt"]), Some(PathBuf::from("dump/AppData/SDEC/log")));
+        // beside the game, at the drive's root, another drive, out of the dump, no value
+        for a in ["Player.log", r"rewrite\Player.log", r"Y:\out.txt", r"X:\log\out.txt", r"Y:\..\..\log\out.txt"] {
+            assert_eq!(of(&["-logFile", a]), None, "{a}");
+        }
+        assert_eq!(of(&["-logFile"]), None);
+        assert_eq!(of(&["-silent-crashes"]), None);
+    }
+}
 
 /// What [`link`] made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,13 +101,54 @@ pub fn link(src: &Path, dst: &Path) -> Result<Linked> {
         return Ok(Linked::Yes);
     }
     // the loader opens DLLs and programs itself (no payload redirect there): copied
-    let code = src.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll") || e.eq_ignore_ascii_case("exe"));
     let size = fs::metadata(src).map(|m| m.len()).unwrap_or(u64::MAX);
-    if code || size <= MAX_COPY {
+    if is_code(src) || size <= MAX_COPY {
         fs::copy(src, dst).with_context(|| format!("copying {}", dst.display()))?;
         return Ok(Linked::Yes);
     }
     Ok(Linked::Skipped)
+}
+
+/// Whether `dst`, a file already in the run directory, is an old copy of another version of the
+/// dump's `src` (the game folder replaced by another dump: the previous executable was started,
+/// issue #175). A program or DLL whose size or date is not the dump's; another file only when
+/// nothing wrote to it since it was copied ([`untouched_copy`]): the game's saves stay.
+#[cfg(windows)]
+pub fn stale_copy(src: &Path, dst: &Path) -> bool {
+    let (Ok(s), Ok(d)) = (fs::metadata(src), fs::symlink_metadata(dst)) else { return false };
+    if !s.is_file() || !d.is_file() {
+        return false;
+    }
+    let (Ok(src_time), Ok(dst_time)) = (s.modified(), d.modified()) else { return false };
+    if s.len() == d.len() && same_time(src_time, dst_time) {
+        return false;
+    }
+    is_code(src) || d.created().is_ok_and(|created| untouched_copy(dst_time, created))
+}
+
+/// (Linux: always links.)
+#[cfg(unix)]
+pub fn stale_copy(_src: &Path, _dst: &Path) -> bool {
+    false
+}
+
+/// The same file date (FAT drives keep it to 2 seconds).
+#[cfg(any(windows, test))]
+fn same_time(a: SystemTime, b: SystemTime) -> bool {
+    a.duration_since(b).or_else(|_| b.duration_since(a)).is_ok_and(|d| d <= Duration::from_secs(2))
+}
+
+/// Windows copies a file with its date: a copy is modified before it is created, a file the
+/// game wrote is not.
+#[cfg(any(windows, test))]
+fn untouched_copy(modified: SystemTime, created: SystemTime) -> bool {
+    modified < created && !same_time(modified, created)
+}
+
+/// A program or a DLL.
+#[cfg(windows)]
+fn is_code(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll") || e.eq_ignore_ascii_case("exe"))
 }
 
 #[cfg(windows)]
@@ -203,6 +288,20 @@ mod win {
     }
 }
 
+#[cfg(test)]
+mod time_tests {
+    use super::*;
+
+    #[test]
+    fn copies_told_from_the_games_files() {
+        let t = |s| SystemTime::UNIX_EPOCH + Duration::from_secs(s);
+        assert!(same_time(t(100), t(102)) && same_time(t(102), t(100)) && !same_time(t(100), t(103)));
+        assert!(untouched_copy(t(100), t(500)));
+        // written by the game when it was created, or later
+        assert!(!untouched_copy(t(500), t(500)) && !untouched_copy(t(900), t(500)));
+    }
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -220,6 +319,24 @@ mod tests {
         assert!(fs::symlink_metadata(&dst).is_err());
         assert!(src.join("sub").join("a.txt").exists());
         fs::remove_dir_all(&src).unwrap();
+    }
+
+    /// Another dump's executable replaces the old copy; a file the game wrote stays.
+    #[test]
+    fn old_copies() {
+        let base = std::env::temp_dir().join(format!("wal-stale-{}", std::process::id()));
+        fs::create_dir_all(&base).unwrap();
+        let (src, dst) = (base.join("a.exe"), base.join("b.exe"));
+        fs::write(&src, "one").unwrap();
+        fs::copy(&src, &dst).unwrap();
+        assert!(!stale_copy(&src, &dst));
+        fs::write(&src, "another").unwrap();
+        assert!(stale_copy(&src, &dst));
+        let (src, dst) = (base.join("a.sav"), base.join("b.sav"));
+        fs::write(&src, "dump").unwrap();
+        fs::write(&dst, "the game's own").unwrap();
+        assert!(!stale_copy(&src, &dst));
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

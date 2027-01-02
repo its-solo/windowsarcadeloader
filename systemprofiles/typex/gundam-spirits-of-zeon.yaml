@@ -1,6 +1,7 @@
 # Mobile Suit Gundam Spirits of Zeon - Memory of Soldiers (Banpresto, Taito Type X) -
 # template, override values in userprofiles/typex/gundam-spirits-of-zeon.yaml.
 system: typex
+four_three: true
 name: "Mobile Suit Gundam: Spirits of Zeon"
 
 # Direct3D 9 gun game, JVS I/O on COM2. The dump is the "patched I/O" single screen build

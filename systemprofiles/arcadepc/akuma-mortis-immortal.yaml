@@ -4,6 +4,7 @@
 # extdat: the settings; bin\, read as ..\data\bin\). The payload is the cabinet's parallel port
 # gun board (docs §6.3i): the guns' aim, triggers, start buttons, coin and operator switches.
 system: arcadepc
+four_three: true
 name: Akuma Mortis Immortal
 
 # loaded at the executable's entry point (the game imports no DLL of ours)

@@ -3,6 +3,7 @@
 # or in-store matches, no cards nor saves.
 # Override values in userprofiles/typex/harikiri-professional-baseball.yaml.
 system: typex
+four_three: true
 name: Harikiri Professional Baseball
 
 # The dump's game is launcher.exe (the cabinet's game.exe), started without arguments (with -s,

@@ -1224,6 +1224,36 @@ fn trace_failed_open(function: &str, path: usize, wide: bool) {
     unsafe { SetLastError(error) };
 }
 
+/// The sharing for a second try of a failed `CreateFileA/W`: a file asked for alone (share mode
+/// 0), to be read only, while another program of the PC has it open (an antivirus, an indexer, a
+/// download client): no cabinet has any. GigaWing Generations asks for its data file so and
+/// stopped with "YOKUSHIN.mbd could not be read" (issue #211). Opens for writing keep the
+/// game's request.
+fn shared_retry(access: u32, share: u32, disposition: u32, error: u32) -> Option<u32> {
+    use windows_sys::Win32::Foundation::{ERROR_SHARING_VIOLATION, GENERIC_READ};
+    use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
+    let alone = access == GENERIC_READ && share == 0 && disposition == OPEN_EXISTING;
+    (alone && error == ERROR_SHARING_VIOLATION).then_some(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+}
+
+/// `CreateFileA/W` (`original`) again with [`shared_retry`]'s sharing; `args`: the call's
+/// arguments after the path. The handle, None when the failure stays.
+fn reopen_shared(original: usize, path: usize, wide: bool, args: &[usize], error: u32) -> Option<isize> {
+    type Open = unsafe extern "system" fn(usize, u32, u32, P, u32, u32, P) -> P;
+    let &[access, share, sa, disposition, flags, template] = args else { return None };
+    let share = shared_retry(access as u32, share as u32, disposition as u32, error)?;
+    let open: Open = unsafe { std::mem::transmute(original) };
+    let handle = unsafe { open(path, access as u32, share, sa as P, disposition as u32, flags as u32, template as P) } as isize;
+    if handle == -1 {
+        return None;
+    }
+    static LOGGED: std::sync::Once = std::sync::Once::new();
+    LOGGED.call_once(|| {
+        trace_call(if wide { "CreateFileW, file in use by another program, shared" } else { "CreateFileA, file in use by another program, shared" }, path, wide, handle, error)
+    });
+    Some(handle)
+}
+
 macro_rules! hooks {
     ($($idx:literal $name:ident [$conv:ident; $($p:ident: $pt:ty),+] ($($a:ident: $t:ty),*) -> $ret:ty;)*) => {
         $(
@@ -1241,7 +1271,15 @@ macro_rules! hooks {
                 // trace switch's first read, an unset variable, left ERROR_ENVVAR_NOT_FOUND
                 // after a failed open, the C runtime's errno EINVAL instead of ENOENT: Time
                 // Crisis 5's RSLauncher, OpenSSL's absent openssl.cnf fatal).
-                let error = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+                let mut error = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+                let mut ret = ret;
+                if $idx <= 1 && ret as isize == -1 {
+                    let path = [$($p.ptr() as usize),+][0];
+                    if let Some(handle) = reopen_shared(original as usize, path, $idx == 1, &[$($a as usize),*], error) {
+                        ret = handle as $ret;
+                        error = 0;
+                    }
+                }
                 // CreateFileA/W: INVALID_HANDLE_VALUE
                 if $idx <= 1 && ret as isize == -1 && file_trace() {
                     trace_failed_open(stringify!($name), [$($p.ptr() as usize),+][0], $idx == 1);
@@ -1435,6 +1473,22 @@ fn ini_wide(p: *const u16) -> Redirected<u16> {
         }
     }
     wide(p)
+}
+
+#[cfg(test)]
+mod shared_retry_tests {
+    use super::shared_retry;
+
+    #[test]
+    fn only_a_read_alone_of_a_file_in_use() {
+        const READ: u32 = 0x8000_0000;
+        const WRITE: u32 = 0x4000_0000;
+        assert_eq!(shared_retry(READ, 0, 3, 32), Some(7));
+        assert_eq!(shared_retry(READ | WRITE, 0, 3, 32), None);
+        assert_eq!(shared_retry(READ, 1, 3, 32), None);
+        assert_eq!(shared_retry(READ, 0, 4, 32), None);
+        assert_eq!(shared_retry(READ, 0, 3, 2), None);
+    }
 }
 
 #[cfg(test)]

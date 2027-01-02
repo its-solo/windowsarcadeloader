@@ -7,6 +7,9 @@
 # starts the game, C:\Orion\desertwar\desertwar.exe, for each play (payload beachhead.rs). Both
 # read the turret through GVRInputRaw.dll: the payload takes its place (payload gvrinput.rs).
 system: globalvr
+four_three: true
+# its frontend cannot be stretched on native Windows
+four_three_windows: false
 name: Beach Head 2003 Desert War
 
 # The start page, then the cabinet's 640x480 screen mode (the frontend's default is 800x600, its

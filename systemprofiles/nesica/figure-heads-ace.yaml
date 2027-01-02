@@ -106,6 +106,14 @@ options:
         max: 10
         description: >-
           How far the view turns for a motion of the mouse.
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the NESiCA card is inserted by itself.
+          Off: insert it with the card button (F4).
 
 # Control names (the GUI's mapping rows).
 controls:

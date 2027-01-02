@@ -1,6 +1,7 @@
 # Wacky Races (Taito, Taito Type X2, driving) - template, override values in
 # userprofiles/typex/wacky-races.yaml.
 system: typex
+four_three: true
 name: Wacky Races
 # Its cabinet link is DirectPlay 8 (peer, port 13405): Microsoft's dpnet (wine's
 # IDirectPlay8Peer::Host is a stub).

@@ -73,3 +73,8 @@ fn wm5_route(method: &str, target: &str, body: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
+/// The card on the cabinet's vending machine (its access code), `None` once it is out: its user
+/// is a new one for the game; `car_made` is called when a car is made on it.
+pub fn selling(card: Option<(String, fn())>) {
+    rpc::selling(card);
+}

@@ -5,6 +5,7 @@
 # the payload: the dump's original one (Interface.ORI.dll) is driven with its board emulated
 # (docs §6.3i).
 system: arcadepc
+four_three: true
 name: Hog Wild
 
 # the game imports Interface.dll: the payload in its place (the dump's reads the keyboard)

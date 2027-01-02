@@ -438,11 +438,14 @@ fn spans_screen(r: RECT, sw: i32, sh: i32) -> bool {
     let inside = r.left >= 0 && r.top >= 0 && r.right <= sw && r.bottom <= sh;
     inside && (r.right - r.left == sw || r.bottom - r.top == sh)
 }
+
 /// Black strips around the game's window from now on (once; nothing when the profile has a
-/// bezel of its own): the borderless picture's bars (`WAL_D3D_BORDERLESS`, DXGI).
+/// bezel of its own): the borderless picture's bars (`WAL_D3D_BORDERLESS`, DXGI). With the Sinden
+/// frame too: it is drawn in the game's window, a 4:3 one showed the desktop and the mouse
+/// pointer each side of it (Silent Hill: The Arcade, native Windows).
 pub fn black_strips() {
     static STARTED: std::sync::Once = std::sync::Once::new();
-    if std::env::var("WAL_BEZEL").is_ok_and(|v| !v.trim().is_empty() && v.trim() != "0") || crate::border::config().is_some() {
+    if std::env::var("WAL_BEZEL").is_ok_and(|v| !v.trim().is_empty() && v.trim() != "0") {
         return;
     }
     STARTED.call_once(|| {

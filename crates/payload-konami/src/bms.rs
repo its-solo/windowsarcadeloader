@@ -3,8 +3,9 @@
 //! The cabinet runs `bms_IG2.exe`, a service the game reaches through libbms over the
 //! `\\.\pipe\bmssvc` pipe: e-Amusement (ea3), the clock, event logs, rankings and the credits
 //! (coins counted per slot, converted with the test menu's coin options). Here libbms answers
-//! itself, without the service: e-Amusement offline ("operating in offline mode"), the clock
-//! the PC's, no rankings or server messages, and the credits kept in the payload.
+//! itself, without the service: e-Amusement offline ("operating in offline mode"; Silent Hill:
+//! The Arcade's cards, `shg_card.rs`), the clock the PC's, no rankings or server messages, and
+//! the credits kept in the payload.
 //!
 //! Every call is cdecl. A request returns 0 (accepted); its `_wait` returns 0 done, 1 failed
 //! (2 still running, never here).
@@ -12,6 +13,7 @@
 use std::ffi::{CStr, c_char};
 use std::sync::Mutex;
 
+use crate::shg_card as card;
 use wal_payload_common::log;
 
 const DONE: i32 = 0;
@@ -61,7 +63,7 @@ unsafe fn put<T>(out: *mut T, value: T) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bms_init(_config: usize, _a: usize, _b: usize, _flag: usize) -> i32 {
-    log!("bms: BM-System answered by the payload (e-Amusement offline)");
+    log!("bms: BM-System answered by the payload (e-Amusement {})", if card::on() { "cards kept on this PC" } else { "offline" });
     DONE
 }
 
@@ -160,7 +162,7 @@ pub extern "C" fn bms_ea3_get_status() -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn bms_ea3_get_status_wait(status: *mut u32, update: *mut u32) -> i32 {
     unsafe {
-        put(status, 2);
+        put(status, if card::on() { 3 } else { 2 });
         put(update, 0);
     }
     DONE
@@ -215,12 +217,20 @@ pub extern "C" fn bms_ranking_get(_name: usize, _buf: usize, _count: u32) -> i32
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn bms_ranking_get_wait(_a: usize, _b: usize, _c: usize) -> i32 {
+pub extern "C" fn bms_ranking_get_wait(result: *mut u32, _b: usize, _c: usize) -> i32 {
+    if card::on() {
+        // no ranking (a failed request is asked again at once)
+        unsafe { put(result, 1) };
+        return DONE;
+    }
     FAILED
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn bms_playerdata_save(_a: usize, _b: usize, _c: usize) -> i32 {
+pub unsafe extern "C" fn bms_playerdata_save(player: u32, data: *const u8, count: u32) -> i32 {
+    if card::on() {
+        return unsafe { card::save(player, data, count) };
+    }
     DONE
 }
 
@@ -306,6 +316,8 @@ pub extern "C" fn bms_credit_reset_blocking() -> i32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bms_credit_coin_throw(_slot: u32, count: u32) -> i32 {
+    // libbms reads a byte: Action Deka leaves garbage above it (one coin: 66952705 credits)
+    let count = count & 0xff;
     let mut c = CREDITS.lock().unwrap();
     c.coins = c.coins.saturating_add(count);
     log!("bms: {count} coin(s), {} credit(s)", c.credits());
@@ -433,16 +445,72 @@ macro_rules! unavailable {
     )*};
 }
 
+// The cards and their players' data: Silent Hill: The Arcade's (`shg_card.rs`), none in the
+// other games.
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bms_cardmng_inquire(player: u32, id: *const c_char, _again: u32) -> i32 {
+    if card::on() { card::inquire(player, id) } else { DONE }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bms_cardmng_inquire_wait(player: u32, result: *mut i32, bound: *mut [u32; 2]) -> i32 {
+    if !card::on() {
+        return FAILED;
+    }
+    unsafe { put(bound, card::bound(player)) };
+    card::result(player, result)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bms_cardmng_cardactivate(player: u32, id: *const c_char, _kind: u32, pin: *const c_char) -> i32 {
+    if card::on() { card::activate(player, id, pin) } else { DONE }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bms_cardmng_bindmodel(player: u32, _kind: u32) -> i32 {
+    if card::on() { card::accept(player) } else { DONE }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bms_cardmng_playerlogin(player: u32, pin: *const c_char) -> i32 {
+    if card::on() { card::login(player, pin) } else { DONE }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bms_cardmng_playerlogout(player: u32) -> i32 {
+    if card::on() { card::accept(player) } else { DONE }
+}
+
+macro_rules! card_result {
+    ($($name:ident),*) => {$(
+        #[unsafe(no_mangle)]
+        pub extern "C" fn $name(player: u32, result: *mut i32) -> i32 {
+            if card::on() { card::result(player, result) } else { FAILED }
+        }
+    )*};
+}
+
+card_result!(bms_cardmng_cardactivate_wait, bms_cardmng_bindmodel_wait, bms_cardmng_playerlogin_wait, bms_cardmng_playerlogout_wait);
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bms_playerdata_load(player: u32, data: *mut u8, count: u32) -> i32 {
+    if card::on() { unsafe { card::load(player, data, count) } } else { DONE }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bms_playerdata_load_wait(result: *mut u32) -> i32 {
+    if !card::on() {
+        return FAILED;
+    }
+    unsafe { put(result, 0) };
+    DONE
+}
+
 unavailable!(
-    bms_cardmng_inquire / bms_cardmng_inquire_wait,
-    bms_cardmng_cardactivate / bms_cardmng_cardactivate_wait,
-    bms_cardmng_bindmodel / bms_cardmng_bindmodel_wait,
-    bms_cardmng_playerlogin / bms_cardmng_playerlogin_wait,
     bms_cardmng_bindcard / bms_cardmng_bindcard_wait,
-    bms_cardmng_playerlogout / bms_cardmng_playerlogout_wait,
     bms_matching_request / bms_matching_request_wait,
     bms_matching_query / bms_matching_query_wait,
-    bms_playerdata_load / bms_playerdata_load_wait,
     bms_cardmng_getplaylist / bms_cardmng_getplaylist_wait,
     bms_net_location_connection_list_get / bms_net_location_connection_list_get_wait,
     bms_net_tcp_client_connect_request / bms_net_tcp_client_connect_wait,

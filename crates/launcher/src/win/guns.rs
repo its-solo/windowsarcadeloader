@@ -49,6 +49,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     RegisterClassW, WM_APP, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WNDCLASSW,
 };
 
+use crate::aim_filter::AimFilter;
 use crate::mapping::RawKey;
 use crate::players;
 
@@ -326,6 +327,11 @@ fn returning(slots: &[Slot], path: &str, device: &str, live: impl Fn(usize) -> b
         .or_else(|| (0..slots.len()).find(|&i| ids.is_some() && !live(i) && slots[i].paths.iter().any(|p| usb_ids(p) == ids)))
 }
 
+/// A Sinden Lightgun: its camera's aim wanders while it is held still.
+fn is_sinden(path: &str) -> bool {
+    matches!(usb_ids(path), Some((0x16C0, 0x0F01 | 0x0F02 | 0x0F38 | 0x0F39)))
+}
+
 /// A pointer's reading state.
 struct State {
     index: usize,
@@ -336,19 +342,26 @@ struct State {
     pos: [i32; 2],
     edge_streak: u32,
     offscreen: bool,
+    /// A Sinden's aim steadied (`input.gun_smoothing`).
+    filter: Option<AimFilter>,
     /// Wheel direction held until (none: released).
     wheel: [Arc<Mutex<Option<Instant>>>; 2],
 }
 
 /// Finds the guns, then the mice for the remaining players, and reads them on a thread of its
-/// own, sending their updates to `tx`.
+/// own, sending their updates to `tx`. The devices beyond the last player are listed after them
+/// (`player` is MAX_PLAYERS: no player), read only with `every` (the GUI: its priority list may
+/// make them players).
+#[allow(clippy::too_many_arguments)]
 pub fn start(
     use_mice: bool,
     max_mice: usize,
     mouse_screen: [u32; 2],
     wrap: bool,
     _grab: bool,
+    smoothing: bool,
     priority: &[players::Pad],
+    every: bool,
     tx: Sender<PointerEvent>,
 ) -> Vec<Pointer> {
     let all = devices();
@@ -382,13 +395,19 @@ pub fn start(
         // system's order (stable)
         read.sort_by_key(|d| !d.gun);
         let keyed: Vec<_> = read.iter().enumerate().map(|(i, d)| players::Device { key: i, guid: d.id.clone(), path: None }).collect();
-        for (player, i) in players::assign(&keyed, priority) {
+        let mut order = players::assign(&keyed, priority);
+        let beyond: Vec<_> = (0..read.len()).filter(|i| !order.iter().any(|(_, o)| o == i)).map(|i| (MAX_PLAYERS, i)).collect();
+        order.extend(beyond);
+        for (player, i) in order {
             let d = read[i];
             let index = pointers.len();
-            for h in &d.handles {
-                by_handle.insert(*h as usize, index);
+            // (the ones not read come last: `slots` keeps the pointers' indices)
+            if player < MAX_PLAYERS || every {
+                for h in &d.handles {
+                    by_handle.insert(*h as usize, index);
+                }
+                slots.push(Slot { name: d.name.clone(), player, paths: d.paths.clone(), device: d.device.clone() });
             }
-            slots.push(Slot { name: d.name.clone(), player, paths: d.paths.clone(), device: d.device.clone() });
             pointers.push(Pointer { path: d.path.clone().into(), id: d.id.clone(), name: d.name.clone(), is_gun: d.gun, player });
         }
     }
@@ -398,7 +417,7 @@ pub fn start(
     let states: Vec<State> = pointers
         .iter()
         .enumerate()
-        .map(|(index, p)| State { index, held: Vec::new(), gun: p.is_gun, pos: size.map(|s| s / 2), edge_streak: 0, offscreen: false, wheel: Default::default() })
+        .map(|(index, p)| State { index, held: Vec::new(), gun: p.is_gun, pos: size.map(|s| s / 2), edge_streak: 0, offscreen: false, filter: (smoothing && p.is_gun && is_sinden(&p.path.to_string_lossy())).then(AimFilter::default), wheel: Default::default() })
         .collect();
     std::thread::spawn(move || {
         if let Err(e) = read(by_handle, slots, states, size, wrap, tx) {
@@ -568,11 +587,21 @@ fn report(s: &mut State, mouse_flags: u16, dx: i32, dy: i32, flags: u16, wheel: 
     if mouse_flags & 0x0001 != 0 {
         // 0..65535 over the screen (or the virtual desktop): a gun's aim
         let at = [dx, dy];
-        for (axis, v) in at.iter().enumerate() {
-            send((index, RawKey::GunAxis(axis as u8), normalize(*v, 0, 65535).0))?;
-        }
         let at_edge = at.iter().any(|v| normalize(*v, 0, 65535).1);
         s.edge_streak = if at_edge { s.edge_streak + 1 } else { 0 };
+        let aim = match &mut s.filter {
+            // the border lost for a report or two (0, 0): the aim stays where it was
+            Some(_) if at_edge && s.edge_streak < OFFSCREEN_DEBOUNCE => None,
+            Some(f) if at_edge => {
+                f.reset();
+                Some(at)
+            }
+            Some(f) => Some(f.apply(at, Instant::now())),
+            None => Some(at),
+        };
+        for (axis, v) in aim.iter().flatten().enumerate() {
+            send((index, RawKey::GunAxis(axis as u8), normalize(*v, 0, 65535).0))?;
+        }
         let now = s.edge_streak >= OFFSCREEN_DEBOUNCE;
         if now != s.offscreen {
             s.offscreen = now;
@@ -623,6 +652,22 @@ mod tests {
         assert!(!is_gun(r"\\?\HID#VID_0483&PID_5750#x", "STM32 Mouse"));
         assert!(!is_gun(r"\\?\HID#VID_D209&PID_15A1#x", "U-Trak"));
         assert!(!is_gun(r"\\?\HID#VID_046D&PID_C077#x", "USB Optical Mouse"));
+    }
+
+    #[test]
+    fn a_lost_report_keeps_the_aim() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut s = State { index: 0, held: Vec::new(), gun: true, pos: [0; 2], edge_streak: 0, offscreen: false, filter: Some(AimFilter::default()), wheel: Default::default() };
+        let mut aim = |x, y| {
+            report(&mut s, 1, x, y, 0, 0, [1920, 1080], false, &tx).unwrap();
+            rx.try_iter().collect::<Vec<PointerEvent>>()
+        };
+        assert_eq!(aim(32768, 32768).len(), 2);
+        assert!(aim(0, 0).is_empty());
+        assert!(aim(0, 0).is_empty());
+        // three in a row: off the screen
+        assert!(aim(0, 0).contains(&(0, RawKey::GunOffscreen, 1)));
+        assert!(is_sinden(r"\\?\HID#VID_16C0&PID_0F39&MI_02&Col02#9") && !is_sinden(r"\\?\HID#VID_2341&PID_8042#7"));
     }
 
     #[test]

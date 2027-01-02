@@ -29,8 +29,8 @@
 //!
 //! `WAL_EUROPAR_BOARD=rally3`: SEGA Rally 3's board instead (`0x57b2f0`: the device whose
 //! attributes read vendor 0x1043 product 0, any collection), 15-byte reports read by
-//! `0x57b640`: byte 1 wheel (and 2), 3 brake, 4 gas, 6 buttons 0x01 start, 0x02 handbrake,
-//! 0x04 view change, 0x08 shift up, 0x10 shift down.
+//! `0x57b640`: byte 1 wheel (and 2), 3 brake, 4 gas, 6 buttons 0x01 start, 0x02 view change,
+//! 0x04 handbrake, 0x08 shift up, 0x10 shift down.
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
@@ -86,7 +86,7 @@ fn rally3() -> bool {
 
 /// SEGA Rally 3's natives (report byte 6) and default map.
 const RALLY3_NATIVES: &[(&str, u8)] =
-    &[("start", 0x01), ("handbrake", 0x02), ("view", 0x04), ("shift_up", 0x08), ("shift_down", 0x10)];
+    &[("start", 0x01), ("view", 0x02), ("handbrake", 0x04), ("shift_up", 0x08), ("shift_down", 0x10)];
 const RALLY3_MAP: &[(&str, &str)] =
     &[("start", "start"), ("b1", "shift_up"), ("b2", "shift_down"), ("b3", "view"), ("b4", "handbrake")];
 
@@ -135,8 +135,23 @@ fn coin_report() -> [u8; 16] {
     r
 }
 
+/// SEGA Rally 3's board buttons and whether each is pressed (its test menu's input test).
+pub(crate) fn rally3_buttons() -> Vec<(&'static str, bool)> {
+    let stick = wal_payload_common::input(0);
+    let mut pressed = 0u8;
+    map().for_each_pressed(&stick, |b| pressed |= b);
+    RALLY3_NATIVES.iter().map(|&(name, bit)| (name, pressed & bit != 0)).collect()
+}
+
 /// The JOYSTICK report from player 1 (8 bytes; SEGA Rally 3's board: 15).
 fn report() -> [u8; 16] {
+    // SEGA Rally 3's test menu is open: the game sees a board at rest (wheel centered)
+    if rally3() && crate::rally3_menu::is_open() {
+        let mut r = [0u8; 16];
+        r[1] = 0x80;
+        r[2] = 0x80;
+        return r;
+    }
     let stick = wal_payload_common::input(0);
     let mut buttons = 0u8;
     map().for_each_pressed(&stick, |b| buttons |= b);

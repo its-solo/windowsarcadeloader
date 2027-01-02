@@ -4,6 +4,7 @@
 # wal-loader) feeds its gun reader and its panel keys from the virtual sticks (payload
 # aliens.rs, addresses as DemulShooter's Game_GvrAliens.cs).
 system: globalvr
+four_three: true
 name: Aliens Extermination
 
 env:

@@ -6,6 +6,7 @@
 # virtual sticks (the real keyboard never reaches it), and sets free play and the window in
 # Data\StepMania.ini (WAL_ARCADEPC_BOARD=itg, docs §6.3i).
 system: arcadepc
+four_three: true
 name: In The Groove 2
 
 # loaded at the executable's entry point (the game imports no DLL of ours)

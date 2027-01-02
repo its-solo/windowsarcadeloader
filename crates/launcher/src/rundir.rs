@@ -209,6 +209,10 @@ fn build_skipping(run_dir: &Path, game_dir: &Path, hide: &[String], payloads: &[
             continue;
         }
         let dst = run_dir.join(&name);
+        if fsutil::stale_copy(&entry.path(), &dst) {
+            fs::remove_file(&dst).with_context(|| format!("removing {}", dst.display()))?;
+            eprintln!("rundir: {} was another version's, replaced by the dump's", dst.display());
+        }
         if fs::symlink_metadata(&dst).is_ok() {
             eprintln!("rundir: keeping {} created by the game", dst.display());
             continue;
@@ -257,6 +261,49 @@ pub fn build_tree(run_dir: &Path, game_dir: &Path, hide: &[String], real: &[Path
     let list: String = installed.iter().map(|p| format!("{}\n", p.display())).collect();
     fs::write(run_dir.join(INSTALLED), list).with_context(|| format!("writing {}", run_dir.join(INSTALLED).display()))?;
     Ok(skipped)
+}
+
+/// The manifests of the private side-by-side assemblies a dump has beside its executable
+/// (`Microsoft.VC90.CRT/Microsoft.VC90.CRT.manifest`, or `Microsoft.VC90.CRT.manifest`), by
+/// their path from its folder `exe_dir`. Windows refuses an assembly whose folder is a junction
+/// or whose manifest is a symlink (error 14001, The Swarm, issue #223), its DLLs may be links:
+/// installed as payloads, the manifests are copies in real folders.
+pub fn assembly_manifests(exe_dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for entry in fs::read_dir(exe_dir).into_iter().flatten().flatten() {
+        let (path, name) = (entry.path(), entry.file_name().to_string_lossy().into_owned());
+        if path.is_dir() {
+            let file = format!("{name}.manifest");
+            if path.join(&file).is_file() {
+                out.push(format!("{name}/{file}"));
+            }
+        } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("manifest")) {
+            out.push(name);
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Links in the run directory the `folders` (relative paths) the dump's root lacks and the
+/// folder around it has (Street Fighter V's `Patch` beside `game\WindowsNoEditor`).
+pub fn link_outer<'a>(run_dir: &Path, game_root: &Path, outer: &Path, folders: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
+    for folder in folders.filter(|f| f.as_path() != Path::new(".")) {
+        let (src, dst) = (outer.join(folder), run_dir.join(folder));
+        if game_root.join(folder).exists() || !src.is_dir() {
+            continue;
+        }
+        if fsutil::is_link(&dst) {
+            fsutil::remove_link(&dst)?;
+        } else if dst.exists() {
+            continue;
+        }
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+        }
+        fsutil::link(&src, &dst)?;
+    }
+    Ok(())
 }
 
 /// Files installed by the previous build (payloads, profile files), one path per line.
@@ -399,6 +446,30 @@ mod tests {
     }
 
     #[test]
+    fn private_assembly_in_a_real_folder() {
+        let (game, run) = (tmp("sxs-game"), tmp("sxs-run"));
+        let folder = game.join("Microsoft.VC90.CRT");
+        fs::create_dir_all(&folder).unwrap();
+        fs::create_dir_all(game.join("data")).unwrap();
+        fs::write(folder.join("Microsoft.VC90.CRT.manifest"), b"m").unwrap();
+        fs::write(folder.join("msvcr90.dll"), b"d").unwrap();
+        // the folder linked by an older version of the launcher
+        build_tree(&run, &game, &[], &[PathBuf::new()], &[]).unwrap();
+        let names = assembly_manifests(&game);
+        assert_eq!(names, ["Microsoft.VC90.CRT/Microsoft.VC90.CRT.manifest"]);
+        let src = game.join(&names[0]);
+        for _ in 0..2 {
+            build_tree(&run, &game, &[], &[PathBuf::new()], &[(src.as_path(), PathBuf::from(&names[0]))]).unwrap();
+            let made = run.join("Microsoft.VC90.CRT");
+            assert!(!fsutil::is_link(&made) && !fsutil::is_link(&made.join("Microsoft.VC90.CRT.manifest")));
+            assert!(fsutil::is_link(&made.join("msvcr90.dll")) && fsutil::is_link(&run.join("data")));
+            assert_eq!(fs::read(&src).unwrap(), b"m");
+        }
+        fs::remove_dir_all(&game).unwrap();
+        fs::remove_dir_all(&run).unwrap();
+    }
+
+    #[test]
     fn dropped_profile_file_removed() {
         let t = tmp("stale");
         let (game, run, src) = (t.join("game"), t.join("run"), t.join("Settings.sw"));
@@ -413,6 +484,28 @@ mod tests {
         build_tree(&run, &game, &[], &[PathBuf::new()], &[]).unwrap();
         assert_eq!(fs::read_to_string(run.join(&file)).unwrap(), "game");
         assert!(run.join("Data").is_symlink());
+        fs::remove_dir_all(&t).unwrap();
+    }
+
+    #[test]
+    fn folder_beside_the_dump_root() {
+        let t = tmp("outer");
+        let (outer, run) = (t.join("dump"), t.join("run"));
+        let game = outer.join("game");
+        fs::create_dir_all(game.join("Own")).unwrap();
+        for d in ["Patch", "Own"] {
+            fs::create_dir_all(outer.join(d)).unwrap();
+        }
+        fs::write(outer.join("Patch/a.pak"), "pak").unwrap();
+        let folders = [PathBuf::from("Patch"), PathBuf::from("Own"), PathBuf::from("None"), PathBuf::from(".")];
+        for _ in 0..2 {
+            build_tree(&run, &game, &[], &[PathBuf::new()], &[]).unwrap();
+            link_outer(&run, &game, &outer, folders.iter()).unwrap();
+            assert_eq!(fs::read_to_string(run.join("Patch/a.pak")).unwrap(), "pak");
+            // the dump root's own folder first
+            assert_eq!(fs::canonicalize(run.join("Own")).unwrap(), fs::canonicalize(game.join("Own")).unwrap());
+            assert!(!run.join("None").exists());
+        }
         fs::remove_dir_all(&t).unwrap();
     }
 

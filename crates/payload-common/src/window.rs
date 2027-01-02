@@ -553,6 +553,11 @@ unsafe extern "system" fn enum_display_settings_w(device: *const u16, index: u32
 /// neither trapped in nor moved by a game whose input is the launcher's.
 fn native_desktop() {
     if crate::registry::under_wine() {
+        // (on a small screen its picture's client size all the same: RenderWare makes no picture
+        // larger than its window, Chase H.Q. 2 crashed at 640x480)
+        if crate::screenshot::small_screen() {
+            hook_game("GetClientRect", get_client_rect as *const () as usize, &ORIG_CLIENT_RECT);
+        }
         return;
     }
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DisableProcessWindowsGhosting() };
@@ -1225,7 +1230,25 @@ fn created_window(hwnd: HWND, parent: HWND, style: u32, w: i32, h: i32, forced: 
         keep_off_screen(hwnd);
     }
     remember_created(hwnd, parent, style, w, h, forced);
+    hide_class_cursor(hwnd);
     drop_menu(hwnd, parent)
+}
+
+/// `WAL_HIDE_CURSOR=1`: a window class without a cursor gets the transparent one. Windows keeps
+/// the last cursor (the desktop's arrow) over such a window, no `LoadCursor` to answer (Action
+/// Deka).
+fn hide_class_cursor(hwnd: HWND) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GCLP_HCURSOR;
+    #[cfg(target_pointer_width = "64")]
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassLongPtrW, SetClassLongPtrW};
+    #[cfg(target_pointer_width = "32")]
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassLongW as GetClassLongPtrW, SetClassLongW as SetClassLongPtrW};
+    if hwnd.is_null() || !cursor_hidden() || unsafe { GetClassLongPtrW(hwnd as _, GCLP_HCURSOR) } != 0 {
+        return;
+    }
+    unsafe { SetClassLongPtrW(hwnd as _, GCLP_HCURSOR, blank_cursor() as usize as _) };
+    let set = unsafe { GetClassLongPtrW(hwnd as _, GCLP_HCURSOR) } != 0;
+    log!("window: {hwnd:?} has no class cursor: the transparent one (set: {set})");
 }
 
 /// Split screen composed by the launcher: the window procedures replaced by [`off_screen_proc`]

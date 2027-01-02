@@ -259,14 +259,19 @@ pub fn count() -> usize {
 }
 
 /// Finds the guns, then the mice for the remaining players, and starts a reader thread for
-/// each one, sending its updates to `tx`.
+/// each one, sending its updates to `tx`. The devices beyond the last player are listed after
+/// them (`player` is MAX_PLAYERS: no player), read only with `every` (the GUI: its priority
+/// list may make them players).
+#[allow(clippy::too_many_arguments)]
 pub fn start(
     use_mice: bool,
     max_mice: usize,
     mouse_screen: [u32; 2],
     wrap: bool,
     grab: bool,
+    _smoothing: bool,
     priority: &[players::Pad],
+    every: bool,
     tx: Sender<PointerEvent>,
 ) -> Vec<Pointer> {
     if wrap {
@@ -357,6 +362,16 @@ pub fn start(
         let pointer = Pointer { id: usb_id(&path), path: path.clone(), name: dev.name().unwrap_or("?").to_string(), is_gun: false, player };
         Node::new(index, &path, &dev, Reader::Gun { grab: false }).spawn(&path, dev, tx.clone(), gone.clone());
         pointers.push(pointer);
+    }
+    // the devices beyond the last player
+    for f in found.into_iter().flatten() {
+        let index = pointers.len();
+        let (path, name) = (f.nodes[0].0.clone(), f.nodes[0].1.name().unwrap_or("?").to_string());
+        for (node, dev) in f.nodes.into_iter().filter(|_| every) {
+            let reader = if f.is_gun { Reader::Gun { grab } } else { Reader::Mouse(mouse_screen) };
+            Node::new(index, &node, &dev, reader).spawn(&node, dev, tx.clone(), gone.clone());
+        }
+        pointers.push(Pointer { path, id: f.id, name, is_gun: f.is_gun, player: MAX_PLAYERS });
     }
     if !pointers.is_empty() {
         watch(nodes, gone, tx);

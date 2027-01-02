@@ -39,6 +39,8 @@ pub enum InputEvent {
     /// A gun or mouse position: axis 0 = x, 1 = y (-32768 left/top..32767).
     GunAxis { index: usize, axis: u8, value: i32 },
     GunOffscreen { index: usize, offscreen: bool },
+    /// A mouse wheel notch: 0 up, 1 down.
+    GunWheel { dir: u8 },
 }
 
 /// Starts the readers; `wake` is called after each event (repaint).
@@ -62,7 +64,7 @@ pub fn start(wake: impl Fn() + Send + Clone + 'static) -> Receiver<InputEvent> {
         let (tx, wake) = (tx.clone(), wake.clone());
         std::thread::spawn(move || {
             let (gun_tx, events) = channel();
-            let found = guns::start(true, 0, [1920, 1080], false, false, &[], gun_tx);
+            let found = guns::start(true, 0, [1920, 1080], false, false, false, &[], true, gun_tx);
             let _ = tx.send(InputEvent::Pointers(found.into_iter().map(|p| (p.name, p.id, p.is_gun)).collect()));
             wake();
             for (index, key, value) in events {
@@ -70,6 +72,7 @@ pub fn start(wake: impl Fn() + Send + Clone + 'static) -> Receiver<InputEvent> {
                     RawKey::Key(code) => InputEvent::GunKey { code, down: value != 0 },
                     RawKey::GunAxis(axis) => InputEvent::GunAxis { index, axis, value },
                     RawKey::GunOffscreen => InputEvent::GunOffscreen { index, offscreen: value != 0 },
+                    RawKey::GunWheel(dir) if value != 0 => InputEvent::GunWheel { dir },
                     _ => continue,
                 };
                 if tx.send(ev).is_err() {

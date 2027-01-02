@@ -18,7 +18,10 @@
 //!   is replaced (Mono's compiled code jumps to the payload's): its text reads INSERT COIN /
 //!   PRESS START (a credit or free play), player 1's start (a credit) calls `Enter` (one player),
 //!   player 2's (two credits) `EnterMultiplayer` (split screen): the PC menu never opens.
-//!   Native `coin` adds a credit at any time; free play (`WAL_FREEPLAY`): no credits needed.
+//! * Game over: `Gameover_Script.Update` (A, B or START back to the title, START of pad 1 only)
+//!   is replaced too: START never reaches the game, and the screen asks for it. Either player's
+//!   start, A or B calls its `EndGame`.
+//! * Native `coin` adds a credit at any time; free play (`WAL_FREEPLAY`): no credits needed.
 //! * Unity's "Configuration" dialog (the player's resolution dialog, on in the game's player
 //!   settings) is clicked through (its `Play!` button).
 
@@ -241,6 +244,7 @@ struct Found {
     enter: P,
     enter_multiplayer: P,
     press_start: usize,
+    end_game: P,
     text_in_children: P,
     text_type: P,
     set_text: P,
@@ -258,10 +262,12 @@ fn setup(m: &Mono) {
     let menu = m.class(game, "", "MainMenu_Script");
     let text = m.class(ui, "UnityEngine.UI", "Text");
     let field = m.field(menu, "m_pressStartButton");
+    let over = m.class(game, "", "Gameover_Script");
     let found = Found {
         enter: m.method(menu, "Enter", 0),
         enter_multiplayer: m.method(menu, "EnterMultiplayer", 0),
         press_start: if field.is_null() { 0 } else { m.offset(field) },
+        end_game: m.method(over, "EndGame", 0),
         // (Type, includeInactive): the one-argument one is also GetComponentInChildren<T>(bool)
         text_in_children: m.method(m.class(core, "UnityEngine", "GameObject"), "GetComponentInChildren", 2),
         text_type: m.pin(m.type_object(text)),
@@ -274,6 +280,8 @@ fn setup(m: &Mono) {
     let _ = FOUND.set(found);
     let title = m.replace(m.method(menu, "Update", 0), title_update as *const () as usize);
     log!("afterlife: coin-op title (MainMenu_Script.Update replaced): {title}");
+    let over = FOUND.get().is_some_and(|f| !f.end_game.is_null()) && m.replace(m.method(over, "Update", 0), game_over_update as *const () as usize);
+    log!("afterlife: game over screen (Gameover_Script.Update replaced): {over}");
 }
 
 /// The title screen last seen (its `MainMenu_Script`), whether its game was started.
@@ -291,6 +299,7 @@ unsafe extern "system" fn title_update(this: P) {
     if TITLE.swap(this as usize, Ordering::Relaxed) != this as usize {
         // a new title screen (the start, a game over): its first frame
         STARTED.store(false, Ordering::Relaxed);
+        GAME_OVER.store(0, Ordering::Relaxed);
         SHOWN.store(0, Ordering::Relaxed);
         for (player, h) in START_HELD.iter().enumerate() {
             h.store(held(player, Native::Start), Ordering::Relaxed);
@@ -327,6 +336,47 @@ unsafe extern "system" fn title_update(this: P) {
         let ok = m.invoke(method, this, &mut []).is_some();
         log!("afterlife: {} game started{}", if player == 0 { "1 player" } else { "2 players" }, if ok { "" } else { ": it threw" });
         title_text(m, f, this, "");
+        return;
+    }
+}
+
+/// The game over screen last seen (its `Gameover_Script`), whether it was left.
+static GAME_OVER: AtomicUsize = AtomicUsize::new(0);
+static LEFT: AtomicBool = AtomicBool::new(false);
+/// When it came up, the players' start, A or B held at its last frame.
+static GAME_OVER_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
+static LEAVE_HELD: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
+/// The screen's own delay before it takes a button (`m_joystickCounterTop`).
+const GAME_OVER_DELAY: f32 = 0.3;
+
+/// `Gameover_Script.Update`, each frame of the game over screen: a player's start, A or B
+/// pressed goes back to the title.
+unsafe extern "system" fn game_over_update(this: P) {
+    let (Some(m), Some(f)) = (mono(), FOUND.get()) else { return };
+    let leave = |player| held(player, Native::Start) || held(player, Native::Button(0x1000)) || held(player, Native::Button(0x2000));
+    let mut since = GAME_OVER_SINCE.lock().unwrap();
+    if GAME_OVER.swap(this as usize, Ordering::Relaxed) != this as usize {
+        // the next title screen is a new one, even at the last one's address
+        TITLE.store(0, Ordering::Relaxed);
+        LEFT.store(false, Ordering::Relaxed);
+        *since = Some(Instant::now());
+        for (player, h) in LEAVE_HELD.iter().enumerate() {
+            h.store(leave(player), Ordering::Relaxed);
+        }
+        log!("afterlife: game over screen");
+    }
+    if LEFT.load(Ordering::Relaxed) || since.is_some_and(|s| s.elapsed().as_secs_f32() < GAME_OVER_DELAY) {
+        return;
+    }
+    drop(since);
+    for player in 0..2 {
+        let is = leave(player);
+        if LEAVE_HELD[player].swap(is, Ordering::Relaxed) || !is {
+            continue;
+        }
+        LEFT.store(true, Ordering::Relaxed);
+        let ok = m.invoke(f.end_game, this, &mut []).is_some();
+        log!("afterlife: player {} leaves the game over screen{}", player + 1, if ok { "" } else { ": it threw" });
         return;
     }
 }

@@ -68,6 +68,15 @@ pub fn install_module(base: usize, cp: u32) {
     install(base, false);
 }
 
+/// `GetACP` too answers `WAL_ANSI_CODEPAGE` to module `base` (off by default): a game whose C
+/// runtime, linked statically, takes its double-byte lead bytes from it (Action Deka's texts
+/// drawn byte by byte on a western system). Before that runtime starts (the payload an import).
+pub fn report_acp(base: usize) {
+    if CODEPAGE.load(Ordering::Relaxed) != 0 {
+        unsafe { iat::hook_module(base, "kernel32.dll", "GetACP", get_acp as *const () as usize) };
+    }
+}
+
 fn install(base: usize, report_acp: bool) {
     unsafe {
         if let Some(o) = iat::hook_module(base, "kernel32.dll", "MultiByteToWideChar", mb2wc as *const () as usize) {

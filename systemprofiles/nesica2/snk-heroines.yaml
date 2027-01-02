@@ -10,6 +10,9 @@ name: SNK Heroines Tag Team Frenzy
 hide: [dinput8.dll]
 
 env:
+  # the NESiCA card inserted by itself (the option), only with one saved in the GUI
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_AUTO_SAVED: "1"
   # The certificate's server list, as KOF XIV (`ms` and `ss` read after the certificate).
   WAL_NESICA_NESYS_HOST: card_id=7020392010281502,ms=127.0.0.1,ss=127.0.0.1
   # 1080p (the cabinet setting); 0 = 720p.
@@ -33,6 +36,16 @@ input:
     b: b6
     r2: b3
     l2: none
+
+options:
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the card saved in the GUI (Cards, NESiCA card) is inserted by itself.
+          Off: insert it with the card button (F4).
 
 # Control names (the GUI's mapping rows).
 controls:

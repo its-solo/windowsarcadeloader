@@ -30,6 +30,21 @@ input:
   # each player's gun (or mouse) aims, its trigger shoots
   guns_enabled: true
   stick_as_dpad: false
+  keyboard:
+    p1:
+      # the cabinet's keypad (player accounts): the number pad, * and Enter (#)
+      KEY_KP0: kp0
+      KEY_KP1: kp1
+      KEY_KP2: kp2
+      KEY_KP3: kp3
+      KEY_KP4: kp4
+      KEY_KP5: kp5
+      KEY_KP6: kp6
+      KEY_KP7: kp7
+      KEY_KP8: kp8
+      KEY_KP9: kp9
+      KEY_KPASTERISK: kpstar
+      KEY_KPENTER: kphash
 
 # the virtual sticks' inputs -> the Linux loader's actions (its controls.ini names)
 native_map:
@@ -38,8 +53,9 @@ native_map:
   b1: Trigger
   b2: Reload
   b3: GunButton
-  up: none
-  down: none
+  # the cabinet's volume buttons, the test menu's up and down
+  up: Up
+  down: Down
   left: none
   right: none
 
@@ -49,7 +65,19 @@ controls:
   b1: Trigger
   b2: Reload
   b3: Gun button
-  up: none
-  down: none
+  up: Volume up, test menu
+  down: Volume down, test menu
   left: none
   right: none
+  kp0: Keypad 0
+  kp1: Keypad 1
+  kp2: Keypad 2
+  kp3: Keypad 3
+  kp4: Keypad 4
+  kp5: Keypad 5
+  kp6: Keypad 6
+  kp7: Keypad 7
+  kp8: Keypad 8
+  kp9: Keypad 9
+  kpstar: 'Keypad *'
+  kphash: 'Keypad #'

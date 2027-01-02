@@ -5,6 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        **One issue = one game.** Do not report several games in the same issue: open a separate issue for each game, even if the problem looks the same.
+
         **Before reporting: use a clean dump.** The game's folder must hold the original game files only, without any other loader, patch or plugin. They conflict with this loader (controls not working, crashes, black screen). Remove, or start again from a clean dump:
         - BepInEx / Unity Doorstop: the `BepInEx` folder, `doorstop_config.ini`, and the `winhttp.dll` or `version.dll` that comes with them
         - DemulShooter plugins
@@ -43,7 +45,7 @@ body:
     id: game
     attributes:
       label: Game
-      description: Game name and system (or "none" if the issue is not about a game)
+      description: One game only, its name and system (or "none" if the issue is not about a game). Open a separate issue for each other game.
       placeholder: "Initial D Arcade Stage 8 (RingEdge)"
     validations:
       required: true
@@ -78,13 +80,14 @@ body:
       description: What you did, what you expected and what happened instead
     validations:
       required: true
-  - type: textarea
+  - type: upload
     id: logs
     attributes:
       label: Log file
       description: |
-        Attach the game's log file `<game>.log` (drag and drop it here). It is rewritten at each launch, so attach it right after the failing run.
+        The game's log file `<game>.log`. It is rewritten at each launch, so attach it right after the failing run.
         - Batocera: `/userdata/system/logs/openarcadeloader/`
         - Windows and other Linux: the `logs` folder next to the `arcade-loader` executable
     validations:
       required: true
+      accept: ".log,.txt,.zip,.gz"

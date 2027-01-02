@@ -15,9 +15,65 @@ pub fn log() {
     }
 }
 
-/// The X screen's size (Wine games and Linux games see it unscaled).
+/// A monitor of the X screen.
+#[cfg(unix)]
+pub struct Monitor {
+    pub name: String,
+    pub primary: bool,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The monitor the games open on, of a list not empty: the primary one, without one marked the
+/// one at 0,0 (as Wine), else the first.
+#[cfg(unix)]
+pub fn main_monitor(monitors: &[Monitor]) -> &Monitor {
+    let at_origin = || monitors.iter().find(|m| (m.x, m.y) == (0, 0));
+    monitors.iter().find(|m| m.primary).or_else(at_origin).unwrap_or(&monitors[0])
+}
+
+/// The X screen's monitors (RandR 1.5), None without them.
+#[cfg(unix)]
+pub fn x_monitors() -> Option<Vec<Monitor>> {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::{randr::ConnectionExt as _, xproto::ConnectionExt as _};
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    let version = conn.randr_query_version(1, 5).ok()?.reply().ok()?;
+    if (version.major_version, version.minor_version) < (1, 5) {
+        return None;
+    }
+    let reply = conn.randr_get_monitors(root, true).ok()?.reply().ok()?;
+    let name = |atom| Some(String::from_utf8_lossy(&conn.get_atom_name(atom).ok()?.reply().ok()?.name).into_owned());
+    Some(
+        reply
+            .monitors
+            .iter()
+            .filter(|m| m.width > 0 && m.height > 0)
+            .map(|m| Monitor {
+                name: name(m.name).unwrap_or_default(),
+                primary: m.primary,
+                x: m.x.into(),
+                y: m.y.into(),
+                width: m.width.into(),
+                height: m.height.into(),
+            })
+            .collect(),
+    )
+}
+
+/// The screen's size (Wine games and Linux games see it unscaled), each monitor when there are
+/// several.
 #[cfg(unix)]
 pub fn log() {
+    if let Some(monitors) = x_monitors().filter(|m| m.len() > 1) {
+        for m in monitors {
+            let primary = if m.primary { ", primary" } else { "" };
+            eprintln!("launcher: monitor {} {}x{} at {},{}{primary}", m.name, m.width, m.height, m.x, m.y);
+        }
+    }
     match crate::screen_size() {
         Some((w, h)) => eprintln!("launcher: screen {w}x{h}"),
         None => eprintln!("launcher: screen not found"),
@@ -103,5 +159,15 @@ mod tests {
             "screen 1 (primary): 3840x2160 60 Hz at 0,0, scaling 250% (240 DPI)"
         );
         assert_eq!(line(2, false, (1920, 1080, 0), (-1920, 0), None), "screen 2: 1920x1080 at -1920,0, scaling unknown");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn main_monitor_choice() {
+        let monitor = |name: &str, primary, x| super::Monitor { name: name.into(), primary, x, y: 0, width: 1920, height: 1080 };
+        let main = |list: &[super::Monitor]| super::main_monitor(list).name.clone();
+        assert_eq!(main(&[monitor("a", false, 0), monitor("b", true, 1920)]), "b");
+        assert_eq!(main(&[monitor("a", false, 1920), monitor("b", false, 0)]), "b");
+        assert_eq!(main(&[monitor("a", false, 100), monitor("b", false, 2020)]), "a");
     }
 }

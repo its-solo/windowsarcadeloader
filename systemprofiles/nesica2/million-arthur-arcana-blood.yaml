@@ -14,6 +14,9 @@ tricks: [d3dx9_42]
 hide: [dinput8.dll]
 
 env:
+  # the NESiCA card inserted by itself (the option), only with one saved in the GUI
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_AUTO_SAVED: "1"
   # The certificate's server list: the game also reads `ms` and `ss`; without them its
   # NESYS session never leaves its first step (stuck on 初期化中です, "initializing").
   WAL_NESICA_NESYS_HOST: card_id=7020392010281502,ms=127.0.0.1,ss=127.0.0.1
@@ -30,6 +33,14 @@ options:
         description: >-
           Games start without coins (the test menu's FREE PLAY). Off: the game's own coin
           setting. Batocera: FREE PLAY in the game's advanced settings.
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the card saved in the GUI (Cards, NESiCA card) is inserted by itself.
+          Off: insert it with the card button (F4).
 
 # Buttons A B C D = b1-b4 (default mapping).
 

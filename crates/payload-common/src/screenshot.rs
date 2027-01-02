@@ -44,7 +44,7 @@
 //!   a part of the window without `D3DSWAPEFFECT_COPY`: a Windows user's Fast & Furious window
 //!   stayed undrawn, invisible). Without `WAL_D3D9_ASPECT` the picture keeps its back buffer's
 //!   aspect, unless `WAL_KEEP_ASPECT_RATIO=0` and the game is not 4:3 (a wide game stretched over
-//!   a 4:3 screen; 4:3 games always keep it); with it, the whole screen and its letterbox.
+//!   a 4:3 screen; 4:3 games keep it without `WAL_STRETCH_43=1`); with it, the whole screen and its letterbox.
 //!   `WAL_D3D9_WINDOWED_SIZE` wins over it.
 //! * `WAL_D3D9_MAX_FPS=<n>`: `Present` waits so that frames come at most `n` per second (d3d9
 //!   and d3d8; 60 by default in the launcher's defaults, 0: no limit). Games timed by frames
@@ -80,6 +80,8 @@
 //!   rectangle (Pleasant Goat and Big Big Wolf Happy Happy Playground copies its movies' chroma
 //!   planes at the luma's width: the driver's buffer ended there on Windows, an access violation
 //!   a few minutes into its attract; Wine's and older drivers' had room after it).
+//! * `WAL_D3D9_OVERLAY=1`: the shims only, for a payload that draws with `set_overlay` (SEGA
+//!   Rally 3's test menu).
 //! * `WAL_D3D9_TRACE=1`: logs the device caps' TextureCaps, texture creations, viewports and
 //!   presents per second
 //!   (finding how a game sizes its pictures).
@@ -222,6 +224,9 @@ static BORDERLESS_ASPECT: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 static BORDERLESS_PICTURE: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 /// `WAL_D3D9_ASPECT` given by the profile (the borderless aspect never replaces it).
 static ASPECT_FIXED: AtomicBool = AtomicBool::new(false);
+/// The Sinden frame on a Direct3D 9 picture: the borderless window takes the whole screen, the
+/// letterbox keeps the picture's aspect inside the frame ([`framed_whole_screen`]).
+static FRAMED_SCREEN: AtomicBool = AtomicBool::new(false);
 static WINDOWED_SIZE: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 /// `WAL_D3D9_KEEP_WINDOW=1`: see [`show_device_window`].
 static KEEP_WINDOW: AtomicBool = AtomicBool::new(false);
@@ -408,8 +413,10 @@ pub fn init() {
     let pow2 = std::env::var("WAL_D3D9_POW2").is_ok_and(|v| v == "1");
     POW2.store(pow2, Ordering::Relaxed);
     let multithreaded = std::env::var("WAL_D3D9_MULTITHREADED").is_ok_and(|v| v == "1");
+    // `WAL_D3D9_OVERLAY=1`: the shims only, for a payload that draws with `set_overlay`
+    let overlay = std::env::var("WAL_D3D9_OVERLAY").is_ok_and(|v| v == "1");
     MULTITHREADED.store(multithreaded, Ordering::Relaxed);
-    if crate::border::config().is_none() && !crate::shader::active() && !crate::bezel_over::active() && secs.is_none() && size.is_none() && windowed_size.is_none() && aspect.is_none() && source.is_none() && max_fps.is_none() && !force && !query_fix && !update_texture_fix && !lock_slack && !trace && !pow2 && !multithreaded && !borderless() {
+    if crate::border::config().is_none() && !crate::shader::active() && !crate::bezel_over::active() && secs.is_none() && size.is_none() && windowed_size.is_none() && aspect.is_none() && source.is_none() && max_fps.is_none() && !force && !query_fix && !update_texture_fix && !lock_slack && !trace && !pow2 && !multithreaded && !overlay && !borderless() {
         return;
     }
     // the game and the DLLs of its directory (engines creating the device themselves), also
@@ -1198,6 +1205,7 @@ unsafe fn override_size_at(params: P, windowed_index: usize) {
             }
             // its window placed over the picture's rectangle once the device is made
             BORDERLESS_COVER.store(true, Ordering::Relaxed);
+            FRAMED_SCREEN.store(framed_whole_screen(windowed_index, crate::border::config().is_some()), Ordering::Relaxed);
             *BORDERLESS_PICTURE.lock().unwrap() = Some((w, h));
             borderless_aspect(w, h);
         }
@@ -1297,6 +1305,13 @@ mod cover_tests {
     }
 
     #[test]
+    fn sinden_frame_around_the_whole_screen() {
+        assert!(super::framed_whole_screen(super::D3D9_WINDOWED, true));
+        assert!(!super::framed_whole_screen(super::D3D9_WINDOWED, false));
+        assert!(!super::framed_whole_screen(super::d3d8::WINDOWED, true)); // its frame in the back buffer
+    }
+
+    #[test]
     fn tiny_and_placeholder_devices_left_alone() {
         assert!(!covers_device(8, 8));
         assert!(!covers_device(180, 135));
@@ -1315,6 +1330,12 @@ pub fn set_windowed_size(w: u32, h: u32) {
     }
 }
 
+/// `WAL_STRETCH_43=1` (the launcher's, for a 4:3 game with `WAL_KEEP_ASPECT_RATIO=0`): a 4:3
+/// picture stretched over the screen too.
+pub fn stretch_43() -> bool {
+    std::env::var("WAL_STRETCH_43").is_ok_and(|v| v.trim() == "1")
+}
+
 /// `WAL_D3D_BORDERLESS=1`.
 pub fn borderless() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1328,7 +1349,7 @@ fn borderless_aspect(w: u32, h: u32) {
     if ASPECT_FIXED.load(Ordering::Relaxed) {
         return;
     }
-    let stretch = std::env::var("WAL_KEEP_ASPECT_RATIO").is_ok_and(|v| v.trim() == "0") && w * 3 != h * 4;
+    let stretch = std::env::var("WAL_KEEP_ASPECT_RATIO").is_ok_and(|v| v.trim() == "0") && (w * 3 != h * 4 || stretch_43());
     let aspect = (!stretch).then_some((w, h));
     let mut current = BORDERLESS_ASPECT.lock().unwrap();
     if *current != aspect {
@@ -1375,12 +1396,20 @@ pub(crate) fn cover_borderless(hwnd: P) {
     cover_now(hwnd);
 }
 
+/// The Sinden frame goes around the whole screen, as on Linux: the launcher maps the guns' aim
+/// over it. Around a 4:3 window only, two real guns' aim kept jumping some 85 pixels away and
+/// back (Silent Hill: The Arcade, native Windows). Direct3D 9 only: Direct3D 8's frame is drawn
+/// in the back buffer, stretched with it to the window.
+fn framed_whole_screen(windowed_index: usize, frame: bool) -> bool {
+    frame && windowed_index != d3d8::WINDOWED
+}
+
 fn cover_now(hwnd: P) {
     // (the lock not held while the window is placed: its `WM_SIZE` makes Silent Hill: The
     // Arcade reset its device, whose `Reset` takes it: the game hung before its first frame)
     let picture = *BORDERLESS_PICTURE.lock().unwrap();
     if let Some((w, h)) = picture {
-        unsafe { cover_aspect(hwnd, w, h) };
+        unsafe { cover(hwnd, w, h, FRAMED_SCREEN.load(Ordering::Relaxed)) };
     }
 }
 
@@ -1446,6 +1475,11 @@ pub(crate) fn covered_client(hwnd: P) -> Option<(u32, u32)> {
 }
 
 pub(crate) unsafe fn cover_aspect(hwnd: P, w: u32, h: u32) {
+    unsafe { cover(hwnd, w, h, false) };
+}
+
+/// [`cover_aspect`], or over the whole screen (`whole`).
+unsafe fn cover(hwnd: P, w: u32, h: u32, whole: bool) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GWL_STYLE, GetSystemMetrics, GetWindowLongW, HWND_TOP, SM_CXSCREEN, SM_CYSCREEN, SWP_FRAMECHANGED, SWP_SHOWWINDOW,
         SetWindowLongW, SetWindowPos, WS_CAPTION, WS_POPUP, WS_THICKFRAME,
@@ -1463,7 +1497,7 @@ pub(crate) unsafe fn cover_aspect(hwnd: P, w: u32, h: u32) {
     // too; fitted to the picture, Raiden III's and KOF Sky Stage's were drawn in a 4:3 window,
     // the desktop beside it)
     let composed = crate::rotate::angle().is_some() || crate::rotate_d3d9::screens().is_some();
-    let aspect = if ASPECT_FIXED.load(Ordering::Relaxed) || composed { None } else { *BORDERLESS_ASPECT.lock().unwrap() };
+    let aspect = if ASPECT_FIXED.load(Ordering::Relaxed) || composed || whole { None } else { *BORDERLESS_ASPECT.lock().unwrap() };
     let [l, t, r, b] = match aspect {
         // within 1% of the screen's aspect: the whole screen (Magician's Dead's 1360x768 kept
         // 4-pixel strips beside a 1912x1080 window, which Windows kept its taskbar over)
@@ -1626,6 +1660,82 @@ fn desktop_only_mode(adapter: u32) -> Option<(u32, u32)> {
     crate::desktop::size().map(|(w, h)| (w as u32, h as u32))
 }
 
+/// The arcade monitors' modes a small screen lacks.
+const ARCADE_MODES: [(u32, u32); 7] = [(800, 600), (1024, 768), (1280, 720), (1280, 768), (1280, 1024), (1360, 768), (1920, 1080)];
+
+/// `WAL_D3D_BORDERLESS` on a screen smaller than 1280x720 (a 640x480 CRT, issue #215): the
+/// [`ARCADE_MODES`] larger than it and missing from the monitor's (`listed`) are listed too, at
+/// 60 Hz. The device is made windowed and its picture scaled to the screen. Chase H.Q. 2 looks for
+/// its 800x600 mode; without it, it took the desktop's size and drew a 640x480 part of its picture.
+fn small_screen_modes(screen: (u32, u32), listed: &[(u32, u32)]) -> Vec<(u32, u32)> {
+    if screen.0 == 0 || screen.1 == 0 || (screen.0 >= 1280 && screen.1 >= 720) {
+        return Vec::new();
+    }
+    ARCADE_MODES.into_iter().filter(|m| (m.0 > screen.0 || m.1 > screen.1) && !listed.contains(m)).collect()
+}
+
+#[cfg(test)]
+mod small_screen_tests {
+    use super::{ARCADE_MODES, small_screen_modes};
+
+    #[test]
+    fn missing_modes_on_a_small_screen_only() {
+        assert_eq!(small_screen_modes((640, 480), &[(640, 480)]), ARCADE_MODES);
+        assert!(!small_screen_modes((640, 480), &[(640, 480), (800, 600)]).contains(&(800, 600)));
+        assert!(!small_screen_modes((1024, 768), &[(1024, 768)]).contains(&(800, 600)));
+        assert!(small_screen_modes((1280, 720), &[]).is_empty());
+        assert!(small_screen_modes((1920, 1080), &[]).is_empty());
+    }
+}
+
+/// Whether [`small_screen_modes`] apply (the windowed and the desktop size have their own lists).
+pub(crate) fn small_screen() -> bool {
+    let (w, h) = crate::desktop::screen_size();
+    borderless()
+        && WINDOWED_SIZE.lock().unwrap().is_none()
+        && crate::desktop::size().is_none()
+        && !small_screen_modes((w.max(0) as u32, h.max(0) as u32), &[]).is_empty()
+}
+
+/// The primary adapter's mode count and the modes added to them on a small screen.
+unsafe fn modes_missing_small(d3d: P, adapter: u32, format: u32) -> (u32, Vec<(u32, u32)>) {
+    let count: unsafe extern "system" fn(P, u32, u32) -> u32 = unsafe { std::mem::transmute(ORIG_MODE_COUNT.load(Ordering::Relaxed)) };
+    let enumerate: unsafe extern "system" fn(P, u32, u32, u32, *mut DisplayMode) -> HRESULT =
+        unsafe { std::mem::transmute(ORIG_ENUM_MODES.load(Ordering::Relaxed)) };
+    let n = unsafe { count(d3d, adapter, format) };
+    // (none in this format: not one of the monitor's)
+    if adapter != 0 || n == 0 {
+        return (n, Vec::new());
+    }
+    let listed: Vec<_> = (0..n)
+        .filter_map(|i| {
+            let mut m = DisplayMode::default();
+            (unsafe { enumerate(d3d, adapter, format, i, &mut m) } >= 0).then_some((m.width, m.height))
+        })
+        .collect();
+    let (w, h) = crate::desktop::screen_size();
+    (n, small_screen_modes((w.max(0) as u32, h.max(0) as u32), &listed))
+}
+
+unsafe extern "system" fn small_mode_count(d3d: P, adapter: u32, format: u32) -> u32 {
+    let (n, added) = unsafe { modes_missing_small(d3d, adapter, format) };
+    if !added.is_empty() && !MODE_ADDED_LOGGED.swap(true, Ordering::Relaxed) {
+        log!("d3d9: small screen: {added:?} added to the {n} modes of the monitor");
+    }
+    n + added.len() as u32
+}
+
+unsafe extern "system" fn small_enum_modes(d3d: P, adapter: u32, format: u32, index: u32, mode: *mut DisplayMode) -> HRESULT {
+    let (n, added) = unsafe { modes_missing_small(d3d, adapter, format) };
+    if index >= n && !mode.is_null() && let Some(&(width, height)) = added.get((index - n) as usize) {
+        unsafe { *mode = DisplayMode { width, height, refresh: 60, format } };
+        return 0;
+    }
+    let enumerate: unsafe extern "system" fn(P, u32, u32, u32, *mut DisplayMode) -> HRESULT =
+        unsafe { std::mem::transmute(ORIG_ENUM_MODES.load(Ordering::Relaxed)) };
+    unsafe { enumerate(d3d, adapter, format, index, mode) }
+}
+
 unsafe extern "system" fn adapter_mode_count(d3d: P, adapter: u32, format: u32) -> u32 {
     if desktop_only_mode(adapter).is_some() {
         return 1;
@@ -1705,6 +1815,11 @@ unsafe fn patch_modes(d3d: P) {
         unsafe {
             patch(d3d, D3D_GET_ADAPTER_MODE_COUNT, adapter_mode_count as *const () as usize, &ORIG_MODE_COUNT);
             patch(d3d, D3D_ENUM_ADAPTER_MODES, enum_adapter_modes as *const () as usize, &ORIG_ENUM_MODES);
+        }
+    } else if small_screen() {
+        unsafe {
+            patch(d3d, D3D_GET_ADAPTER_MODE_COUNT, small_mode_count as *const () as usize, &ORIG_MODE_COUNT);
+            patch(d3d, D3D_ENUM_ADAPTER_MODES, small_enum_modes as *const () as usize, &ORIG_ENUM_MODES);
         }
     }
     if crate::desktop::size().is_some() {
@@ -2276,7 +2391,7 @@ pub fn picture_rect() -> [f32; 4] {
     let (sw, sh) = crate::desktop::screen_size();
     let (sw, sh) = (sw as f32, sh as f32);
     // a desktop stretched over the screen (`WAL_DESKTOP_STRETCH`) is the whole screen
-    let desktop = crate::desktop::size().filter(|_| !crate::desktop::stretched());
+    let desktop = crate::desktop::shape();
     // the aspect presented (the profile's), or the borderless window's picture
     let aspect = (*ASPECT.lock().unwrap()).or(*BORDERLESS_ASPECT.lock().unwrap()).or(d3d9_aspect()).or(desktop.map(|(w, h)| (w as u32, h as u32)));
     let Some((aw, ah)) = aspect.map(|(w, h)| (w as f32, h as f32)).filter(|&(w, h)| w > 0.0 && h > 0.0 && sw > 0.0 && sh > 0.0) else {
@@ -2411,8 +2526,10 @@ unsafe fn letterbox(dev: P, src: P, window: P, picture: Option<(u32, u32)>) -> O
         return None;
     }
 
-    let desktop_aspect=crate::desktop::size().filter(|_| crate::border::config().is_some()).map(|(w,h)|(w as u32,h as u32));
-    let known = aspect.or(picture).or(desktop_aspect);
+    let desktop_aspect=crate::desktop::shape().filter(|_| crate::border::config().is_some()).map(|(w,h)|(w as u32,h as u32));
+    // the borderless picture's, its window over the whole screen ([`framed_whole_screen`])
+    let borderless_aspect = (*BORDERLESS_ASPECT.lock().unwrap()).filter(|_| FRAMED_SCREEN.load(Ordering::Relaxed));
+    let known = aspect.or(picture).or(desktop_aspect).or(borderless_aspect);
     let (aw, ah) = known.unwrap_or((cw as u32, ch as u32));
     let overlay = letterbox_window(hwnd);
     if overlay.is_null() {

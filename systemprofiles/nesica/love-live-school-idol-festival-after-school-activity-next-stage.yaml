@@ -17,6 +17,9 @@ payload_loader: true
 args: [-highquality, -singlemonitor, -windowmode, -wx, "0", -wy, "0", -sw, "{screen_width}", -sh, "{screen_height}"]
 
 env:
+  # the NESiCA card inserted by itself (the option), only with one saved in the GUI
+  WAL_NESICA_CARD_AUTO: "1"
+  WAL_NESICA_CARD_AUTO_SAVED: "1"
   WAL_NESICA_GAME: lovelive
   # Japanese text (Shift-JIS converted by the game)
   WAL_ANSI_CODEPAGE: "932"
@@ -43,6 +46,14 @@ options:
           The loader's title server: NESiCA play (the card input, or the GUI's NESiCA card
           touched within 20 s of a button), the player's name, level, cards and scores kept.
           Off: guest play only.
+  - title: NESiCA card
+    options:
+      - key: WAL_NESICA_CARD_AUTO
+        label: Insert the card automatically
+        kind: bool
+        description: >-
+          On: the card saved in the GUI (Cards, NESiCA card) is inserted by itself.
+          Off: insert it with the card button (F4).
 
 # Touch: a touchpad or touchscreen (all its fingers, the whole pad is the picture) and the mouse
 # (left button) press the rhythm button of the note target touched, the nine circles of a song's
