@@ -354,7 +354,13 @@ fn aim_in_picture(y: f32, size: (i32, i32), screen: (i32, i32)) -> f32 {
 
 #[cfg(test)]
 mod size_tests {
-    use super::{aim_in_picture, size_for};
+    use super::{aim_in_picture, on_screen, size_for};
+
+    #[test]
+    fn window_restored_over_the_picture() {
+        assert_eq!(on_screen((1280, 720), (640, 480)), [0, 60, 640, 420]);
+        assert_eq!(on_screen((1600, 900), (1600, 1200)), [0, 150, 1600, 1050]);
+    }
 
     #[test]
     fn sixteen_nine_on_a_small_or_4_3_screen() {
@@ -432,6 +438,7 @@ fn frameless(base: usize) {
 
 static SYSTEM_PARAMETERS_INFO_W: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static GET_MONITOR_INFO_W: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static SET_WINDOW_PLACEMENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// The windowed engine fits its window in the desktop's work area: with the taskbar a
 /// 2453x1380 game on a 2560x1440 screen (seen with the earlier build; both import the same
@@ -440,6 +447,7 @@ fn whole_work_area(base: usize) {
     for (name, f, slot) in [
         ("SystemParametersInfoW", system_parameters_info_w as *const () as usize, &SYSTEM_PARAMETERS_INFO_W),
         ("GetMonitorInfoW", get_monitor_info_w as *const () as usize, &GET_MONITOR_INFO_W),
+        ("SetWindowPlacement", set_window_placement as *const () as usize, &SET_WINDOW_PLACEMENT),
     ] {
         match unsafe { wal_payload_common::iat::hook_module(base, "user32.dll", name, f) } {
             Some(o) => slot.store(o, Ordering::Relaxed),
@@ -466,6 +474,39 @@ unsafe extern "system" fn system_parameters_info_w(action: u32, param: u32, out:
     type F = unsafe extern "system" fn(u32, u32, *mut c_void, u32) -> i32;
     let real: F = unsafe { std::mem::transmute(SYSTEM_PARAMETERS_INFO_W.load(Ordering::Relaxed)) };
     unsafe { real(action, param, out, ini) }
+}
+
+/// The rectangle (left, top, right, bottom) of a picture of `size` on the screen: its aspect kept,
+/// as wide as the screen.
+fn on_screen(size: (i32, i32), screen: (i32, i32)) -> [i32; 4] {
+    let height = (screen.0 * size.1 / size.0.max(1)).min(screen.1);
+    let top = (screen.1 - height) / 2;
+    [0, top, screen.0, top + height]
+}
+
+/// `WINDOWPLACEMENT`: rcNormalPosition (+28). The engine restores its window at its picture's size
+/// with it, after the loader placed it: on a smaller screen only the picture's top left corner
+/// was seen (native Windows at 640x480, issue #215). Its window stays where the picture goes.
+unsafe extern "system" fn set_window_placement(hwnd: *mut c_void, placement: *const u8) -> i32 {
+    type F = unsafe extern "system" fn(*mut c_void, *const u8) -> i32;
+    let real: F = unsafe { std::mem::transmute(SET_WINDOW_PLACEMENT.load(Ordering::Relaxed)) };
+    let (size, screen) = (game_size(), screen());
+    if placement.is_null() || size == screen {
+        return unsafe { real(hwnd, placement) };
+    }
+    let mut own = [0u32; 11];
+    unsafe { std::ptr::copy_nonoverlapping(placement, own.as_mut_ptr().cast(), 44) };
+    let asked = [own[7] as i32, own[8] as i32, own[9] as i32, own[10] as i32];
+    if (asked[2] - asked[0], asked[3] - asked[1]) != size {
+        return unsafe { real(hwnd, placement) };
+    }
+    let rect = on_screen(size, screen);
+    for (o, r) in own[7..].iter_mut().zip(rect) {
+        *o = r as u32;
+    }
+    static LOGGED: std::sync::Once = std::sync::Once::new();
+    LOGGED.call_once(|| log!("tc5: window restored at {rect:?} for {asked:?}"));
+    unsafe { real(hwnd, own.as_ptr().cast()) }
 }
 
 /// `MONITORINFO`: cbSize, rcMonitor (+4), rcWork (+20): the work area is the monitor.
@@ -989,6 +1030,10 @@ fn side() -> u8 {
 pub(crate) fn attach(exe: &str, base: usize) {
     if exe.eq_ignore_ascii_case(LAUNCHER) {
         let _ = std::fs::remove_file(test_switch_file());
+        // its status window, moved off the screen once the game runs, is not the game's: made
+        // screen-sized at every move (`WAL_WINDOW_SIZE`, the Windows launcher's default) it stayed
+        // on top of the game, a black screen (issue #215)
+        wal_payload_common::window::keep_own_sizes();
         crate::lla::status_window(base);
         match unsafe {
             wal_payload_common::iat::hook_module(

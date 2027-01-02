@@ -3297,6 +3297,12 @@ Time Crisis 5 code. Unlike Lost Land Adventure the game, not the launcher, owns 
   CRT, issue #215) at a 16:9 size, 1280x720 at least (`game_size`), scaled down with black bars:
   its screens are laid out for 16:9, their top was cut. The gun's height is converted to the
   picture. With the Sinden frame: the screen's size.
+  The engine restores its window at the picture's size with `SetWindowPlacement`, after the
+  loader placed it: answered with the picture's place on the screen (native Windows showed its top
+  left corner only). On native Windows `WAL_WINDOW_SIZE=screen` is in the launcher's environment
+  too: its status window, made screen-sized at every move, stayed on top of the game (a black
+  screen at 640x480, the game playing behind it; not at 1920x1080): `keep_own_sizes`, as in Lost
+  Land Adventure.
 - **I/O board: USIO on USB (`usio.rs`).** The game links the USIO library statically
   (0x140001c00-0x140003800): SetupDi enumeration of the interface
   {E54BF304-66A3-476F-A456-C6DDAB8C7078} (bananatools' `usio_guid`), `CreateFileW`, WinUSB (one
