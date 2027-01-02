@@ -71,7 +71,10 @@ fn main_thread() -> Option<u32> {
 
 /// From a function the game's main thread calls every frame (the message peek).
 pub fn frame() {
-    if !sky() && !center() && !zoom() {
+    // the 32-bit build: the board has no Update hook there (`m.prefix` is x86_64 only), so free play (credits
+    // per game 0) rides this call of the main thread too
+    let freeplay = cfg!(target_pointer_width = "32");
+    if !freeplay && !sky() && !center() && !zoom() {
         return;
     }
     if main_thread() != Some(unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }) {
@@ -85,6 +88,12 @@ pub fn frame() {
             return;
         }
         *last = Some(Instant::now());
+    }
+    if freeplay {
+        crate::freeplay::frame();
+    }
+    if !sky() && !center() && !zoom() {
+        return;
     }
     // the viewports every pass, the rest every fourth
     apply(PASS.fetch_add(1, Ordering::Relaxed) % 4 == 0);
@@ -105,13 +114,29 @@ fn set_resolution(m: &mono::Mono, core: P) {
     }
     let read = |method| m.invoke(method, std::ptr::null_mut(), &mut []).filter(|r| !r.is_null()).map(|r| unsafe { mono::read::<i32>(r as *const u8, mono::BOXED) });
     let (w, h) = (read(get_width), read(get_height));
-    if (w, h) == (Some(1280), Some(800)) || TRIES.load(Ordering::Relaxed) >= 20 {
+    if (w, h) == (Some(zoom_width()), Some(800)) || TRIES.load(Ordering::Relaxed) >= 60 {
         return;
     }
+    // gently: the game sets its 5120x800 again as its scenes start (CameraManager.Awake), and windows made
+    // over and over by a resolution forced at once, repeatedly, stopped the players' inputs: only once the
+    // game has settled (2 s after the first look), then again 3 s apart whenever the game set its size back
+    static SINCE: Mutex<Option<Instant>> = Mutex::new(None);
+    {
+        let mut since = SINCE.lock().unwrap();
+        let wait = if TRIES.load(Ordering::Relaxed) == 0 { 2 } else { 3 };
+        match *since {
+            None => {
+                *since = Some(Instant::now());
+                return;
+            }
+            Some(t) if t.elapsed().as_secs() < wait => return,
+            _ => *since = Some(Instant::now()),
+        }
+    }
     TRIES.fetch_add(1, Ordering::Relaxed);
-    let (mut w2, mut h2, mut fullscreen): (i32, i32, u8) = (1280, 800, 0);
+    let (mut w2, mut h2, mut fullscreen): (i32, i32, u8) = (zoom_width(), 800, 0);
     let ok = m.invoke(set, std::ptr::null_mut(), &mut [&mut w2 as *mut i32 as P, &mut h2 as *mut i32 as P, &mut fullscreen as *mut u8 as P]).is_some();
-    log!("adrenaline: picture: screen {w:?}x{h:?} -> 1280x800 ({})", if ok { "set" } else { "failed" });
+    log!("adrenaline: picture: screen {w:?}x{h:?} -> {}x800 ({})", zoom_width(), if ok { "set" } else { "failed" });
 }
 
 /// A Unity object's name.
@@ -208,4 +233,10 @@ fn apply(full: bool) {
     if (cameras > 0 || skyboxes > 0 || !LOGGED.swap(true, Ordering::Relaxed)) && cameras + skyboxes + views > 0 {
         log!("adrenaline: picture: {cameras} camera(s) cleared to the skybox, {skyboxes} scene skybox(es) on, {views} view(s) narrowed");
     }
+}
+
+/// The zoomed window's width: `WAL_ADRENALINE_ZOOM_WIDTH` (1280 to 2560, the player's view 1280 with that
+/// much of the neighbouring views' scenery beside it), 1360 by default.
+fn zoom_width() -> i32 {
+    std::env::var("WAL_ADRENALINE_ZOOM_WIDTH").ok().and_then(|v| v.trim().parse::<i32>().ok()).map_or(1360, |w| w.clamp(1280, 2560))
 }
