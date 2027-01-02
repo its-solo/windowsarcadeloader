@@ -13727,6 +13727,10 @@ simpler than hooks (registry values written at load, files in the run dir).
   `warn+module` shows missing host libraries (e.g. `ELFCLASS64` = a 64-bit lib picked for a
   32-bit `i386-unix` module → missing lib32 package or use `wow64`).
 * Imports/exports of game files and payloads: `winedump -j import|export <file>`.
+* `WAL_HIGH_MEMORY=1` (payload-common `high_memory.rs`, 64-bit games): the free addresses below
+  4 GB reserved at the start, the game's memory above. For a 64-bit game that crashes on some PCs
+  only, reading an address under 4 GB (`0x444c70`) that is a real one without its upper half: a
+  pointer kept on 32 bits, right or not with the PC's memory layout, fails on every PC with it.
 
 ### Regression test (`tools/regression.py`)
 
@@ -13852,7 +13856,7 @@ Games status, one row per game id (`<gameid>.windowsloader` in the dump, a Linux
 | `wangan-midnight-maximum-tune-5` | Wangan Midnight Maximum Tune 5 | namcoes3 | works (user: game works; headless: cards, new player, car, race, save) | cabinet link across PCs (§6.8); `hasp_windows_x64_109906.dll` payload (§6.3c), JVS on COM3, emulated terminal, Banapass cards on COM4, built-in game server (wm5srv) |
 | `wangan-midnight-maximum-tune-5dx` | Wangan Midnight Maximum Tune 5DX | namcoes3 | works (user), full screen; cards and game server | cabinet link across PCs (§6.8); as `wangan-midnight-maximum-tune-5` with the 5DX version table and server schema |
 | `wangan-midnight-maximum-tune-5dxp` | Wangan Midnight Maximum Tune 5DX+ | namcoes3 | works (user), English; cards and game server | cabinet link across PCs (§6.8); as 5DX: the 5DX+ version table and server schema |
-| `wangan-midnight-maximum-tune-6` | Wangan Midnight Maximum Tune 6 | namcoes3 | works (user: 100%), cards and game server | cabinet link across PCs (§6.8); as 5DX+: the WMMT6 version table, `bngrw.dll` card hooks, Wm6 server schema |
+| `wangan-midnight-maximum-tune-6` | Wangan Midnight Maximum Tune 6 | namcoes3 | works (user: 100%), cards and game server | cabinet link across PCs (§6.8); as 5DX+: the WMMT6 version table, `bngrw.dll` card hooks, Wm6 server schema; 5 to 6RR: the stage effect library's pointers on 32 bits made 64-bit (`wmmt5_pointers.rs`, crash at a race's loading when its files are above 4 GB, issue #227) |
 | `wangan-midnight-maximum-tune-6r` | Wangan Midnight Maximum Tune 6R | namcoes3 | works (user: 100%) | cabinet link across PCs (§6.8); as WMMT6: the 6R version table, newer IAuth, nbamUsbFinder serial |
 | `wangan-midnight-maximum-tune-6rr` | Wangan Midnight Maximum Tune 6RR | namcoes3 | works (user: 100%) | cabinet link across PCs (§6.8); as 6R: the 6RR dongle serial, cabinet link group 0, Wm6RR server schema |
 | `farcry-paradise-lost` | Far Cry Paradise Lost | globalvr | works (user: 100%) | dump built from the game's install disc (unshield), original executable: HASP4 dongle answered in memory (`hasp.rs`), W: drive, USBIO board and gun watchdog patches (`WAL_PATCHES`), operator keys only (`keyboard.rs`); the game's own `msvcr71` / `msvcp71` (Wine's clamps the level dependency CRCs: missing models, statue enemies), initial `systemcfg.lua` |

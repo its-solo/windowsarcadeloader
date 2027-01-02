@@ -7,7 +7,8 @@
 //!   (`payload_install`, the dump's community replacement put aside), loaded by each of them.
 //!   `WheelValue` the wheel (-1..1, left positive), `AccelValue` / `BrakeValue` the pedals
 //!   (0..1), `ButtonDown` the switches (bit 0 service: a credit, 1 test, 2 camera, 4 item,
-//!   5 boost, 6 start, 7 coin: the operator menu's input test). The lamps, tickets, shaker and force feedback functions do nothing.
+//!   5 boost, 6 start, 7 coin: the operator menu's input test). `inputGetCredit` the coin counter:
+//!   the coins waiting (0), then taken (their count). The lamps, tickets, shaker and force feedback functions do nothing.
 //! - **Programs.** Each program starts the next one (the engine's `exec`, `CreateProcessA`) and
 //!   ends: the payload asks the launcher to start it instead (a relaunch, `exe=` from the game's
 //!   root, the folder above `bin\s_input.dll`), so the launcher follows the game from program
@@ -28,6 +29,7 @@
 
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use wal_payload_common::mapping::ButtonMap;
 use wal_payload_common::{iat, input, log};
@@ -181,10 +183,30 @@ pub extern "C" fn inputForce(_a: i32) -> i32 {
     1
 }
 
-/// As the community library: 1 when asked for a positive count.
+/// The board's coin counter: the coins waiting (`count` 0, asked at each frame), then, when there
+/// are some, `count` of them taken into the credits (the coins taken). The coin bit of
+/// `ButtonDown` is only the operator menu's input test.
 #[unsafe(no_mangle)]
 pub extern "C" fn inputGetCredit(count: i32) -> i32 {
-    ((count > 0) as i32) << 10
+    // held when the program starts: a coin of the program before
+    static HELD: AtomicBool = AtomicBool::new(true);
+    static WAITING: AtomicI32 = AtomicI32::new(0);
+    let coin = held()[Native::Coin as usize];
+    if !HELD.swap(coin, Ordering::Relaxed) && coin {
+        WAITING.fetch_add(1, Ordering::Relaxed);
+    }
+    coins(&WAITING, count >> 10) << 10
+}
+
+/// `inputGetCredit` on the coins `waiting`.
+fn coins(waiting: &AtomicI32, count: i32) -> i32 {
+    let now = waiting.load(Ordering::Relaxed);
+    if count <= 0 {
+        return now;
+    }
+    let taken = count.min(now);
+    waiting.fetch_sub(taken, Ordering::Relaxed);
+    taken
 }
 
 #[unsafe(no_mangle)]
@@ -501,6 +523,15 @@ mod tests {
         assert_eq!(relaunch_args(root, "C:\\wal\\game\\bin\\asia", "..\\winexec\\winexec.exe", "").as_deref(), Some("exe=interface.exe"));
         assert_eq!(relaunch_args(root, "C:\\wal\\game\\bin\\asia", "..\\recordes\\recordcam.exe", "3 1").as_deref(), Some("exe=interface.exe"));
         assert_eq!(split_command("\"a b.exe\" -x"), ("a b.exe", " -x"));
+    }
+
+    #[test]
+    fn coin_counter() {
+        let waiting = AtomicI32::new(0);
+        assert_eq!(coins(&waiting, 0), 0);
+        assert_eq!(coins(&waiting, 1), 0);
+        waiting.store(2, Ordering::Relaxed);
+        assert_eq!([0, 1, 0, 2, 0].map(|n| coins(&waiting, n)), [2, 1, 1, 1, 0]);
     }
 
     #[test]
