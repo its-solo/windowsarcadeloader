@@ -27,8 +27,10 @@ env:
   WAL_HIDE_CURSOR: "1"
   # The store terminal's settings: free play (0: coins)
   WAL_NAMCOES3_FREEPLAY: "1"
-  # The Banapassport card's 20-digit access code (empty: a card made for this dump)
+  # The Banapassport card's 20-digit access code (empty: the last card bought, or one made for this dump)
   WAL_NAMCOES3_ACCESS_CODE: ""
+  # The cabinet's card vending machine: a new card when the game sells one (0: none, as before)
+  WAL_NAMCOES3_CARD_VENDOR: "1"
 
 options:
   - title: Gameplay
@@ -44,7 +46,14 @@ options:
         kind: text
         description: >-
           The card's 20-digit access code (a real card's, to keep its player on another
-          machine). Empty: a card made once for this dump (F\banapass.txt).
+          machine). Empty: the last card bought, or one made for this dump (F\banapass.txt).
+      - key: WAL_NAMCOES3_CARD_VENDOR
+        label: Card vending machine
+        kind: bool
+        description: >-
+          The game can sell you a new card (answer No to "Do you have a Banapassport card?", then
+          Yes). It becomes the card of the card button; the older ones stay in
+          F\banapass_cards.txt, to enter as the access code.
 
 input:
   stick_as_dpad: false

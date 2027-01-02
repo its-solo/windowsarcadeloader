@@ -340,8 +340,11 @@ pub(crate) fn attach(exe: &str, base: usize, version: &'static Version) {
     }
     initial_settings();
     if wal_payload_common::link::linked() {
-        linked_pcb_id(wal_payload_common::link::cabinet() as i32 - 1);
+        // the cabinet's board ID (the test menu's 基板ID: the game counts the cabinets by it,
+        // "Duplicate Board ID error" when two share it)
+        setting("mPcbId", wal_payload_common::link::cabinet() as i32 - 1);
     }
+    setting("mIcCardVender", card_vendor() as i32);
     crate::wmmt5_net::init(base);
     crate::wmmt5_terminal::start(base);
     patches(base, version);
@@ -387,9 +390,10 @@ pub(crate) fn attach(exe: &str, base: usize, version: &'static Version) {
     std::thread::spawn(move || ffb(base + version.forces));
 }
 
-/// The operator settings a new cabinet starts with (`setting.lua`), but the card dispenser,
-/// touch panel and drive board off (the game stops on their absent ports otherwise), the IC
-/// card reader on (the emulated Banapass reader), free play, and the pedals' rest at 0.
+/// The operator settings a new cabinet starts with (`setting.lua`), but the touch panel and
+/// drive board off (the game stops on their absent ports otherwise), the IC card reader on (the
+/// emulated Banapass reader), free play, and the pedals' rest at 0. The card dispenser is set
+/// at each start ([`card_vendor`]).
 const SETTINGS: &[(&str, i32)] = &[
     ("mCalibHandleCenter", 32768),
     ("mCalibAccelCenter", 0),
@@ -477,28 +481,31 @@ pub(crate) fn cabinet_serial(serial: &str) -> String {
     String::from_utf8(b).unwrap_or_else(|_| serial.to_string())
 }
 
-/// Linked: `setting.lua`'s board ID (`mPcbId`, the test menu's 基板ID) the cabinet's, on both
-/// drives (the game counts the cabinets by it: "Duplicate Board ID error" when two share it).
-fn linked_pcb_id(id: i32) {
+/// `setting.lua`'s `key` set to `value`, on both drives.
+fn setting(key: &str, value: i32) {
     for drive in ["F", "G"] {
         let path = format!("{drive}:\\setting.lua.gz");
         let Ok(gz) = std::fs::read(&path) else { continue };
         let Some(text) = gunzip(&gz) else {
-            log!("wmmt5: {path}: not a gzip file, board ID left");
+            log!("wmmt5: {path}: not a gzip file, {key} left");
             continue;
         };
         let text = String::from_utf8_lossy(&text).into_owned();
-        let line = format!("mPcbId = {id}");
-        let out: Vec<String> = text.split('\n').map(|l| if l.trim_start().starts_with("mPcbId") { line.clone() } else { l.to_string() }).collect();
-        let out = out.join("\n");
+        let out = with_setting(&text, key, value);
         if out == text {
             continue;
         }
         match std::fs::write(&path, gzip_stored(out.as_bytes())) {
-            Ok(()) => log!("wmmt5: {path}: board ID {id} (the link's cabinet {})", id + 1),
+            Ok(()) => log!("wmmt5: {path}: {key} = {value}"),
             Err(e) => log!("wmmt5: {path}: {e}"),
         }
     }
+}
+
+/// The settings `text`, its line of `key` set to `value`.
+fn with_setting(text: &str, key: &str, value: i32) -> String {
+    let is_key = |l: &str| l.split_once('=').is_some_and(|(k, _)| k.trim() == key);
+    text.split('\n').map(|l| if is_key(l) { format!("{key} = {value}") } else { l.to_string() }).collect::<Vec<_>>().join("\n")
 }
 
 /// The data of a gzip file.
@@ -542,23 +549,32 @@ fn gzip_stored(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The Banapass reader (COM4, `bpreader.rs`; 6: `bngrw.rs`) and the player's card: `WAL_NAMCOES3_ACCESS_CODE`
-/// (20 digits), else a card made once and kept in `F:\banapass.txt`. The `card` button puts it
-/// on the reader (while held, and 3 seconds after).
+/// The card vending machine (`vendor.rs`) is on, unless `WAL_NAMCOES3_CARD_VENDOR=0`.
+fn card_vendor() -> bool {
+    std::env::var("WAL_NAMCOES3_CARD_VENDOR").map_or(true, |v| v != "0")
+}
+
+/// The Banapass reader (COM4, `bpreader.rs`; 6: `bngrw.rs`), the vending machine's (COM2; 6:
+/// reader 1) and the player's card: `WAL_NAMCOES3_ACCESS_CODE` (20 digits), else the one kept in
+/// `F:\banapass.txt` (the last one bought, else made once). The `card` button puts it on the
+/// reader (while held, and 3 seconds after).
 fn card_reader(base: usize, version: &Version) {
     if version.bngrw {
         crate::bngrw::init(base);
     } else {
         crate::bpreader::init("COM4", &[base]);
+        if card_vendor() {
+            crate::bpreader::init_vendor("COM2", &[base]);
+        }
     }
     let bngrw = version.bngrw;
-    let card = crate::bpreader::player_card();
+    crate::vendor::player();
     std::thread::spawn(move || loop {
         if wal_payload_common::input(0).pressed(wal_protocol::button::CARD) {
             if bngrw {
-                crate::bngrw::insert(card, Duration::from_secs(3));
+                crate::bngrw::insert(crate::vendor::player(), Duration::from_secs(3));
             } else {
-                crate::bpreader::insert(card, Duration::from_secs(3));
+                crate::bpreader::insert(crate::vendor::player(), Duration::from_secs(3));
             }
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -750,6 +766,13 @@ mod backup_format_tests {
         assert_eq!(count(BACKUP_FORMAT), 3);
         assert_eq!(count(BACKUP_FORMAT_FIXED), 2);
         assert!(BACKUP_FORMAT_FIXED.starts_with(b" %s(): backup_name="));
+    }
+
+    #[test]
+    fn one_setting_changed() {
+        let text = "--\nmIcCardRw = 1\nmIcCardVender = 0\n-- EOF";
+        assert_eq!(with_setting(text, "mIcCardVender", 1), "--\nmIcCardRw = 1\nmIcCardVender = 1\n-- EOF");
+        assert_eq!(with_setting(text, "mIcCard", 1), text);
     }
 
     #[test]

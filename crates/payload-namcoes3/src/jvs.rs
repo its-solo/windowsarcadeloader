@@ -259,6 +259,8 @@ struct Board {
     /// Wangan Midnight Maximum Tune 5: the sequential gear (0 neutral), the gear buttons held.
     gear: usize,
     gear_held: (bool, bool),
+    /// Its serial port, the card dispenser on it.
+    vendor: crate::vendor::Port,
 }
 
 static BOARD: Mutex<Option<Board>> = Mutex::new(None);
@@ -302,6 +304,7 @@ pub(crate) fn init(modules: &[usize]) {
         ramp: [0x80; 3],
         gear: 0,
         gear_held: (false, false),
+        vendor: Default::default(),
     });
     // sense line: present, then addressed
     serial::MODEM_STATUS[0].store(0x10, Ordering::Relaxed);
@@ -639,7 +642,19 @@ fn packet_reply(board: &mut Board, p: &[u8]) -> Vec<u8> {
             0x33 => 2 + 2 * arg(1),
             0x35 | 0x36 => 4,
             0x37 | 0x38 => 3,
-            // Namco specific
+            // Namco specific: the board's serial port, the card dispenser on it (`vendor.rs`)
+            0x70 if board.game == Game::Wmmt5 && arg(1) == 0x16 => 4,
+            0x70 if board.game == Game::Wmmt5 && arg(1) == 0x05 => {
+                rep.push(1);
+                board.vendor.send(cmds.get(i + 3..(i + 3 + arg(2)).min(cmds.len())).unwrap_or(&[]));
+                3 + arg(2)
+            }
+            0x70 if board.game == Game::Wmmt5 && arg(1) == 0x15 => {
+                let data = board.vendor.receive(arg(2) as u8, arg(3) as u8);
+                rep.push(data.len() as u8);
+                rep.extend_from_slice(&data);
+                4
+            }
             0x70 => match arg(1) {
                 0x18 => {
                     rep.push(1);

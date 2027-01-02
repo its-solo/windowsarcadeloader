@@ -120,6 +120,12 @@ pub(crate) fn init(port: &str, modules: &[usize]) {
     log!("bpreader: card reader on {port}");
 }
 
+/// The card vending machine's own reader (`vendor.rs`).
+pub(crate) fn init_vendor(port: &str, modules: &[usize]) {
+    serial::install_in(port, |data| reply(data, crate::vendor::carried()), modules);
+    log!("bpreader: the vending machine's card reader on {port}");
+}
+
 /// One reply frame: `D5 code data`.
 fn frame(code: u8, data: &[u8]) -> Vec<u8> {
     let len = (data.len() + 2) as u8;
@@ -131,6 +137,19 @@ fn frame(code: u8, data: &[u8]) -> Vec<u8> {
 }
 
 fn process(data: &[u8]) -> Vec<u8> {
+    // a Mifare poll
+    if data.len() > 8
+        && data[6] == 0x4A
+        && let Some(armed) = *ARMED.lock().unwrap()
+        && card().is_none()
+    {
+        insert(armed, Duration::from_secs(3));
+    }
+    reply(data, card())
+}
+
+/// The reader's reply, `card` on it.
+fn reply(data: &[u8], card: Option<&'static Card>) -> Vec<u8> {
     // wake up, ACK, or anything else without a command
     if data.len() < 7 || data[0] == 0x55 || data[3] == 0x00 || data[5] != 0xD4 {
         return Vec::new();
@@ -147,14 +166,7 @@ fn process(data: &[u8]) -> Vec<u8> {
         // WriteGPIO (lamp, beep), SetParameters, reset, RFConfiguration
         0x0E | 0x12 | 0x18 | 0x32 => frame(cmd + 1, &[]),
         // InListPassiveTarget: the Mifare poll (baud rate 00) finds the card, else none
-        0x4A => match (data.get(8), {
-            if let Some(armed) = *ARMED.lock().unwrap()
-                && card().is_none()
-            {
-                insert(armed, Duration::from_secs(3));
-            }
-            card()
-        }) {
+        0x4A => match (data.get(8), card) {
             (Some(0x00), Some(c)) => {
                 let mut target = vec![0x01, 0x01, 0x00, 0x04, 0x08, 0x04];
                 target.extend_from_slice(&c.uid());
@@ -163,7 +175,7 @@ fn process(data: &[u8]) -> Vec<u8> {
             _ => frame(0x4B, &[0x00]),
         },
         // InDataExchange with target 1: Mifare authentication (60 key A, 61 key B), read (30)
-        0x40 => match (data.get(8), data.get(9), card()) {
+        0x40 => match (data.get(8), data.get(9), card) {
             (_, _, None) => frame(0x41, &[0x01]),
             (Some(0x60), ..) => frame(0x41, &[0x01]),
             (Some(0x61), ..) => frame(0x41, &[0x00]),
@@ -185,7 +197,7 @@ fn process(data: &[u8]) -> Vec<u8> {
             frame(cmd + 1, &[])
         }
     };
-    if card().is_some() && std::env::var("WAL_NAMCOES3_CARD_LOG").is_ok_and(|v| v == "1") {
+    if card.is_some() && std::env::var("WAL_NAMCOES3_CARD_LOG").is_ok_and(|v| v == "1") {
         log!("bpreader: {:02X?} -> {:02X?}", &data[5..data.len().saturating_sub(2)], &reply[5..reply.len().saturating_sub(2)]);
     }
     reply

@@ -57,6 +57,7 @@ mod tekken7;
 mod touch;
 mod usio;
 mod vfd;
+mod vendor;
 mod wmmt5;
 mod wmmt5_net;
 mod wmmt5_pointers;

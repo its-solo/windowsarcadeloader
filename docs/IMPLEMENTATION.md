@@ -3908,6 +3908,34 @@ recovered from the descriptor embedded in the executable) and its `.xtal` script
 - **Free play.** The I/O manager's copy of the setting (0x7a0db5, `movzx edx, byte [ecx+4]`)
   is the common option; the setting itself ([[0x11f0b64]]+4) is kept at it for the test menu.
 
+#### Wangan Midnight Maximum Tune 5 to 6RR: card vending machine
+
+`vendor.rs` (64-bit `payload-namcoes3`), on by default (`WAL_NAMCOES3_CARD_VENDOR=0`: off, the
+game then answers that a card can't be purchased). The same code in the six versions; addresses
+of 6's `wmn6r.exe`.
+
+- **Setting.** `setting.lua`'s `mIcCardVender`, written on both drives at each start. The boot
+  check (0x69f860) makes the dispenser for the cabinet types 1, 3 and 4 (the dongle serial's
+  sixth digit); 3 and 4, ours, have a card reader on it.
+- **Serial port.** The dispenser ("STR400", 0x8b8730) is on the JVS board's serial port, not a
+  COM one: Namco commands `70 16 format speed` (set up, the reply is the report alone),
+  `70 05 n data` (send) and `70 15 offset max` (receive from the host's position, FF: empty the
+  port), the game library's 0x1c680 (requests) and 0x1c820 (replies).
+- **Dispenser.** Frames `02 command length(2) data sum 03`. `32` status: `'1' sensors state '0'`,
+  sensors 20 at rest, 08 cards in the stacker, 04 a card on the reader, state '1' ready, '2'
+  moving, '3' a card held; `30` reset; `41` carries a card to the reader, where it is held; `34`
+  ejects: '2' lets the held card go (at the end of the game; any other state than '3': "invalid
+  eject status", the game stops), '1' and '0' take one from the stacker.
+- **Its reader.** The second Banapass reader: `bngrw.dll` reader 1 (6, 6R, 6RR), the PN532 one on
+  COM2 (5, 5DX, 5DX+). It has a new card (`Card::generate`) from the carry to the eject, at the
+  end of the game.
+- **Server.** The card must be a new one: a `LoadUserResponse` with field 4 (the card's account
+  number) is "fatal: used card" (0x642b8b), error E2304. The built-in server leaves it out for
+  the card being sold (`wal_namcoes3srv::wmmt5::selling`).
+- **The player's card.** Once a car is made on it (or at the eject), the card bought is the card
+  button's (`F:\banapass.txt`); every card is kept in `F:\banapass_cards.txt`.
+  `WAL_NAMCOES3_CARD_TRACE=1` logs the dispenser's replies.
+
 #### Taiko no Tatsujin Nijiro Version
 
 64-bit (`taiko.rs`): Direct3D 12, 2020, `Taiko.exe` 12.00 (ALL.Net SBWY, game code S121, the
