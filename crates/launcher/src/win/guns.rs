@@ -349,7 +349,10 @@ struct State {
 }
 
 /// Finds the guns, then the mice for the remaining players, and reads them on a thread of its
-/// own, sending their updates to `tx`.
+/// own, sending their updates to `tx`. The devices beyond the last player are listed after them
+/// (`player` is MAX_PLAYERS: no player), read only with `every` (the GUI: its priority list may
+/// make them players).
+#[allow(clippy::too_many_arguments)]
 pub fn start(
     use_mice: bool,
     max_mice: usize,
@@ -358,6 +361,7 @@ pub fn start(
     _grab: bool,
     smoothing: bool,
     priority: &[players::Pad],
+    every: bool,
     tx: Sender<PointerEvent>,
 ) -> Vec<Pointer> {
     let all = devices();
@@ -391,13 +395,19 @@ pub fn start(
         // system's order (stable)
         read.sort_by_key(|d| !d.gun);
         let keyed: Vec<_> = read.iter().enumerate().map(|(i, d)| players::Device { key: i, guid: d.id.clone(), path: None }).collect();
-        for (player, i) in players::assign(&keyed, priority) {
+        let mut order = players::assign(&keyed, priority);
+        let beyond: Vec<_> = (0..read.len()).filter(|i| !order.iter().any(|(_, o)| o == i)).map(|i| (MAX_PLAYERS, i)).collect();
+        order.extend(beyond);
+        for (player, i) in order {
             let d = read[i];
             let index = pointers.len();
-            for h in &d.handles {
-                by_handle.insert(*h as usize, index);
+            // (the ones not read come last: `slots` keeps the pointers' indices)
+            if player < MAX_PLAYERS || every {
+                for h in &d.handles {
+                    by_handle.insert(*h as usize, index);
+                }
+                slots.push(Slot { name: d.name.clone(), player, paths: d.paths.clone(), device: d.device.clone() });
             }
-            slots.push(Slot { name: d.name.clone(), player, paths: d.paths.clone(), device: d.device.clone() });
             pointers.push(Pointer { path: d.path.clone().into(), id: d.id.clone(), name: d.name.clone(), is_gun: d.gun, player });
         }
     }

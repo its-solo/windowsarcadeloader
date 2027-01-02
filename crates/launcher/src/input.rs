@@ -291,6 +291,7 @@ impl<'a> Hub<'a> {
                 config.input.guns_grab,
                 config.input.gun_smoothing,
                 &priority,
+                false,
                 tx,
             );
             if found.is_empty() {
