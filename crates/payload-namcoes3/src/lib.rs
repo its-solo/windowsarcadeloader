@@ -59,6 +59,7 @@ mod usio;
 mod vfd;
 mod wmmt5;
 mod wmmt5_net;
+mod wmmt5_pointers;
 mod wmmt5_terminal;
 
 use std::ffi::c_void;

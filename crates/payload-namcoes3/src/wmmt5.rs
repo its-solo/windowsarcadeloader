@@ -345,7 +345,8 @@ pub(crate) fn attach(exe: &str, base: usize, version: &'static Version) {
     crate::wmmt5_net::init(base);
     crate::wmmt5_terminal::start(base);
     patches(base, version);
-    backup_log_format(base);
+    backup_log_format(base, image(base));
+    crate::wmmt5_pointers::init(base, image(base));
     for (dll, name, f) in [
         ("msvcr100.dll", "_wassert", wassert as *const () as usize),
         ("kernel32.dll", "DebugBreak", debug_break as *const () as usize),
@@ -587,14 +588,17 @@ fn find_all(hay: &[u8], needle: &[u8]) -> Vec<usize> {
     (0..=hay.len() - needle.len()).filter(|&i| hay[i..].starts_with(needle)).collect()
 }
 
-/// [`BACKUP_FORMAT`] fixed in the game's image (every version, wherever it is).
-fn backup_log_format(base: usize) {
+/// The game's image in memory.
+fn image(base: usize) -> &'static [u8] {
     // SizeOfImage: the optional header's field at 56 (PE header at e_lfanew + 24)
-    let size = unsafe {
+    unsafe {
         let nt = base + *((base + 0x3c) as *const u32) as usize;
-        *((nt + 24 + 56) as *const u32) as usize
-    };
-    let image = unsafe { std::slice::from_raw_parts(base as *const u8, size) };
+        std::slice::from_raw_parts(base as *const u8, *((nt + 24 + 56) as *const u32) as usize)
+    }
+}
+
+/// [`BACKUP_FORMAT`] fixed in the game's image (every version, wherever it is).
+fn backup_log_format(base: usize, image: &[u8]) {
     let found = find_all(image, BACKUP_FORMAT);
     for &at in &found {
         crate::patches::write(base + at, BACKUP_FORMAT_FIXED);

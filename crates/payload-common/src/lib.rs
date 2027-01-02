@@ -116,6 +116,8 @@ pub mod dsound_reverb;
 pub mod dsound_capture;
 pub mod ps_constants;
 pub mod peek;
+#[cfg(windows)]
+pub mod high_memory;
 pub mod dshow;
 pub mod vmr_position;
 #[cfg(windows)]
@@ -366,6 +368,7 @@ pub fn start(name: &'static str) {
             ds3d::init();
             // after them: buffers with the I3DL2 reverb, which Windows 11 lacks
             dsound_reverb::init();
+            high_memory::init();
             peek::init();
             peek::init_debug_strings();
             peek::init_sampler();
