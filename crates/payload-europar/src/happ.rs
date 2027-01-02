@@ -29,8 +29,8 @@
 //!
 //! `WAL_EUROPAR_BOARD=rally3`: SEGA Rally 3's board instead (`0x57b2f0`: the device whose
 //! attributes read vendor 0x1043 product 0, any collection), 15-byte reports read by
-//! `0x57b640`: byte 1 wheel (and 2), 3 brake, 4 gas, 6 buttons 0x01 start, 0x02 handbrake,
-//! 0x04 view change, 0x08 shift up, 0x10 shift down.
+//! `0x57b640`: byte 1 wheel (and 2), 3 brake, 4 gas, 6 buttons 0x01 start, 0x02 view change,
+//! 0x04 handbrake, 0x08 shift up, 0x10 shift down.
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
@@ -86,7 +86,7 @@ fn rally3() -> bool {
 
 /// SEGA Rally 3's natives (report byte 6) and default map.
 const RALLY3_NATIVES: &[(&str, u8)] =
-    &[("start", 0x01), ("handbrake", 0x02), ("view", 0x04), ("shift_up", 0x08), ("shift_down", 0x10)];
+    &[("start", 0x01), ("view", 0x02), ("handbrake", 0x04), ("shift_up", 0x08), ("shift_down", 0x10)];
 const RALLY3_MAP: &[(&str, &str)] =
     &[("start", "start"), ("b1", "shift_up"), ("b2", "shift_down"), ("b3", "view"), ("b4", "handbrake")];
 
