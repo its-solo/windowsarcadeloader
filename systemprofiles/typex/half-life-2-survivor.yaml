@@ -17,6 +17,8 @@ large_address_aware: true
 # fires, ducks or jumps from the sticks and switches (0x20000 fire, 0x10000 alt fire, the
 # handles' active-low 0x800 duck / 0x400 jump): the payload presses the engine's binds instead
 # (WAL_TYPEX_HL2AC).
+# b5-b8 are the payload's only (reload, weapon change, run): on switches the game never reads, as
+# none would hide them in the GUI's controls.
 native_map:
   start: down
   up: none
@@ -25,8 +27,10 @@ native_map:
   right: none
   b3: btn7
   b4: btn8
-  b5: none
-  b6: none
+  b5: btn14
+  b6: btn15
+  b7: btn16
+  b8: btn13
 
 # The cabinet's 1360x768 window (the Source launcher's -width / -height). Not -nomouse: the
 # arcade client reads the cabinet's sticks and switches in the engine's mouse input (no stick,
@@ -94,13 +98,17 @@ input:
   # its gamepad buttons are physical choices, not panel positions: no button layout
   pad_layout: false
   stick_as_dpad: false
-  # a pad: R1 fire, L1 alt fire, A jump, B duck, X reload
+  # a pad as the Xbox 360 port: RT fire, LT alt fire, LB / RB previous / next weapon, A jump,
+  # B duck, X reload, Y run (the engine's sprint, Shift); L3 / R3 service / test as everywhere
   gamepad:
-    r1: b1
-    l1: b2
+    r2: b1
+    l2: b2
+    l1: b6
+    r1: b7
     a: b4
     b: b3
     x: b5
+    y: b8
   # the mouse aims: its position wraps (a counter) on the pedal axes (unused here), the payload
   # turns its motion into the engine's mouse look; left button fire, right alt fire
   guns_enabled: true
@@ -112,6 +120,9 @@ input:
     y: brake
     BTN_LEFT: b1
     BTN_RIGHT: b2
+    # the mouse wheel changes weapon (the engine's own binds)
+    wheel_up: b6
+    wheel_down: b7
   keyboard:
     p1:
       KEY_LEFT: -lx
@@ -129,6 +140,9 @@ input:
       KEY_SPACE: b4
       KEY_C: b3
       KEY_R: b5
+      KEY_Q: b6
+      KEY_E: b7
+      KEY_LEFTSHIFT: b8
     # single player: the default keys of players 2 / 3 (A S D W R F G Q, I J K L...) would press
     # their buttons along with the movement and aim keys above
     p2:
@@ -200,3 +214,6 @@ controls:
   b3: Duck
   b4: Jump
   b5: Reload
+  b6: Previous weapon (mouse wheel up)
+  b7: Next weapon (mouse wheel down)
+  b8: Run

@@ -772,6 +772,7 @@ impl App {
             (Device::Gun, InputEvent::GunOffscreen { offscreen: true, .. }) if c.row.kind != RowKind::Analog => {
                 Some(Captured::GunOffscreen)
             }
+            (Device::Gun, InputEvent::GunWheel { dir }) if c.row.kind != RowKind::Analog => Some(Captured::GunWheel(*dir)),
             // aiming: the axis moved far from where it was
             (Device::Gun, InputEvent::GunAxis { index, axis, value }) if c.row.kind == RowKind::Analog => {
                 let rest = c.gun_rest.get(*index).map_or(0, |p| p[*axis as usize & 1]);

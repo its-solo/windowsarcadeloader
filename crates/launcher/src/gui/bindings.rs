@@ -154,6 +154,8 @@ pub enum Captured {
     GunAxis(u8),
     /// A gun pointing off the screen.
     GunOffscreen,
+    /// A mouse wheel notch: 0 up, 1 down.
+    GunWheel(u8),
 }
 
 /// The entry binding `c` to `row`: (source, target). None when it cannot drive it (a key for
@@ -166,6 +168,7 @@ pub fn binding(c: Captured, row: &Row) -> Option<(String, String)> {
         Captured::GunAxis(axis) if row.kind == RowKind::Analog => ((if axis == 0 { "x" } else { "y" }).to_string(), false),
         Captured::GunAxis(_) => return None,
         Captured::GunOffscreen => ("offscreen".to_string(), false),
+        Captured::GunWheel(dir) => ((if dir == 0 { "wheel_up" } else { "wheel_down" }).to_string(), false),
         Captured::PadAxis(name @ ("l2" | "r2"), _) => (name.to_string(), false),
         Captured::PadAxis(name, v) => match row.kind {
             // moving toward the negative side: inverted
@@ -180,6 +183,7 @@ pub fn binding(c: Captured, row: &Row) -> Option<(String, String)> {
             | Captured::PadButton(_)
             | Captured::PadAxis("l2" | "r2", _)
             | Captured::GunOffscreen
+            | Captured::GunWheel(_)
     );
     if digital && row.kind == RowKind::Analog {
         return None;
@@ -485,6 +489,9 @@ mod tests {
         assert_eq!(b(Captured::GunAxis(0), &row("lx", RowKind::Negative)), None);
         assert_eq!(b(Captured::GunOffscreen, &row("b6", RowKind::Button)).unwrap(), "offscreen:b6");
         assert_eq!(b(Captured::GunOffscreen, &row("lx", RowKind::Analog)), None);
+        assert_eq!(b(Captured::GunWheel(0), &row("b6", RowKind::Button)).unwrap(), "wheel_up:b6");
+        assert_eq!(b(Captured::GunWheel(1), &row("b7", RowKind::Button)).unwrap(), "wheel_down:b7");
+        assert_eq!(b(Captured::GunWheel(0), &row("lx", RowKind::Analog)), None);
     }
 
     #[test]

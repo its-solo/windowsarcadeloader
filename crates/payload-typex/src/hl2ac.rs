@@ -21,7 +21,8 @@
 //!
 //! Movement and buttons: player 1's left stick posts the engine's movement keys (W / S / A / D,
 //! its binds) past half way, b1 / b2 its mouse buttons (fire, alt fire), b3 / b4 / b5 Ctrl /
-//! Space / R (duck, jump, reload), marked for the filter: the client's own stick movement and cabinet switches
+//! Space / R (duck, jump, reload), b8 Shift (run), b6 / b7 a notch of its mouse wheel (previous /
+//! next weapon), marked for the filter: the client's own stick movement and cabinet switches
 //! never moved the player or fired.
 //!
 //! Aim: the cabinet's head stick (up / down, its twist turning the head) on the JVS channels 1 / 2
@@ -131,8 +132,8 @@ unsafe extern "system" fn set_cursor_pos(x: i32, y: i32) -> i32 {
 /// The engine keys held by the payload (bits: [`KEYS`]).
 static KEYS_HELD: AtomicUsize = AtomicUsize::new(0);
 /// The engine's binds the virtual stick presses: W forward, S back, A / D strafe (the left
-/// stick past half way), Ctrl duck (b3), Space jump (b4), R reload (b5); virtual keys.
-const KEYS: [u16; 7] = [b'W' as u16, b'S' as u16, b'A' as u16, b'D' as u16, 0x11, 0x20, b'R' as u16];
+/// stick past half way), Ctrl duck (b3), Space jump (b4), R reload (b5), Shift run (b8); virtual keys.
+const KEYS: [u16; 8] = [b'W' as u16, b'S' as u16, b'A' as u16, b'D' as u16, 0x11, 0x20, b'R' as u16, 0x10];
 /// The first bit of the mouse buttons in the held set (after [`KEYS`]).
 const MOUSE_BIT: usize = KEYS.len();
 /// Its mouse buttons: MOUSE1 fire (b1), MOUSE2 alt fire (b2).
@@ -156,6 +157,7 @@ fn binds() {
     let mut last_held: Option<std::time::Instant> = None;
     let mut last_sync = std::time::Instant::now();
     let mut card_held = false;
+    let mut wheel_was = [false; 2];
     loop {
         std::thread::sleep(std::time::Duration::from_millis(10));
         if window.is_null() {
@@ -184,6 +186,7 @@ fn binds() {
             | (stick.pressed(button::B3) as usize) << 4
             | (stick.pressed(button::B4) as usize) << 5
             | (stick.pressed(button::B5) as usize) << 6
+            | (stick.pressed(button::B8) as usize) << 7
             | (stick.pressed(button::B1) as usize) << MOUSE_BIT
             | (stick.pressed(button::B2) as usize) << (MOUSE_BIT + 1);
         let held = KEYS_HELD.swap(wanted, Ordering::Relaxed);
@@ -207,6 +210,15 @@ fn binds() {
                 wal_payload_common::input_filter::post_mouse(window, if pressed { down } else { up }, 680, 384, state);
                 resync = true;
             }
+        }
+        // the weapon change: b6 / b7 are a notch of the mouse wheel (the engine's invprev /
+        // invnext binds), one per press
+        for (i, (mask, delta)) in [(button::B6, 120i16), (button::B7, -120)].into_iter().enumerate() {
+            let down = stick.pressed(mask);
+            if down && !wheel_was[i] {
+                wal_payload_common::input_filter::post_wheel(window, delta, 680, 384);
+            }
+            wheel_was[i] = down;
         }
         let now = std::time::Instant::now();
         if state != 0 {

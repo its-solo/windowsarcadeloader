@@ -2298,7 +2298,9 @@ launcher): the real keyboard and mouse messages are filtered in the late-loaded 
 (`input_filter::messages_late`), the engine's DirectInput is the fake one (`WAL_DINPUT_DISABLE`
 with `WAL_DINPUT_LATE`), player 1's left stick posts the engine's movement keys W / S / A / D
 past half way, b1 / b2 its MOUSE1 / MOUSE2 (fire, alt fire), b3 / b4 / b5 Ctrl / Space / R
-(duck, jump, reload), all marked for the filter. Aim is the engine's mouse look: it recenters
+(duck, jump, reload), b8 Shift (run), b6 / b7 one mouse wheel notch a press (previous / next
+weapon), all marked for the filter. The profile puts b5-b8 on JVS buttons 13-16, which the game
+never reads (none would hide them in the GUI's controls). Aim is the engine's mouse look: it recenters
 the cursor (`SetCursorPos`) and polls it (`GetCursorPos`, in tier0.dll, a static import of
 launcher.dll the late hooks miss: hooked at `NesysIncomeOpen`); the polls answer the recentered
 point plus the launcher's mouse motion (a wrapping counter on the pedal axes,
